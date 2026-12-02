@@ -198,4 +198,8 @@ export const campaignMetadata = pgTable("campaign_metadata", {
   coverUrl: text("cover_url"),
   updatedAt: ts("updated_at").notNull(),
   authIssuedAt: ts("auth_issued_at").notNull(),
+  // Nullable: rows written before these columns existed have none of the three.
+  signer: addr("signer"),
+  coverDigest: text("cover_digest"),
+  pendingCoverDigest: text("pending_cover_digest"),
 });

@@ -10,18 +10,26 @@ export type DomainErrorCode =
   | "invalid_signature"
   | "not_angel"
   | "stale_auth"
+  | "superseded"
   | "invalid_metadata"
+  | "cover_mismatch"
   | "cover_too_large"
   | "unsupported_cover_type"
-  | "storage_unconfigured";
+  | "storage_unconfigured"
+  | "storage_unavailable"
+  | "chain_unavailable";
 
-/** Business-rule violation; the HTTP layer maps codes to status codes. */
+/**
+ * Business-rule violation; the HTTP layer maps codes to status codes. `cause` keeps the failure
+ * behind the `*_unavailable` codes, so the log can say what actually broke.
+ */
 export class DomainError extends Error {
   constructor(
     public readonly code: DomainErrorCode,
-    message: string
+    message: string,
+    options?: { cause?: unknown }
   ) {
-    super(message);
+    super(message, options);
     this.name = "DomainError";
   }
 }

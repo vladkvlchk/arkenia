@@ -164,10 +164,23 @@ export interface TradeEntry {
   at: Date;
 }
 
+/** Details of a campaign as everyone sees them. CampaignV3 keeps none of this on-chain. */
 export interface CampaignMetadata {
   campaign: Address;
   name: string;
   description: string;
   coverUrl?: string;
   updatedAt: Date;
+}
+
+/** The details as stored: what everyone sees, plus what is needed to check and to finish them. */
+export interface StoredMetadata extends CampaignMetadata {
+  /** `issuedAt` of the signature behind this version. An update has to be newer than this. */
+  issuedAt: Date;
+  /** The account that signed this version. Missing on rows written before it was recorded. */
+  signer?: Address;
+  /** SHA-256 of the image behind `coverUrl`. */
+  coverDigest?: string;
+  /** SHA-256 the angel has signed, whose image has not arrived yet. */
+  pendingCoverDigest?: string;
 }

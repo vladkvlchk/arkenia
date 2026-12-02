@@ -8,7 +8,13 @@ import type { FastifyInstance } from "fastify";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ChainSync } from "../../src/application/chain-sync.js";
-import { GetMetadata, PutMetadata, metadataMessage } from "../../src/application/metadata.js";
+import {
+  CoverUploads,
+  GetMetadata,
+  metadataMessage,
+  PutCover,
+  PutMetadata,
+} from "../../src/application/metadata.js";
 import { GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
 import { Queries } from "../../src/application/queries.js";
 import { RAY } from "../../src/domain/constants.js";
@@ -84,6 +90,10 @@ describe("HTTP API", () => {
     const metadataStore = new DrizzleMetadataStore(db);
     const projectionStore = new DrizzleProjectionStore(db);
     const verifier = new ViemOrderSignatureVerifier(CHAIN_ID);
+    const uploads = new CoverUploads(
+      { enabled: false, putCover: () => Promise.reject(new Error("disabled")) },
+      1024 * 1024
+    );
 
     app = buildServer({
       queries: new Queries(queryStore, metadataStore, CHAIN_ID),
@@ -91,13 +101,15 @@ describe("HTTP API", () => {
       getOrderBook: new GetOrderBook(queryStore, orderStore),
       putMetadata: new PutMetadata(
         queryStore,
+        { angelOf: async () => null },
         metadataStore,
-        new ViemPersonalSignVerifier(),
-        { enabled: false, putCover: () => Promise.reject(new Error("disabled")) },
-        CHAIN_ID,
-        1024 * 1024
+        new ViemPersonalSignVerifier({ getCode: async () => undefined, verifyMessage: async () => false }),
+        uploads,
+        CHAIN_ID
       ),
-      getMetadata: new GetMetadata(metadataStore),
+      putCover: new PutCover(metadataStore, uploads),
+      getMetadata: new GetMetadata(queryStore, metadataStore),
+      coverStorage: false,
       indexerStatus: async () => ({ lastIndexedBlock: await projectionStore.getCursor(CHAIN_ID) }),
       chainId: CHAIN_ID,
       tokenDecimals: 6,
@@ -263,6 +275,8 @@ describe("HTTP API", () => {
     });
   });
 
+  // The text signed by clients that predate signed covers. The current one, and everything about
+  // covers, is in metadata.test.ts.
   describe("metadata", () => {
     const put = async (fields: { name: string; description: string; issuedAt: string }, signer = angel) => {
       const signature = await signer.signMessage({
@@ -301,7 +315,7 @@ describe("HTTP API", () => {
       const stale = await put({
         name: "Old",
         description: "",
-        issuedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+        issuedAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
       });
       expect(stale.statusCode).toBe(401);
 
@@ -309,14 +323,14 @@ describe("HTTP API", () => {
       const watermark = await put({
         name: "Replay",
         description: "",
-        issuedAt: new Date(Date.now() - 1000).toISOString(),
+        issuedAt: new Date(Date.now() - 60_000).toISOString(),
       });
-      expect(watermark.statusCode).toBe(401);
+      expect(watermark.statusCode).toBe(409);
     });
   });
 
   it("GET /health reports the cursor", async () => {
     const res = await app.inject({ method: "GET", url: "/api/v3/health" });
-    expect(res.json()).toEqual({ ok: true, chainId: CHAIN_ID, lastIndexedBlock: "5" });
+    expect(res.json()).toEqual({ ok: true, chainId: CHAIN_ID, lastIndexedBlock: "5", coverStorage: false });
   });
 });

@@ -41,8 +41,11 @@ const campaignCreatedEvent = campaignV3FactoryAbi.find(
 // One heterogeneous event set for a single getLogs across the factory + campaign clones.
 const allEvents: AbiEvent[] = [campaignCreatedEvent, ...campaignEvents];
 
-export function createViemClient(rpcUrl: string): PublicClient {
-  return createPublicClient({ transport: http(rpcUrl, { batch: true }) });
+export function createViemClient(
+  rpcUrl: string,
+  options: { timeout?: number; retryCount?: number } = {}
+): PublicClient {
+  return createPublicClient({ transport: http(rpcUrl, { batch: true, ...options }) });
 }
 
 export class ViemChainSource implements ChainSource {

@@ -16,7 +16,13 @@
 
 import { formatUnits } from "viem";
 import type { AccountCampaignPosition, CampaignView, CohortView } from "../../application/queries.js";
-import type { ActivityEntry, CampaignMetadata, StoredOrder, TradeEntry } from "../../domain/types.js";
+import type {
+  ActivityEntry,
+  CampaignMetadata,
+  StoredMetadata,
+  StoredOrder,
+  TradeEntry,
+} from "../../domain/types.js";
 import { orderPrice } from "../../application/orders.js";
 import { remainingShares } from "../../domain/order-rules.js";
 
@@ -118,12 +124,16 @@ export function makeDto(tokenDecimals: number) {
     })),
   });
 
-  const metadata = (m: CampaignMetadata) => ({
+  const metadata = (m: CampaignMetadata & Partial<StoredMetadata>) => ({
     campaignAddress: m.campaign,
     name: m.name,
     description: m.description,
     ...(m.coverUrl ? { coverUrl: m.coverUrl } : {}),
     updatedAt: m.updatedAt.toISOString(),
+    // An update has to be signed with a later time than this one.
+    ...(m.issuedAt ? { issuedAt: m.issuedAt.toISOString() } : {}),
+    // The angel has signed a cover whose image has not been uploaded yet.
+    coverPending: Boolean(m.pendingCoverDigest),
   });
 
   return { campaign, cohort, activity, order, trade, bookLevel, position, metadata };

@@ -8,8 +8,8 @@ Indexer + API for **CampaignV3** (pool → cohorts → premarket). Three concern
 2. **Order store** — the premarket is signature-based; signed EIP-712 orders are stored
    off-chain here (intents only, never funds) and served as an order book. Fills/cancels
    flow back from chain events.
-3. **Metadata API** — campaign name/description/cover live off-chain; writes are gated by
-   an angel signature; covers upload to Cloudflare R2.
+3. **Campaign details** — name, description and cover live off-chain. Only the campaign's
+   angel can write them, with a signature. Covers go to Cloudflare R2.
 
 Fully env-driven: the same build serves Base Sepolia today and Base mainnet later —
 nothing in the code branches on environment.
@@ -51,7 +51,7 @@ src/
   application/     use cases + ports (interfaces the outer layers implement)
     chain-sync.ts    the indexer: pull logs → project → persist, one tx per batch
     orders.ts        submit-order validation pipeline, order-book assembly
-    metadata.ts      angel-signature-gated metadata writes
+    metadata.ts      campaign details: signed text, then the cover that the signature names
     queries.ts       read-side composition (settle-aware views)
   infrastructure/  Drizzle/Postgres stores, viem chain source + verifiers, R2, config
   presentation/    Fastify server + DTO mappers (bigint → display numbers happens here)
@@ -77,7 +77,7 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v3/health` | `{ ok, chainId, lastIndexedBlock }` |
+| GET | `/api/v3/health` | `{ ok, chainId, lastIndexedBlock, coverStorage }` |
 | GET | `/api/v3/campaigns` | `{ campaigns: Campaign[] }` — frontend `Campaign` shape |
 | GET | `/api/v3/campaigns/:address?account=0x…` | `{ campaign, cohorts }`; `account` fills `yourShares`/`yourClaimable` |
 | GET | `/api/v3/campaigns/:address/activity?limit=` | `{ activity: ActivityItem[] }` |
@@ -85,8 +85,9 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | GET | `/api/v3/accounts/:address/activity?limit=` | account-wide activity |
 | GET | `/api/v3/campaigns/:address/orders?cohort=` | `{ book: {bids,asks,lastPrice}, orders, trades }` |
 | POST | `/api/v3/campaigns/:address/orders` | submit a signed order (below) |
-| GET | `/api/v3/campaigns/:address/metadata` | stored or derived-fallback metadata |
-| PUT | `/api/v3/campaigns/:address/metadata` | angel-signed update (below) |
+| GET | `/api/v3/campaigns/:address/metadata` | stored details, or a name made from the address (`updatedAt` is then 1970) |
+| PUT | `/api/v3/campaigns/:address/metadata` | angel-signed name and description (below) |
+| PUT | `/api/v3/campaigns/:address/cover` | the image the angel signed (below) |
 
 Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid_signature`
 401, `duplicate_nonce` 409, `not_angel` 403, `stale_auth` 401.
@@ -110,23 +111,61 @@ expired deadline, unknown cohort, nonce below the maker's on-chain `minValidNonc
 duplicate order hash, duplicate open nonce. Each served order carries `fill.order` +
 `fill.signature` ready for `fillOrder`.
 
-### PUT metadata (angel-signed)
-
-The angel personal-signs (EIP-191) this exact message:
+### Campaign details: text first, cover after
 
 ```
-Arkenia campaign metadata
+angel's wallet         PUT /metadata                        PUT /cover
+signs text + the  ──►  text is public, the server    ──►    the image is public
+cover's SHA-256        remembers which hash to expect       (any time later, no signature)
+```
+
+The angel personal-signs (EIP-191) exactly this:
+
+```
+Arkenia campaign details
 chainId: <CHAIN_ID>
 campaign: <lowercase address>
 name: <name>
 description: <description>
+cover: <sha256:hex | keep | none>
 issuedAt: <ISO-8601, same string as the field>
 ```
 
-Send JSON `{ name, description, issuedAt, signature }` or `multipart/form-data` with the
-same fields plus an optional `cover` file (png/jpeg/webp ≤ `MAX_COVER_BYTES`). `issuedAt`
-must be within ±10 min of server time and newer than the previous accepted update
-(anti-replay). The signer must be the campaign's on-chain `angel`.
+1. `PUT …/metadata` with JSON `{ name, description, cover, issuedAt, signature }`. Name and
+   description are stored and public at once. `cover` is the hash of the image to come, `keep`,
+   or `none`.
+2. `PUT …/cover` with the raw image as the body (PNG, JPEG or WebP, at most `MAX_COVER_BYTES`).
+   The server takes only bytes whose SHA-256 the angel has signed, so this request needs no
+   signature and can be repeated until it works. The old cover stays up until the new one is in.
+
+What the server guarantees:
+
+- **The text never waits for the cover.** A storage outage delays a cover and nothing else.
+- **It does not wait for the indexer.** A campaign that is not indexed yet is checked on-chain:
+  our factory's list must contain it, and the signer must be its `angel()`.
+- **A repeat is not an error.** The same signed request, or the same image, is answered as if it
+  were the first.
+- **Newer wins.** An update must have a later `issuedAt` than the stored version, otherwise it is
+  refused as `superseded`. Two updates at the same moment cannot end with the older one.
+- **A signature is valid for 24 hours**, and may be stamped at most 10 minutes ahead of the
+  server's clock. `GET …/metadata` carries `serverTime`, so a client with a wrong clock can use ours.
+- **Details are shown only while their signer is the campaign's angel.** They are accepted before
+  the campaign's block is final; if a re-org gives the address to another campaign, they disappear.
+- **Contract wallets can sign too** (ERC-1271).
+
+| Error | Status | Meaning for the client |
+|---|---|---|
+| `unknown_campaign` | 404 | not on-chain yet, as far as the server can see: try again |
+| `chain_unavailable`, `storage_unavailable`, `storage_unconfigured` | 503 | try again later |
+| `stale_auth` | 401 | sign again |
+| `not_angel` | 403 | sign with the wallet that created the campaign |
+| `superseded` | 409 | a newer version is already stored |
+| `cover_mismatch` | 409 | this is not the image the angel signed |
+| `cover_too_large`, `unsupported_cover_type` | 413, 415 | choose another image |
+| `invalid_metadata` | 400 | the text breaks a rule |
+
+Clients that predate the `cover` line sign `Arkenia campaign metadata` without it, and may send
+the image in the same multipart request. Both are still accepted.
 
 ## Env
 

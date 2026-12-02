@@ -4,7 +4,7 @@
  */
 
 import { ChainSync } from "../application/chain-sync.js";
-import { GetMetadata, PutMetadata } from "../application/metadata.js";
+import { CoverUploads, GetMetadata, PutCover, PutMetadata } from "../application/metadata.js";
 import { GetOrderBook, SubmitOrder } from "../application/orders.js";
 import { Queries } from "../application/queries.js";
 import type { Logger } from "../application/ports.js";
@@ -14,6 +14,7 @@ import { DrizzleMetadataStore } from "../infrastructure/db/stores/metadata-store
 import { DrizzleOrderStore } from "../infrastructure/db/stores/order-store.js";
 import { DrizzleProjectionStore, DrizzleUnitOfWork } from "../infrastructure/db/stores/projection-store.js";
 import { DrizzleCampaignQueryStore } from "../infrastructure/db/stores/query-store.js";
+import { ViemCampaignRegistry } from "../infrastructure/chain/campaign-registry.js";
 import { ViemOrderSignatureVerifier, ViemPersonalSignVerifier } from "../infrastructure/chain/verifiers.js";
 import { createViemClient, ViemChainSource } from "../infrastructure/chain/viem-chain-source.js";
 import { createLogger } from "../infrastructure/logger.js";
@@ -30,22 +31,29 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
   const projectionStore = new DrizzleProjectionStore(db);
   const uow = new DrizzleUnitOfWork(db);
 
+  // A person waits for the API's answer, so its chain reads fail fast. The indexer, which nobody
+  // waits for, builds its own client with the patient defaults.
+  const apiClient = createViemClient(config.rpcUrl, { timeout: 5_000, retryCount: 1 });
+
   const orderVerifier = new ViemOrderSignatureVerifier(config.chainId);
-  const personalVerifier = new ViemPersonalSignVerifier();
+  const personalVerifier = new ViemPersonalSignVerifier(apiClient);
+  const registry = new ViemCampaignRegistry(apiClient, config.factoryAddress);
   const fileStore = config.r2 ? new R2FileStore(config.r2) : new DisabledFileStore();
+  const coverUploads = new CoverUploads(fileStore, config.maxCoverBytes);
 
   const queries = new Queries(queryStore, metadataStore, config.chainId);
   const submitOrder = new SubmitOrder(queryStore, orderStore, orderVerifier);
   const getOrderBook = new GetOrderBook(queryStore, orderStore);
   const putMetadata = new PutMetadata(
     queryStore,
+    registry,
     metadataStore,
     personalVerifier,
-    fileStore,
-    config.chainId,
-    config.maxCoverBytes
+    coverUploads,
+    config.chainId
   );
-  const getMetadata = new GetMetadata(metadataStore);
+  const putCover = new PutCover(metadataStore, coverUploads);
+  const getMetadata = new GetMetadata(queryStore, metadataStore);
 
   const buildApi = () =>
     buildServer({
@@ -53,7 +61,9 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
       submitOrder,
       getOrderBook,
       putMetadata,
+      putCover,
       getMetadata,
+      coverStorage: fileStore.enabled,
       indexerStatus: async () => ({ lastIndexedBlock: await projectionStore.getCursor(config.chainId) }),
       chainId: config.chainId,
       tokenDecimals: config.tokenDecimals,
