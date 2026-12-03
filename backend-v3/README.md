@@ -178,6 +178,39 @@ Optional: `START_BLOCK` (auto-discovered via binary search on `eth_getCode` when
 `PORT` (3002), `CONFIRMATIONS`, `LOG_BLOCK_RANGE`, `POLL_INTERVAL_MS`, `CORS_ORIGIN`,
 `TOKEN_DECIMALS`, `R2_*` (cover upload disabled when unset), `MAX_COVER_BYTES`, `LOG_LEVEL`.
 
+## Backups
+
+Most of a database can be rebuilt from the chain (`npm run reindex`). Campaign details and signed
+orders exist nowhere else. `deploy/backup/` dumps both databases every night, checks the dumps, and
+keeps them for 14 days in `/var/lib/arkenia-backup`. To install, from the root of the repo:
+
+```bash
+sudo install -m 755 deploy/backup/arkenia-backup /usr/local/sbin/
+sudo install -m 644 deploy/backup/arkenia-backup@.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now arkenia-backup@arkenia.timer arkenia-backup@arkenia_testnet.timer
+```
+
+`systemctl --failed` lists a backup that went wrong, and `journalctl -u 'arkenia-backup@*'` says why.
+
+These dumps are lost together with the machine. To have them copied elsewhere too, put
+`BACKUP_ENDPOINT`, `BACKUP_BUCKET`, `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY` into
+`/etc/arkenia-backup.env` (owned by root, mode 600). Any private S3 bucket will do, such as a second
+one on R2 (`BACKUP_ENDPOINT=https://<account id>.r2.cloudflarestorage.com`). Do not use the bucket
+with the covers, because everything in it is public.
+
+To restore a database, here mainnet's (on a new machine, create the role and the empty database first):
+
+```bash
+pm2 stop arkenia-v3-api-mainnet arkenia-v3-indexer-mainnet
+sudo -u postgres pg_restore --clean --if-exists --single-transaction --dbname=arkenia \
+  /var/lib/arkenia-backup/arkenia/arkenia-<date>.dump
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 start arkenia-v3-api-mainnet arkenia-v3-indexer-mainnet
+```
+
+The indexer then goes on from the block at which the dump was made.
+
 ## Tests
 
 - **Unit** — the projection math against hand-computed contract scenarios (settle
