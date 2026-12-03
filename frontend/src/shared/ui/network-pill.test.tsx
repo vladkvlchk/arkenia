@@ -64,6 +64,16 @@ describe("NetworkPill on the right chain", () => {
 });
 
 describe("NetworkPill on the wrong chain", () => {
+  // A phone's header has no room for the name of the network. It always has room for the warning.
+  it("warns even where the pill is otherwise left out", () => {
+    const { rerender } = render(<NetworkPill optional />);
+    expect(screen.getByText(CHAIN_NAME)).toHaveClass("hidden");
+
+    account = { isConnected: true, chainId: OTHER_CHAIN };
+    rerender(<NetworkPill optional />);
+    expect(screen.getByRole("button")).not.toHaveClass("hidden");
+  });
+
   it("names the network it will switch to", () => {
     account = { isConnected: true, chainId: OTHER_CHAIN };
     render(<NetworkPill />);

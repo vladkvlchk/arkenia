@@ -35,7 +35,7 @@ interface EditDetailsDialogProps {
 export function EditDetailsDialog(props: EditDetailsDialogProps) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         {/* Only exists while the dialog is open, so it starts from the current details every time. */}
         <EditForm {...props} />
       </DialogContent>

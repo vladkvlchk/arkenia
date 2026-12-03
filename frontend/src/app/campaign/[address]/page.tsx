@@ -101,7 +101,7 @@ export default function CampaignPage() {
       <div className="mt-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="flex min-w-0 items-start gap-4">
           <CampaignMonogram name={campaign.name} coverUrl={campaign.coverUrl} size="lg" />
-          <div className="min-w-0">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-semibold tracking-[-0.01em] text-ink">
                 {campaign.name}
