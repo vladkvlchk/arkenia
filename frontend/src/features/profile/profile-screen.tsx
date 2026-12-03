@@ -149,9 +149,9 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
             {viewedAddress && <AddressChip address={viewedAddress} variant="plain" className="mt-0.5" />}
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {isSelf && wallet.tokenBalance !== undefined && (
-            <span className="text-[13px] text-ink-muted">
+            <span className="whitespace-nowrap text-[13px] text-ink-muted">
               Wallet <TokenAmount value={wallet.tokenBalance} className="text-ink" />
             </span>
           )}

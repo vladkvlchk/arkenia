@@ -67,14 +67,18 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2/70">
                   <Icon className="h-3.5 w-3.5 text-ink-muted" aria-hidden />
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium text-ink">{label(item)}</div>
-                  <div className="mt-0.5 flex items-center gap-3 text-[13px] text-ink-subtle">
+                {/* On a phone the amount sits beside the label, so that the address and the date
+                    have the whole width of the row below. */}
+                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-[13px]">
+                  <div className="font-medium text-ink sm:truncate">{label(item)}</div>
+                  <TokenAmount value={item.amount} className="self-start sm:row-span-2 sm:self-center" />
+                  <div className="col-span-2 mt-0.5 flex flex-wrap items-center gap-x-3 text-ink-subtle sm:col-span-1">
                     <AddressChip address={item.actor} variant="plain" explorer={false} />
-                    <time dateTime={item.at}>{fmtDateTime(item.at)}</time>
+                    <time dateTime={item.at} className="whitespace-nowrap">
+                      {fmtDateTime(item.at)}
+                    </time>
                   </div>
                 </div>
-                <TokenAmount value={item.amount} className="shrink-0 text-[13px]" />
                 <a
                   href={explorerTxUrl(item.txHash)}
                   target="_blank"

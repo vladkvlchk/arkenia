@@ -275,7 +275,7 @@ export default function PremarketPage() {
             />
           </Card>
 
-          <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-4">
               <OrderBookPanel book={book} />
               <MarketOrders

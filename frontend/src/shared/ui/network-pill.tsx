@@ -27,7 +27,7 @@ export function NetworkPill({ className, optional }: NetworkPillProps) {
         type="button"
         onClick={() => switchChain({ chainId: activeChain.id })}
         className={cn(
-          "inline-flex h-6 items-center gap-1.5 rounded-full border border-danger/40 bg-danger-soft px-2.5 text-xs font-medium text-danger transition-colors hover:border-danger",
+          "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border border-danger/40 bg-danger-soft px-2.5 text-xs font-medium text-danger transition-colors hover:border-danger",
           className
         )}
       >
@@ -49,7 +49,7 @@ export function NetworkPill({ className, optional }: NetworkPillProps) {
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs text-ink-muted",
+        "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-2.5 text-xs text-ink-muted",
         optional && "hidden sm:inline-flex",
         className
       )}
