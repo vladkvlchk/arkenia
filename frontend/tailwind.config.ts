@@ -90,9 +90,10 @@ const config: Config = {
           from: { opacity: "0", transform: "translateY(4px)" },
           to: { opacity: "1", transform: "translateY(0)" },
         },
+        // Not `transform`: that would replace the one which centres the dialog for as long as it plays.
         "zoom-in": {
-          from: { opacity: "0", transform: "scale(0.98) translateY(2px)" },
-          to: { opacity: "1", transform: "scale(1) translateY(0)" },
+          from: { opacity: "0", scale: "0.98", translate: "0 2px" },
+          to: { opacity: "1", scale: "1", translate: "0 0" },
         },
         "toast-in": {
           from: { opacity: "0", transform: "translateY(8px)" },

@@ -3,6 +3,7 @@ import {
   fmtAmount,
   fmtDate,
   fmtDateTime,
+  fmtDateTimeYear,
   fmtNum,
   fmtPct,
   sumTokens,
@@ -160,5 +161,15 @@ describe("fmtDateTime", () => {
 
   it("renders a placeholder for a missing date", () => {
     expect(fmtDateTime("")).toBe("—");
+  });
+});
+
+describe("fmtDateTimeYear", () => {
+  it("renders day, month, year and time", () => {
+    expect(fmtDateTimeYear("2026-03-12T14:03:00.000Z")).toBe("12 Mar 2026, 14:03");
+  });
+
+  it("renders a placeholder for a missing date", () => {
+    expect(fmtDateTimeYear("")).toBe("—");
   });
 });

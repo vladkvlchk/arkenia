@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { AccountPosition, ApiActivityItem } from "@/lib/api/client";
+import { detailsStore } from "@/lib/details";
 import type { WalletView } from "@/shared/lib/mock-wallet";
 import { ProfileScreen } from "./profile-screen";
 
@@ -319,6 +320,26 @@ describe("ProfileScreen history", () => {
    * asking it first satisfied `??` and the seed name was never reached — the
    * same campaign read "Aurora Compute" on its own page and an address here.
    */
+  // The other way round, the angel of a demo campaign could rename it everywhere but here.
+  it("prefers the name its angel has stored over the seeded one", () => {
+    positions = [position({ campaignAddress: AURORA, campaignName: "Renamed" })];
+    renderProfile();
+
+    expect(screen.getByRole("cell", { name: "Renamed" })).toBeInTheDocument();
+  });
+
+  it("shows the name this browser is still publishing, as every other page does", () => {
+    const { id } = detailsStore.add(
+      { angel: VIEWER, name: "Just typed", description: "", cover: { kind: "keep" } },
+      { stage: "signing", campaign: AURORA, basedOn: 0 }
+    );
+    positions = [position({ campaignAddress: AURORA, campaignName: "Renamed" })];
+    renderProfile();
+
+    expect(screen.getByRole("cell", { name: "Just typed" })).toBeInTheDocument();
+    detailsStore.remove(id);
+  });
+
   it("prefers the seeded name over the indexer's derived label", () => {
     positions = [position({ campaignAddress: AURORA, campaignName: "Campaign 0xce9c…45ca" })];
     renderProfile();

@@ -8,14 +8,12 @@ Indexer + API for **CampaignV3** (pool → cohorts → premarket). Three concern
 2. **Order store** — the premarket is signature-based; signed EIP-712 orders are stored
    off-chain here (intents only, never funds) and served as an order book. Fills/cancels
    flow back from chain events.
-3. **Metadata API** — campaign name/description/cover live off-chain; writes are gated by
-   an angel signature; covers upload to Cloudflare R2.
+3. **Campaign details** — name, description and cover live off-chain. Only the campaign's
+   angel can write them, with a signature, and every change is logged. Covers go to
+   Cloudflare R2.
 
-Fully env-driven: the same build serves Base Sepolia today and Base mainnet later —
-nothing in the code branches on environment.
-
-The V1 backend (`backend/`, live on mainnet) is untouched; this service is independent
-(own package, own DB, own pm2 processes) per the planned testnet stack.
+Fully env-driven: the same build serves Base Sepolia and Base mainnet, and nothing in the code
+branches on environment.
 
 ## Run
 
@@ -28,12 +26,29 @@ npm run dev:api               # API on :3002 (tsx watch)
 npm run dev:indexer           # indexer worker
 ```
 
-Production (pm2, from `backend-v3/`):
+Production runs both networks on one machine (pm2, from `backend-v3/`). Each has an env file made
+from its example, `.env.mainnet` and `.env.testnet`, and a database of its own:
 
 ```bash
-npm run build && npm run migrate
-pm2 start ecosystem.config.cjs     # arkenia-v3-api + arkenia-v3-indexer
+npm ci && npm run build
+DOTENV_CONFIG_PATH=.env.testnet npm run migrate
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 start ecosystem.production.config.cjs && pm2 save
 ```
+
+To update:
+
+```bash
+git pull && npm ci && npm run build
+pm2 stop all
+DOTENV_CONFIG_PATH=.env.testnet npm run migrate
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 restart all
+```
+
+Stop before migrating: a change that the old code saves after that would be missing from the log.
+It takes seconds, and browsers try again by themselves. nginx sits in front (`deploy/nginx/`), and
+`deploy/logrotate/` keeps the logs of pm2 small.
 
 Other commands: `npm test` (unit + integration, hermetic — PGlite, no external DB),
 `npm run typecheck`, `npm run generate` (new migration from schema changes),
@@ -48,10 +63,11 @@ src/
     projection.ts    exact replay of the contract's lazy settlement (RAY flooring,
                      settle checkpoints, reward debt, claim clamps)
     order-rules.ts   fillOrder's pure predicates applied at submission time
+    details-log.ts   what each version of a campaign's details changed
   application/     use cases + ports (interfaces the outer layers implement)
     chain-sync.ts    the indexer: pull logs → project → persist, one tx per batch
     orders.ts        submit-order validation pipeline, order-book assembly
-    metadata.ts      angel-signature-gated metadata writes
+    metadata.ts      campaign details: signed text, then the cover that the signature names
     queries.ts       read-side composition (settle-aware views)
   infrastructure/  Drizzle/Postgres stores, viem chain source + verifiers, R2, config
   presentation/    Fastify server + DTO mappers (bigint → display numbers happens here)
@@ -77,7 +93,7 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/v3/health` | `{ ok, chainId, lastIndexedBlock }` |
+| GET | `/api/v3/health` | `{ ok, chainId, lastIndexedBlock, coverStorage }` |
 | GET | `/api/v3/campaigns` | `{ campaigns: Campaign[] }` — frontend `Campaign` shape |
 | GET | `/api/v3/campaigns/:address?account=0x…` | `{ campaign, cohorts }`; `account` fills `yourShares`/`yourClaimable` |
 | GET | `/api/v3/campaigns/:address/activity?limit=` | `{ activity: ActivityItem[] }` |
@@ -85,8 +101,10 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | GET | `/api/v3/accounts/:address/activity?limit=` | account-wide activity |
 | GET | `/api/v3/campaigns/:address/orders?cohort=` | `{ book: {bids,asks,lastPrice}, orders, trades }` |
 | POST | `/api/v3/campaigns/:address/orders` | submit a signed order (below) |
-| GET | `/api/v3/campaigns/:address/metadata` | stored or derived-fallback metadata |
-| PUT | `/api/v3/campaigns/:address/metadata` | angel-signed update (below) |
+| GET | `/api/v3/campaigns/:address/metadata` | stored details, or a name made from the address (`updatedAt` is then 1970) |
+| GET | `/api/v3/campaigns/:address/metadata/history?limit=` | what each version of the details changed (below) |
+| PUT | `/api/v3/campaigns/:address/metadata` | angel-signed name and description (below) |
+| PUT | `/api/v3/campaigns/:address/cover` | the image the angel signed (below) |
 
 Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid_signature`
 401, `duplicate_nonce` 409, `not_angel` 403, `stale_auth` 401.
@@ -110,23 +128,97 @@ expired deadline, unknown cohort, nonce below the maker's on-chain `minValidNonc
 duplicate order hash, duplicate open nonce. Each served order carries `fill.order` +
 `fill.signature` ready for `fillOrder`.
 
-### PUT metadata (angel-signed)
-
-The angel personal-signs (EIP-191) this exact message:
+### Campaign details: text first, cover after
 
 ```
-Arkenia campaign metadata
+angel's wallet         PUT /metadata                        PUT /cover
+signs text + the  ──►  text is public, the server    ──►    the image is public
+cover's SHA-256        remembers which hash to expect       (any time later, no signature)
+```
+
+The angel personal-signs (EIP-191) exactly this:
+
+```
+Arkenia campaign details
 chainId: <CHAIN_ID>
 campaign: <lowercase address>
 name: <name>
 description: <description>
+cover: <sha256:hex | keep | none>
 issuedAt: <ISO-8601, same string as the field>
 ```
 
-Send JSON `{ name, description, issuedAt, signature }` or `multipart/form-data` with the
-same fields plus an optional `cover` file (png/jpeg/webp ≤ `MAX_COVER_BYTES`). `issuedAt`
-must be within ±10 min of server time and newer than the previous accepted update
-(anti-replay). The signer must be the campaign's on-chain `angel`.
+1. `PUT …/metadata` with JSON `{ name, description, cover, issuedAt, signature }`. Name and
+   description are stored and public at once. `cover` is the hash of the image to come, `keep`,
+   or `none`.
+2. `PUT …/cover` with the raw image as the body (PNG, JPEG or WebP, at most `MAX_COVER_BYTES`).
+   The server takes only bytes whose SHA-256 the angel has signed, so this request needs no
+   signature and can be repeated until it works. The old cover stays up until the new one is in.
+
+What the server guarantees:
+
+- **The text never waits for the cover.** A storage outage delays a cover and nothing else.
+- **It does not wait for the indexer.** A campaign that is not indexed yet is checked on-chain:
+  our factory's list must contain it, and the signer must be its `angel()`.
+- **A repeat is not an error.** The same signed request, or the same image, is answered as if it
+  were the first.
+- **Newer wins.** An update must have a later `issuedAt` than the stored version, otherwise it is
+  refused as `superseded`. Two updates at the same moment cannot end with the older one.
+- **A signature is valid for 24 hours**, and may be stamped at most 10 minutes ahead of the
+  server's clock. `GET …/metadata` carries `serverTime`, so a client with a wrong clock can use ours.
+- **Details are shown only while their signer is the campaign's angel.** They are accepted before
+  the campaign's block is final; if a re-org gives the address to another campaign, they disappear.
+- **Contract wallets can sign too** (ERC-1271).
+
+| Error | Status | Meaning for the client |
+|---|---|---|
+| `unknown_campaign` | 404 | not on-chain yet, as far as the server can see: try again |
+| `chain_unavailable`, `storage_unavailable`, `storage_unconfigured` | 503 | try again later |
+| `stale_auth` | 401 | sign again |
+| `not_angel` | 403 | sign with the wallet that created the campaign |
+| `superseded` | 409 | a newer version is already stored |
+| `too_many_changes` | 429 | 50 versions within 24 hours: try again later |
+| `cover_mismatch` | 409 | this is not the image the angel signed |
+| `cover_too_large`, `unsupported_cover_type` | 413, 415 | choose another image |
+| `invalid_metadata` | 400 | the text breaks a rule |
+
+Clients that predate the `cover` line sign `Arkenia campaign metadata` without it, and may send
+the image in the same multipart request. Both are still accepted.
+
+### The log of changes
+
+Believers decide on the strength of these words, so every change of a name, a description or a cover
+is kept for good. `campaign_metadata_log` gets one line for each, in the transaction that makes the
+change: there is no change without a line, and no line without a change. Lines are only ever added.
+
+`GET …/metadata/history` returns the versions, newest first:
+
+```jsonc
+{
+  "history": [{
+    "id": "2",
+    "savedAt": "2026-12-03T08:41:07.120Z",
+    "issuedAt": "2026-12-03T08:41:02.000Z",
+    "signer": "0x…",
+    "changed": ["name", "cover"],                    // empty: signed, but nothing visible changed
+    "before": { "name": "Aurora", "description": "…" },        // null for the first version
+    "after": { "name": "Borealis", "description": "…", "coverUrl": "https://…" },
+    "proof": { "message": "Arkenia campaign details\n…", "signature": "0x…" }
+  }],
+  "complete": true                                   // false: there are older versions than these
+}
+```
+
+- `proof` is the signed text, word for word. Anyone can check it without trusting this server.
+- A cover arrives after its text. Both are one version.
+- The log starts with the details stored before it existed. Those have no `proof`.
+- A campaign may have 50 versions within 24 hours. Every version stays and signing is free, so without
+  a limit one script could fill the disk.
+
+What happens on-chain is in `chain_events` (every event) and `activity` (the readable part).
+
+For whoever runs the server, the API writes one line for each change it accepted and for each write
+it refused, with the reason (`pm2 logs arkenia-v3-api-mainnet`).
 
 ## Env
 
@@ -134,6 +226,39 @@ See `.env.example`. Required: `CHAIN_ID`, `RPC_URL`, `FACTORY_ADDRESS`, `DATABAS
 Optional: `START_BLOCK` (auto-discovered via binary search on `eth_getCode` when unset),
 `PORT` (3002), `CONFIRMATIONS`, `LOG_BLOCK_RANGE`, `POLL_INTERVAL_MS`, `CORS_ORIGIN`,
 `TOKEN_DECIMALS`, `R2_*` (cover upload disabled when unset), `MAX_COVER_BYTES`, `LOG_LEVEL`.
+
+## Backups
+
+Most of a database can be rebuilt from the chain (`npm run reindex`). Campaign details and signed
+orders exist nowhere else. `deploy/backup/` dumps both databases every night, checks the dumps, and
+keeps them for 14 days in `/var/lib/arkenia-backup`. To install, from the root of the repo:
+
+```bash
+sudo install -m 755 deploy/backup/arkenia-backup /usr/local/sbin/
+sudo install -m 644 deploy/backup/arkenia-backup@.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now arkenia-backup@arkenia.timer arkenia-backup@arkenia_testnet.timer
+```
+
+`systemctl --failed` lists a backup that went wrong, and `journalctl -u 'arkenia-backup@*'` says why.
+
+These dumps are lost together with the machine. To have them copied elsewhere too, put
+`BACKUP_ENDPOINT`, `BACKUP_BUCKET`, `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY` into
+`/etc/arkenia-backup.env` (owned by root, mode 600). Any private S3 bucket will do, such as a second
+one on R2 (`BACKUP_ENDPOINT=https://<account id>.r2.cloudflarestorage.com`). Do not use the bucket
+with the covers, because everything in it is public.
+
+To restore a database, here mainnet's (on a new machine, create the role and the empty database first):
+
+```bash
+pm2 stop arkenia-v3-api-mainnet arkenia-v3-indexer-mainnet
+sudo -u postgres pg_restore --clean --if-exists --single-transaction --dbname=arkenia \
+  /var/lib/arkenia-backup/arkenia/arkenia-<date>.dump
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 start arkenia-v3-api-mainnet arkenia-v3-indexer-mainnet
+```
+
+The indexer then goes on from the block at which the dump was made.
 
 ## Tests
 

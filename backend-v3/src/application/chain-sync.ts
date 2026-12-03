@@ -9,6 +9,7 @@
  * handled operationally (`npm run reindex` rebuilds from the deploy block).
  */
 
+import { setTimeout as delay } from "node:timers/promises";
 import {
   applyFundsReturned,
   applyFundsReturnedToAll,
@@ -425,12 +426,9 @@ function activity(
   };
 }
 
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(t);
-      resolve();
-    });
-  });
+/** Waits `ms`, or less when `signal` aborts. */
+async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  // Node's promise timer takes its abort listener off the signal again when it fires. The signal
+  // lives as long as the process, so a listener left behind on every poll is a memory leak.
+  await delay(ms, undefined, { signal }).catch(() => undefined);
 }

@@ -6,14 +6,16 @@
 import type {
   ActivityEntry,
   Address,
-  CampaignMetadata,
   CampaignState,
   ChainEvent,
   CohortState,
+  DetailsLogLine,
   Hex,
   OrderIntent,
   PositionState,
   ShareState,
+  SignedMessage,
+  StoredMetadata,
   StoredOrder,
   TradeEntry,
 } from "../domain/types.js";
@@ -86,11 +88,20 @@ export interface OrderStore {
   listTrades(campaign: Address, cohortId: number | undefined, limit: number): Promise<TradeEntry[]>;
 }
 
+/** Every change is written together with its line in the log: both or neither. */
 export interface MetadataStore {
-  get(campaign: Address): Promise<CampaignMetadata | null>;
-  /** Returns the previous auth timestamp (anti-replay watermark), if any. */
-  getAuthWatermark(campaign: Address): Promise<Date | null>;
-  put(meta: CampaignMetadata, authIssuedAt: Date): Promise<void>;
+  get(campaign: Address): Promise<StoredMetadata | null>;
+  /**
+   * Stores a newer version. False when a version at least as new is already there. The check and
+   * the write are one step, so two updates arriving together cannot end with the older one.
+   */
+  put(meta: StoredMetadata, proof: SignedMessage): Promise<boolean>;
+  /** Publishes an uploaded cover. False when it is no longer the one the campaign waits for. */
+  attachCover(campaign: Address, digest: string, coverUrl: string): Promise<boolean>;
+  /** The newest lines of the log, oldest of them first. */
+  readLog(campaign: Address, limit: number): Promise<DetailsLogLine[]>;
+  /** How many versions were signed and stored since then. */
+  countVersions(campaign: Address, since: Date): Promise<number>;
 }
 
 // ─────────────────────────── chain access ───────────────────────────
@@ -107,6 +118,12 @@ export interface ChainSource {
   findFactoryDeployBlock(): Promise<bigint>;
 }
 
+/** Who owns a campaign, read at the head of the chain: it knows campaigns the indexer does not yet. */
+export interface CampaignRegistry {
+  /** The angel of a campaign our factory created, or null when the factory did not create it. */
+  angelOf(campaign: Address): Promise<Address | null>;
+}
+
 // ─────────────────────────── crypto verification ───────────────────────────
 
 export interface OrderSignatureVerifier {
@@ -117,8 +134,12 @@ export interface OrderSignatureVerifier {
 }
 
 export interface PersonalSignVerifier {
-  /** Recovers the signer of an EIP-191 personal_sign message, or null. */
-  recover(message: string, signature: Hex): Promise<Address | null>;
+  /**
+   * True when `signature` is `account`'s EIP-191 signature over `message`. Covers ordinary
+   * accounts and contract wallets (ERC-1271). Throws when the chain had to be asked and did not
+   * answer: "cannot check" is not the same as "wrong signature".
+   */
+  verify(account: Address, message: string, signature: Hex): Promise<boolean>;
 }
 
 // ─────────────────────────── file storage ───────────────────────────

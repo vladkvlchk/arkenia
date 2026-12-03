@@ -209,9 +209,9 @@ export default function PremarketPage() {
     <Container className="py-8">
       <Link
         href={`/campaign/${campaign.address}`}
-        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted transition-colors duration-150 hover:text-ink"
+        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted transition-colors duration-150 [overflow-wrap:anywhere] hover:text-ink"
       >
-        <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+        <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
         {campaign.name}
       </Link>
 

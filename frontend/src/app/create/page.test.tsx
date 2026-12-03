@@ -1,33 +1,22 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
-import { ApiError, buildMetadataMessage } from "@/lib/api/client";
-import { activeChain } from "@/lib/config";
+import { CreationFailed, detailsStore } from "@/lib/details";
 import { TOKEN_ADDRESS } from "@/shared/config";
 import type { WalletView } from "@/shared/lib/mock-wallet";
 import CreatePage from "./page";
 
 /**
- * Creating a campaign spans two systems that fail independently: the contract
- * deploy, which is atomic, and the off-chain metadata write, which is not. The
- * design decision worth protecting is that the second never costs the first —
- * a campaign that exists on chain must never end up nameless because its cover
- * image could not be stored.
+ * Creating a campaign spans two systems that fail independently: the contract deploy, which is
+ * atomic, and the details (name, description, cover), which follow. This page owns the first and
+ * hands the second to lib/details, which has its own tests for everything that can happen to it.
+ * What is protected here is the handover: what goes over, when, and what the person is told.
  */
-const {
-  createCampaign,
-  waitForTransactionReceipt,
-  signMessageAsync,
-  putMetadata,
-  decodeEventLog,
-  push,
-} = vi.hoisted(() => ({
+const { createCampaign, findCampaign, requestSignature, push } = vi.hoisted(() => ({
   createCampaign: vi.fn(),
-  waitForTransactionReceipt: vi.fn(),
-  signMessageAsync: vi.fn(),
-  putMetadata: vi.fn(),
-  decodeEventLog: vi.fn(),
+  findCampaign: vi.fn(),
+  requestSignature: vi.fn(),
   push: vi.fn(),
 }));
 
@@ -36,31 +25,24 @@ let wallet: WalletView;
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => wallet }));
 vi.mock("@/lib/hooks/campaign", () => ({ useCreateCampaign: () => ({ createCampaign }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-}));
-vi.mock("@/lib/api/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/api/client")>()),
-  api: { putMetadata },
-}));
-vi.mock("viem", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("viem")>()),
-  decodeEventLog,
-}));
-vi.mock("wagmi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("wagmi")>()),
-  usePublicClient: () => ({ waitForTransactionReceipt }),
-  useSignMessage: () => ({ signMessageAsync }),
+vi.mock("@/lib/details/chain", () => ({ findCampaign }));
+vi.mock("@/lib/details", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/details")>()),
+  requestSignature,
 }));
 
-// API_ENABLED gates the whole metadata path; the tests need it on.
+// API_ENABLED decides whether there is anywhere to send details to.
+let apiEnabled = true;
 vi.mock("@/shared/config", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/config")>()),
-  API_ENABLED: true,
+  get API_ENABLED() {
+    return apiEnabled;
+  },
 }));
 
-const NEW_CAMPAIGN = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
-const ANGEL = "0x1234567890abcdef1234567890abcdef12345678" as const;
+const NEW_CAMPAIGN = "0xce9ce282137528c916a15ad5542403bff51845ca" as const;
+const ANGEL = "0x1234567890ABCDEF1234567890abcdef12345678" as const;
+const TX = "0xcreate" as const;
 
 function renderPage() {
   return render(
@@ -79,14 +61,21 @@ async function fillAndSubmit(
   await user.click(screen.getByRole("button", { name: /Create campaign/ }));
 }
 
-/** The metadata body of the nth putMetadata call, and whether it carried a cover. */
-function metadataCall(index: number) {
-  const [campaign, body, cover] = putMetadata.mock.calls[index];
-  return { campaign, body, cover };
+const coverInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
+
+/** A file that really is a PNG, as far as its first bytes tell. */
+function png(size = 64, name = "cover.png") {
+  const bytes = new Uint8Array(size);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return new File([bytes], name, { type: "image/png" });
 }
+
+const records = () => detailsStore.all();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  records().forEach((r) => detailsStore.remove(r.id));
+  apiEnabled = true;
   wallet = {
     status: "connected",
     address: ANGEL,
@@ -94,14 +83,9 @@ beforeEach(() => {
     disconnect: vi.fn(),
     switchNetwork: vi.fn(),
   };
-  createCampaign.mockResolvedValue("0xcreate");
-  waitForTransactionReceipt.mockResolvedValue({ logs: [{ data: "0x", topics: [] }] });
-  decodeEventLog.mockReturnValue({
-    eventName: "CampaignCreated",
-    args: { campaign: NEW_CAMPAIGN },
-  });
-  signMessageAsync.mockResolvedValue("0xsignature");
-  putMetadata.mockResolvedValue({});
+  createCampaign.mockResolvedValue(TX);
+  findCampaign.mockResolvedValue(NEW_CAMPAIGN);
+  requestSignature.mockResolvedValue("signed");
 });
 
 describe("CreatePage validation", () => {
@@ -143,14 +127,6 @@ describe("CreatePage validation", () => {
 });
 
 describe("CreatePage cover selection", () => {
-  function coverInput() {
-    return document.querySelector('input[type="file"]') as HTMLInputElement;
-  }
-
-  function fileOfSize(bytes: number, name = "cover.png") {
-    return new File([new Uint8Array(bytes)], name, { type: "image/png" });
-  }
-
   /**
    * The cap mirrors the backend's. Rejecting oversized images here — rather
    * than letting the proxy answer 413 after the campaign already exists — keeps
@@ -160,18 +136,37 @@ describe("CreatePage cover selection", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.upload(coverInput(), fileOfSize(5 * 1024 * 1024 + 1));
+    await user.upload(coverInput(), png(5 * 1024 * 1024 + 1));
 
     expect(await screen.findByText("Image too large")).toBeInTheDocument();
   });
 
-  it("accepts an image inside the cap", async () => {
+  // The server would refuse it, and by then the campaign exists.
+  it("rejects a file that is not an image we can store, whatever its name says", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.upload(coverInput(), fileOfSize(1024));
+    await user.upload(coverInput(), new File(["<svg/>"], "cover.png", { type: "image/png" }));
 
-    expect(screen.queryByText("Image too large")).not.toBeInTheDocument();
+    expect(await screen.findByText("Image type not supported")).toBeInTheDocument();
+    expect(screen.queryByAltText("Cover preview")).not.toBeInTheDocument();
+  });
+
+  it("shows an accepted image, and takes it off again", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.upload(coverInput(), png());
+    expect(await screen.findByAltText("Cover preview")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove cover image" }));
+    expect(screen.queryByAltText("Cover preview")).not.toBeInTheDocument();
+  });
+
+  // Android offers every file when asked for image/*, and the phone converts photos only for these.
+  it("asks the device for types that can be stored", () => {
+    renderPage();
+    expect(coverInput().accept).toBe("image/png,image/jpeg,image/webp");
   });
 });
 
@@ -185,8 +180,6 @@ describe("CreatePage deployment", () => {
     await waitFor(() => expect(createCampaign).toHaveBeenCalledWith(TOKEN_ADDRESS));
   });
 
-  // The clone address only exists in the factory's event, and it is what the
-  // user is navigated to.
   it("navigates to the campaign it just deployed", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -194,172 +187,144 @@ describe("CreatePage deployment", () => {
     await fillAndSubmit(user);
 
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/campaign/${NEW_CAMPAIGN}`));
+    expect(await screen.findByText("Campaign created")).toBeInTheDocument();
   });
 
-  /**
-   * A receipt whose logs cannot be decoded still means the campaign exists —
-   * falling back to the index beats stranding the user on a form that looks as
-   * though nothing happened.
-   */
-  it("falls back to the index when the address cannot be recovered", async () => {
-    decodeEventLog.mockImplementation(() => {
-      throw new Error("not a factory event");
-    });
+  // The network can take minutes. Whoever went on to another page wants to stay there.
+  it("does not pull back someone who has left the page", async () => {
+    let mined!: (campaign: string) => void;
+    findCampaign.mockReturnValue(new Promise((resolve) => (mined = resolve)));
     const user = userEvent.setup();
-    renderPage();
-
+    const { unmount } = renderPage();
     await fillAndSubmit(user);
+    await waitFor(() => expect(findCampaign).toHaveBeenCalled());
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/campaigns"));
+    unmount();
+    mined(NEW_CAMPAIGN);
+
+    await waitFor(() => expect(requestSignature).toHaveBeenCalled());
+    expect(push).not.toHaveBeenCalled();
   });
 
-  it("reports a rejected deployment and stays on the form", async () => {
-    createCampaign.mockRejectedValue(new Error("User rejected the request"));
+  it("stays on the form when the wallet declines, and says that nothing was created", async () => {
+    createCampaign.mockRejectedValue(Object.assign(new Error("long"), { name: "UserRejectedRequestError" }));
     const user = userEvent.setup();
     renderPage();
 
     await fillAndSubmit(user);
 
     expect(await screen.findByText("Creation failed")).toBeInTheDocument();
+    expect(screen.getByText(/You declined the transaction/)).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
+    expect(records()).toEqual([]);
+    expect(screen.getByLabelText("Campaign name")).toHaveValue("Aurora Compute");
   });
-});
 
-describe("CreatePage metadata authorisation", () => {
-  // The backend recovers the angel from this exact string; anything else
-  // recovers a different address and is rejected as unauthorised.
-  it("signs the canonical metadata message", async () => {
+  it("shows only the first sentence of the library's error", async () => {
+    createCampaign.mockRejectedValue(
+      Object.assign(new Error("Insufficient funds.\n\nRequest Arguments: …"), { shortMessage: "Insufficient funds." })
+    );
     const user = userEvent.setup();
     renderPage();
 
-    await fillAndSubmit(user, { name: "Aurora Compute", description: "GPU cycles." });
+    await fillAndSubmit(user);
 
-    await waitFor(() => expect(signMessageAsync).toHaveBeenCalled());
-    const { message } = signMessageAsync.mock.calls[0][0];
-    const { body } = metadataCall(0);
-    expect(message).toBe(
-      buildMetadataMessage(
-        activeChain.id,
-        NEW_CAMPAIGN,
-        "Aurora Compute",
-        "GPU cycles.",
-        body.issuedAt
-      )
-    );
+    expect(await screen.findByText("Insufficient funds.")).toBeInTheDocument();
   });
 
-  it("trims the name and description it signs and stores", async () => {
+  /** This form used to report success here: it looked for a receipt, not at what was in it. */
+  it.each([
+    ["reverted", /transaction failed/],
+    ["replaced", /cancelled or replaced/],
+  ] as const)("does not call a %s transaction a success", async (reason, text) => {
+    findCampaign.mockRejectedValue(new CreationFailed(reason));
+    const user = userEvent.setup();
+    renderPage();
+
+    await fillAndSubmit(user);
+
+    expect(await screen.findByText("Creation failed")).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    expect(requestSignature).not.toHaveBeenCalled();
+  });
+
+  it("does not call a slow network a failure", async () => {
+    findCampaign.mockRejectedValue(new Error("timed out"));
+    const user = userEvent.setup();
+    renderPage();
+
+    await fillAndSubmit(user);
+
+    expect(await screen.findByText("Still waiting for the network")).toBeInTheDocument();
+    expect(screen.queryByText("Creation failed")).not.toBeInTheDocument();
+    expect(records()).toMatchObject([{ stage: "mining", txHash: TX, name: "Aurora Compute" }]);
+  });
+});
+
+describe("CreatePage details", () => {
+  it("hands over what was typed, trimmed, with the wallet that has to sign it", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await fillAndSubmit(user, { name: "  Aurora Compute  ", description: "  GPU cycles.  " });
 
-    await waitFor(() => expect(putMetadata).toHaveBeenCalled());
-    expect(metadataCall(0).body).toMatchObject({
+    await waitFor(() => expect(records()).toHaveLength(1));
+    expect(records()[0]).toMatchObject({
       name: "Aurora Compute",
       description: "GPU cycles.",
+      angel: ANGEL.toLowerCase(),
+      cover: { kind: "none" },
     });
   });
 
-  /**
-   * Declining the signature is not a failed creation — the contract is already
-   * deployed. Saying so is the difference between a user who renames the
-   * campaign later and one who deploys a second one.
-   */
-  it("still reports the campaign as live when the signature is declined", async () => {
-    signMessageAsync.mockRejectedValue(new Error("User rejected the request"));
+  it("hands over the image itself, not a file that a reload would lose", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.upload(coverInput(), png());
+    await screen.findByAltText("Cover preview");
+
+    await fillAndSubmit(user);
+
+    await waitFor(() => expect(records()).toHaveLength(1));
+    expect(records()[0].cover).toMatchObject({ kind: "set", type: "image/png", digest: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  });
+
+  // Once the wallet is open, the page may be gone at any moment.
+  it("has them stored before the wallet opens", async () => {
+    createCampaign.mockImplementation(async () => {
+      expect(records()).toMatchObject([{ stage: "wallet", name: "Aurora Compute" }]);
+      return TX;
+    });
     const user = userEvent.setup();
     renderPage();
 
     await fillAndSubmit(user);
 
-    expect(await screen.findByText("Name not saved")).toBeInTheDocument();
-    expect(putMetadata).not.toHaveBeenCalled();
-    await waitFor(() => expect(push).toHaveBeenCalledWith(`/campaign/${NEW_CAMPAIGN}`));
-  });
-});
-
-describe("CreatePage metadata persistence", () => {
-  function coverInput() {
-    return document.querySelector('input[type="file"]') as HTMLInputElement;
-  }
-
-  async function submitWithCover(user: ReturnType<typeof userEvent.setup>) {
-    renderPage();
-    await user.upload(coverInput(), new File(["cover"], "cover.png", { type: "image/png" }));
-    await fillAndSubmit(user);
-  }
-
-  it("uploads the cover alongside the name", async () => {
-    const user = userEvent.setup();
-    await submitWithCover(user);
-
-    await waitFor(() => expect(putMetadata).toHaveBeenCalled());
-    expect(metadataCall(0).cover).toBeInstanceOf(File);
+    await waitFor(() => expect(push).toHaveBeenCalled());
   });
 
-  /**
-   * The cover is the disposable half. When storage rejects it — a 413 at the
-   * proxy, object storage down, an unsupported type — the write is retried
-   * without it rather than abandoned, so the campaign keeps its name.
-   */
-  it("retries without the cover when storage rejects it", async () => {
-    putMetadata
-      .mockRejectedValueOnce(new ApiError("upload_failed", "Object storage unavailable", 502))
-      .mockResolvedValueOnce({});
-    const user = userEvent.setup();
-    await submitWithCover(user);
-
-    expect(await screen.findByText("Name saved — cover skipped")).toBeInTheDocument();
-    expect(metadataCall(0).cover).toBeInstanceOf(File);
-    expect(metadataCall(1).cover).toBeUndefined();
-    expect(metadataCall(1).body).toMatchObject({ name: "Aurora Compute" });
-  });
-
-  /**
-   * `unknown_campaign` is indexer lag, not a cover problem — the campaign is
-   * simply newer than the backend's view of the chain. Dropping the cover here
-   * would discard it for a reason that had nothing to do with it.
-   */
-  it("keeps the cover while waiting for the indexer to catch up", async () => {
-    putMetadata
-      .mockRejectedValueOnce(new ApiError("unknown_campaign", "Not indexed yet", 404))
-      .mockResolvedValueOnce({});
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup();
-    await submitWithCover(user);
-
-    await waitFor(() => expect(putMetadata).toHaveBeenCalledTimes(1));
-    await vi.advanceTimersByTimeAsync(3000);
-
-    await waitFor(() => expect(putMetadata).toHaveBeenCalledTimes(2));
-    expect(metadataCall(1).cover).toBeInstanceOf(File);
-    vi.useRealTimers();
-  });
-
-  // Each backend code maps to something the angel can act on; the generic
-  // fallback still has to say the campaign itself is fine.
-  it("explains a terminal failure in the angel's terms", async () => {
-    putMetadata.mockRejectedValue(new ApiError("not_angel", "Signer mismatch", 403));
+  // The signature is asked for on the campaign's page, where the details are already on display.
+  it("asks for the signature after it has moved on to the campaign", async () => {
     const user = userEvent.setup();
     renderPage();
+
     await fillAndSubmit(user);
 
-    expect(await screen.findByText("Couldn't save campaign details")).toBeInTheDocument();
-    expect(
-      screen.getByText(/save from the wallet that created it/)
-    ).toBeInTheDocument();
+    await waitFor(() => expect(requestSignature).toHaveBeenCalledWith(records()[0].id));
+    expect(push.mock.invocationCallOrder[0]).toBeLessThan(requestSignature.mock.invocationCallOrder[0]);
+    expect(records()[0]).toMatchObject({ stage: "signing", campaign: NEW_CAMPAIGN });
   });
 
-  it("names the campaign as live even when the metadata write fails", async () => {
-    putMetadata.mockRejectedValue(new ApiError("invalid_metadata", "Too long", 400));
+  it("creates the campaign all the same when there is no server for details", async () => {
+    apiEnabled = false;
     const user = userEvent.setup();
     renderPage();
+
     await fillAndSubmit(user);
 
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/campaign/${NEW_CAMPAIGN}`));
-    expect(await screen.findByText(/name or description was rejected/)).toBeInTheDocument();
+    expect(requestSignature).not.toHaveBeenCalled();
+    expect(records()).toEqual([]);
   });
 });
-
-afterEach(() => vi.useRealTimers());

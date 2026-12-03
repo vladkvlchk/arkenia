@@ -24,8 +24,8 @@ const schema = z.object({
   /** Fundraising token decimals (USDC and TestUSDC are both 6). */
   TOKEN_DECIMALS: z.coerce.number().int().min(0).max(18).default(6),
 
-  /** Indexer tuning. */
-  CONFIRMATIONS: z.coerce.number().int().min(0).default(5),
+  /** Indexer tuning. A block on Base takes 0.2 s, so 50 confirmations are 10 seconds. */
+  CONFIRMATIONS: z.coerce.number().int().min(0).default(50),
   LOG_BLOCK_RANGE: z.coerce.number().int().min(1).max(10_000).default(1000),
   POLL_INTERVAL_MS: z.coerce.number().int().min(250).default(3000),
 

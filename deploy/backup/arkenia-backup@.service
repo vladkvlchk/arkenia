@@ -1,0 +1,21 @@
+[Unit]
+Description=Back up the database %i
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The database's own user, so there is no password to keep.
+User=postgres
+ExecStart=/usr/local/sbin/arkenia-backup %i
+# Optional, where to copy the dumps to: BACKUP_ENDPOINT, BACKUP_BUCKET, BACKUP_ACCESS_KEY_ID and
+# BACKUP_SECRET_ACCESS_KEY.
+EnvironmentFile=-/etc/arkenia-backup.env
+StateDirectory=arkenia-backup
+StateDirectoryMode=0700
+TimeoutStartSec=15min
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict

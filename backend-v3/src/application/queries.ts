@@ -12,6 +12,7 @@ import type {
   CampaignState,
   CohortState,
 } from "../domain/types.js";
+import { visibleDetails } from "./metadata.js";
 import type { CampaignQueryStore, MetadataStore } from "./ports.js";
 
 export interface CampaignView {
@@ -49,7 +50,7 @@ export class Queries {
     return Promise.all(
       campaigns.map(async (campaign) => ({
         campaign,
-        metadata: await this.metadataOf(campaign.address),
+        metadata: await this.metadataOf(campaign),
       }))
     );
   }
@@ -57,7 +58,7 @@ export class Queries {
   async getCampaign(address: Address): Promise<CampaignView> {
     const campaign = await this.store.getCampaign(address);
     if (!campaign) throw new DomainError("unknown_campaign", `campaign ${address} is not indexed`);
-    return { campaign, metadata: await this.metadataOf(address) };
+    return { campaign, metadata: await this.metadataOf(campaign) };
   }
 
   /** Cohorts of a campaign; viewer columns filled when `account` is given. */
@@ -143,7 +144,7 @@ export class Queries {
 
       out.push({
         campaign,
-        metadata: await this.metadataOf(address),
+        metadata: await this.metadataOf(campaign),
         refundable,
         accrued: position.accruedReward,
         cohorts: perCohort,
@@ -153,10 +154,7 @@ export class Queries {
     return out;
   }
 
-  private async metadataOf(address: Address): Promise<CampaignMetadata> {
-    const stored = await this.metadata.get(address);
-    if (stored) return stored;
-    const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
-    return { campaign: address, name: `Campaign ${short}`, description: "", updatedAt: new Date(0) };
+  private async metadataOf(campaign: CampaignState): Promise<CampaignMetadata> {
+    return visibleDetails(campaign.address, await this.metadata.get(campaign.address), campaign.angel);
   }
 }
