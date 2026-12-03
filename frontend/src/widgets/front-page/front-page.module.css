@@ -1,0 +1,225 @@
+/*
+ * A page of a magazine: a headline and three columns that run round a statue.
+ *
+ * Every size is a part of the page's own width (cqw), so the text, the statue and the line where they
+ * meet keep their places at every width. The statue is a picture above the columns. Where text meets
+ * it, an invisible float of the same shape stands in the same place, and the text goes round that.
+ */
+.front {
+  position: relative;
+  overflow-x: clip;
+  border-bottom: 1px solid hsl(var(--line));
+}
+
+.page {
+  container-type: inline-size;
+}
+
+.columns {
+  /* The statue's width and height, how far it stands above the text and outside the page. */
+  --figure: 47cqw;
+  --figure-height: calc(var(--figure) * 1508 / 1200);
+  --up: 6.6cqw;
+  --out: min(9cqw, calc((100vw - 100cqw) / 2));
+  --top: 3.6cqw;
+  /* The last column is wider, because the statue stands in it. */
+  --last: 36.6cqw;
+
+  position: relative;
+  display: grid;
+  grid-template: "lead lead last" auto "first second last" 1fr / 1fr 1fr var(--last);
+  column-gap: 3.2cqw;
+  min-height: calc(var(--figure-height) - var(--up));
+  padding-top: var(--top);
+}
+
+.figure {
+  position: absolute;
+  top: calc(-1 * var(--up));
+  right: calc(-1 * var(--out));
+  width: var(--figure);
+  max-width: none;
+  height: auto;
+  user-select: none;
+  pointer-events: none;
+}
+
+/*
+ * The statue's left outline, in this column's own coordinates. It has no negative margins, because
+ * Safari and Chrome put the shape of such a float in different places.
+ */
+.wrap {
+  --edge: calc(100% + var(--out));
+  --lift: calc(var(--up) + var(--top));
+
+  float: right;
+  width: 100%;
+  height: calc(var(--figure-height) - var(--lift));
+  /* The wing is one flat block here: a line of text is either under it or not there at all. */
+  shape-outside: polygon(
+    100% 0,
+    0 0,
+    0 calc(var(--figure-height) * 0.35 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.347) calc(var(--figure-height) * 0.35 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.347) calc(var(--figure-height) * 0.515 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.323) calc(var(--figure-height) * 0.557 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.444) calc(var(--figure-height) * 0.614 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.473) calc(var(--figure-height) * 0.643 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.489) calc(var(--figure-height) * 0.686 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.487) calc(var(--figure-height) * 0.715 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.447) calc(var(--figure-height) * 0.758 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.44) calc(var(--figure-height) * 0.8 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.331) calc(var(--figure-height) * 0.858 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.364) calc(var(--figure-height) * 0.944 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.366) calc(var(--figure-height) * 0.972 - var(--lift)),
+    calc(var(--edge) - var(--figure) * 0.352) calc(var(--figure-height) * 1 - var(--lift)),
+    100% 100%
+  );
+  shape-margin: 1.5cqw;
+}
+
+.lead {
+  grid-area: lead;
+}
+
+.lead .wrap {
+  display: none;
+}
+
+.title {
+  font-size: 4.9cqw;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+}
+
+.actions {
+  margin: 2.6cqw 0 3.8cqw;
+}
+
+/* Inline boxes: on a phone they go round the statue as well. */
+.actions > * {
+  margin: 0 12px 12px 0;
+}
+
+.text {
+  font-family: var(--font-baskervville), Georgia, serif;
+  font-size: 1.58cqw;
+  line-height: 1.52;
+  text-align: justify;
+  hyphens: auto;
+  hyphenate-limit-chars: 6 3 2;
+  -webkit-hyphenate-limit-before: 3;
+  -webkit-hyphenate-limit-after: 3;
+}
+
+.first {
+  grid-area: first;
+}
+
+.second {
+  grid-area: second;
+}
+
+.last {
+  grid-area: last;
+}
+
+.unit {
+  white-space: nowrap;
+  hyphens: none;
+}
+
+/* Here the page has almost no margin for the statue to step into. */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .columns {
+    --figure: 44cqw;
+    --up: 5.8cqw;
+    --last: 38.4cqw;
+  }
+
+  .title {
+    font-size: 4.7cqw;
+  }
+}
+
+@media (max-width: 1023px) {
+  .columns {
+    --figure: calc(100cqw + var(--out) * 0.5);
+    --up: 3.6cqw;
+    --out: calc((100vw - 100cqw) / 2);
+    --top: 6cqw;
+
+    display: block;
+    padding-bottom: 40px;
+  }
+
+  .wrap {
+    display: none;
+  }
+
+  /* The headline stands under the wing, and the statue on the line. */
+  .lead {
+    min-height: calc(var(--figure-height) - var(--up) - var(--top) + 1px);
+    margin: 0 calc(-1 * var(--out)) 28px;
+    padding: 0 var(--out);
+    border-bottom: 1px solid hsl(var(--line));
+  }
+
+  .lead .wrap {
+    display: block;
+  }
+
+  .title {
+    font-size: clamp(30px, 8.6cqw, 62px);
+    line-height: 1.08;
+  }
+
+  .actions {
+    margin: 22px 0 0;
+  }
+
+  .text {
+    font-size: 18px;
+    line-height: 1.5;
+    text-align: left;
+    hyphens: manual;
+  }
+
+  .text p + p,
+  .text + .text {
+    margin-top: 0.8em;
+  }
+}
+
+/* Between a phone and a laptop the text has room for two columns. */
+@media (min-width: 700px) and (max-width: 1023px) {
+  .columns {
+    --figure: 84cqw;
+  }
+
+  .lead {
+    margin-bottom: 36px;
+  }
+}
+
+/* On a small phone the headline takes one line more, and all of it has to fit beside the statue. */
+@media (max-width: 374px) {
+  .title {
+    font-size: 27px;
+  }
+
+  .actions {
+    margin-top: 16px;
+  }
+
+  .actions > * {
+    margin-bottom: 8px;
+  }
+}
+
+/* The smallest have no room for a second button there. */
+@media (max-width: 359px) {
+  .actions > :nth-child(2) {
+    display: none;
+  }
+}

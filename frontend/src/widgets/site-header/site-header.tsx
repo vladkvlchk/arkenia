@@ -1,11 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useWallet } from "@/shared/lib/mock-wallet";
-import { ConnectWallet, NetworkPill } from "@/shared/ui";
+import { ConnectWallet, Container, NetworkPill } from "@/shared/ui";
+import { Masthead } from "./masthead";
 
 export function SiteHeader() {
   const wallet = useWallet();
+
+  // The landing is a page of a magazine, and a magazine has its name there instead of a toolbar.
+  if (usePathname() === "/") {
+    return (
+      <header>
+        <Container className="pt-6 sm:pt-10">
+          <Masthead className="block w-full text-ink" />
+        </Container>
+      </header>
+    );
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg">
