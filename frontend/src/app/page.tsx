@@ -36,21 +36,6 @@ const STEPS = [
   },
 ];
 
-const PRINCIPLES = [
-  {
-    title: "Refundable by default",
-    body: "Un-deployed deposits are never at risk of discretion: the contract lets you take them back 1:1.",
-  },
-  {
-    title: "Pro-rata, onchain accounting",
-    body: "Cohort shares and returns are computed by the contract, not a spreadsheet. Verify every figure on the explorer.",
-  },
-  {
-    title: "Exit on your terms",
-    body: "Claim returns as they arrive, or sell cohort shares on the premarket. No lock-ups beyond deployed capital.",
-  },
-];
-
 const HEADING = "text-balance text-3xl leading-tight text-ink sm:text-4xl";
 
 export default function LandingPage() {
@@ -84,19 +69,8 @@ export default function LandingPage() {
         </Container>
       </section>
 
-      <section className="border-y border-line bg-surface">
-        <Container className="grid gap-x-12 gap-y-8 py-14 sm:grid-cols-3 sm:py-16">
-          {PRINCIPLES.map((p) => (
-            <div key={p.title}>
-              <h3 className="font-serif text-xl text-ink">{p.title}</h3>
-              <p className="mt-2 text-pretty text-[15px] leading-6 text-ink-muted">{p.body}</p>
-            </div>
-          ))}
-        </Container>
-      </section>
-
       <section>
-        <Container className="py-16 sm:py-24">
+        <Container className="pb-16 sm:pb-24">
           <div className="flex items-baseline justify-between gap-4">
             <h2 className={HEADING}>Open now</h2>
             <Link
