@@ -11,7 +11,7 @@ Back angel campaigns in USDC — deposits stay refundable until deployed, deploy
 ![Solidity](https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity)
 ![Base](https://img.shields.io/badge/Base-L2-0052ff)
 
-[**Live (mainnet)**](https://arkenia.xyz) · [**Try on testnet**](https://testnet.arkenia.xyz) · [Contracts](#-deployed-contracts) · [Architecture](#-architecture)
+[**Live (mainnet)**](https://arkenia.xyz) &emsp; [**Try on testnet**](https://testnet.arkenia.xyz) &emsp; [Contracts](#deployed-contracts) &emsp; [Architecture](#-architecture)
 
 </div>
 
@@ -45,7 +45,7 @@ Things in here worth a closer look if you're reviewing the engineering:
 - **Gasless, custody-free off-chain writes** — campaign metadata and premarket orders are authenticated by **EIP-191 / EIP-712 signatures**, verified server-side (`recover(sig) == author`, angel-gated where needed). No gas, no accounts, no keys.
 - **API-first with an on-chain fallback** — the UI renders from the indexer, but degrades to **direct chain reads** when the backend is unavailable, so the core app never hard-fails.
 - **One codebase, two contours (12-factor)** — mainnet and testnet are the *same build* selected purely by env; `NEXT_PUBLIC_CHAIN_ID` flips the token, explorer, faucet, and disclosure across the whole app.
-- **A restrained design system** — monochrome, editorial: semantic HSL tokens, light/dark, depth from hairlines + tonal steps (never shadows), a three-typeface hierarchy.
+- **A restrained design system** — monochrome, editorial: semantic HSL tokens, light/dark, depth from hairlines + tonal steps (never shadows), one serif for headings and one sans for everything else.
 - **Green-CI merge gate** — three parallel jobs (Hardhat, `next build`, hermetic PGlite backend tests) gate every merge to `main`.
 
 ---
@@ -74,15 +74,16 @@ Things in here worth a closer look if you're reviewing the engineering:
 
 ## 📸 Screenshots
 
-All shots are the live Base Sepolia contour with a wallet connected — real campaigns, real
-on-chain figures, no mockups.
+The explorer, the campaign and the portfolio are the live Base Sepolia contour with a wallet
+connected: real campaigns, real on-chain figures. The premarket is a local chain with sample
+orders, because real ones expire after 7 days.
 
 | Explorer | Campaign detail |
 |---|---|
-| [![Campaign explorer: search, status filters and sort over eight campaigns, with Meridian Yield featured](.github/assets/explorer.png)](.github/assets/explorer.png) | [![Campaign detail: pool, deployed and returned totals above the believer's position, cohort ledger and deposit panel](.github/assets/campaign.png)](.github/assets/campaign.png) |
+| [![Campaign explorer: search, status filters, sort and a switch between cards and a table, with Meridian Yield featured](.github/assets/explorer.png)](.github/assets/explorer.png) | [![Campaign detail: pool, deployed and returned totals above the believer's position, cohort ledger and deposit panel](.github/assets/campaign.png)](.github/assets/campaign.png) |
 | Search, filter by lifecycle, sort by raised/returned/believers. The band under each campaign is one square per 100 tUSDC raised — hollow once returned. | Pool, cohorts and the deposit/refund panel. Figures come from the indexer, with direct chain reads as the fallback. |
 | **Premarket** | **Portfolio** |
-| [![Premarket order book for cohort #1: bids and asks with sizes, spread, and a ticket for signing a new order](.github/assets/premarket.png)](.github/assets/premarket.png) | [![Portfolio: pooled, cohort shares and claimable totals above a table of positions across four campaigns](.github/assets/portfolio.png)](.github/assets/portfolio.png) |
+| [![Premarket order book for cohort #3: bids and asks with sizes, spread, orders to fill, and a ticket for signing a new one](.github/assets/premarket.png)](.github/assets/premarket.png) | [![Portfolio: pooled, cohort shares and claimable totals above a table of positions across four campaigns](.github/assets/portfolio.png)](.github/assets/portfolio.png) |
 | Per-cohort share book. Orders are EIP-712 intents signed off-chain — free to place and cancel-safe, settled on-chain when filled. | Balances across every campaign, and a claim that batches one transaction per campaign. |
 
 ---
@@ -118,7 +119,7 @@ flowchart TB
     UI["Next.js App Router / FSD - wagmi - viem - Privy"]
   end
 
-  subgraph box["backend-v3 - EC2 - pm2"]
+  subgraph box["backend-v3 - Lightsail - pm2"]
     API["Fastify REST - /api/v3"]
     IDX["viem indexer (resumable, idempotent)"]
   end
@@ -149,11 +150,11 @@ Both contours (mainnet + testnet) run from **one build**, selected by env (chain
 
 | Layer | Tech |
 |---|---|
-| **Contracts** | Solidity 0.8.24 · Hardhat · OpenZeppelin 5 · TypeChain · ethers v6 |
-| **Frontend** | Next.js 14 · React 18 · TypeScript · Tailwind · wagmi 2 / viem 2 / Privy · TanStack Query · Radix UI · FSD |
-| **Backend** | Node 20 · Fastify · Drizzle ORM · PostgreSQL · viem · Zod · Pino · Clean Architecture |
-| **Chain** | Base (mainnet + Sepolia) · USDC |
-| **Infra** | Vercel · AWS EC2 (pm2) · Cloudflare R2 · nginx · GitHub Actions CI |
+| **Contracts** | Solidity 0.8.24, Hardhat, OpenZeppelin 5, TypeChain, ethers v6 |
+| **Frontend** | Next.js 14, React 18, TypeScript, Tailwind, wagmi 2 / viem 2 / Privy, TanStack Query, Radix UI, FSD |
+| **Backend** | Node 20, Fastify, Drizzle ORM, PostgreSQL, viem, Zod, Pino, Clean Architecture |
+| **Chain** | Base (mainnet + Sepolia), USDC |
+| **Infra** | Vercel, AWS Lightsail (pm2), Cloudflare R2, nginx, GitHub Actions CI |
 
 ---
 
@@ -161,11 +162,11 @@ Both contours (mainnet + testnet) run from **one build**, selected by env (chain
 
 ```
 .
-├── contracts/     # CampaignV3 (Solidity) · Hardhat · deploy scripts
-├── frontend/      # Next.js App Router · Feature-Sliced Design
-├── backend-v3/    # Fastify API + viem indexer · Drizzle/Postgres (standalone package)
+├── contracts/     # CampaignV3 (Solidity), Hardhat, deploy scripts
+├── frontend/      # Next.js App Router, Feature-Sliced Design
+├── backend-v3/    # Fastify API + viem indexer, Drizzle/Postgres (standalone package)
 ├── deploy/        # nginx reverse-proxy templates
-└── .github/       # CI (contracts · frontend · backend)
+└── .github/       # CI (contracts, frontend, backend)
 ```
 
 > Note: root npm **workspaces** cover `contracts` + `frontend`; `backend-v3` is a standalone package with its own lockfile.
@@ -234,7 +235,7 @@ takes minutes, and a hook that slow gets disabled.
 type(scope): subject
 ```
 
-- **type** — `feat` · `fix` · `refactor` · `style` · `chore` · `docs` · `test` · `perf` · `ci` · `build` · `revert`
+- **type** — `feat`, `fix`, `refactor`, `style`, `chore`, `docs`, `test`, `perf`, `ci`, `build`, `revert`
 - **scope** — optional, lowercase (`frontend`, `contracts`, `backend-v3`, `deploy`, …)
 - **subject** — imperative, no trailing full stop, **≤ 100 characters**; longer explanations belong in the body
 
@@ -269,5 +270,5 @@ grants permission to use the code; it is not a warranty that the code is safe to
 ---
 
 <div align="center">
-<sub>Built by <a href="https://github.com/vladkvlchk">@vladkvlchk</a> · Base · USDC</sub>
+<sub>Built on Base by <a href="https://github.com/vladkvlchk">@vladkvlchk</a></sub>
 </div>
