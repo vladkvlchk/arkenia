@@ -11,7 +11,7 @@ umask 077
 
 readonly KEEP_DAYS=14
 # The tables that exist nowhere else.
-readonly PRECIOUS=(campaign_metadata orders)
+readonly PRECIOUS=(campaign_metadata campaign_metadata_log orders)
 
 db=${1:?usage: arkenia-backup <database>}
 dir=${STATE_DIRECTORY:?set by systemd}/$db

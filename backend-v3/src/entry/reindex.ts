@@ -1,7 +1,7 @@
 /**
  * `npm run reindex` — wipe every chain-derived projection and restart history
  * from the factory deploy block. PRESERVES user-submitted state (signed orders,
- * metadata); order fill/cancel projections are reset and re-derived by replay.
+ * metadata and its log); order fill/cancel projections are reset and re-derived by replay.
  * Use after a deep re-org or a projection bug fix. Stop the indexer first.
  */
 

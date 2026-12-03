@@ -9,7 +9,8 @@ Indexer + API for **CampaignV3** (pool → cohorts → premarket). Three concern
    off-chain here (intents only, never funds) and served as an order book. Fills/cancels
    flow back from chain events.
 3. **Campaign details** — name, description and cover live off-chain. Only the campaign's
-   angel can write them, with a signature. Covers go to Cloudflare R2.
+   angel can write them, with a signature, and every change is logged. Covers go to
+   Cloudflare R2.
 
 Fully env-driven: the same build serves Base Sepolia and Base mainnet, and nothing in the code
 branches on environment.
@@ -35,9 +36,19 @@ DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
 pm2 start ecosystem.production.config.cjs && pm2 save
 ```
 
-To update: pull, run the first three lines again, then `pm2 restart all`. Migrate before restarting:
-the new code expects the new columns, and the old code does not mind them. nginx sits in front
-(`deploy/nginx/`).
+To update:
+
+```bash
+git pull && npm ci && npm run build
+pm2 stop all
+DOTENV_CONFIG_PATH=.env.testnet npm run migrate
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 restart all
+```
+
+Stop before migrating: a change that the old code saves after that would be missing from the log.
+It takes seconds, and browsers try again by themselves. nginx sits in front (`deploy/nginx/`), and
+`deploy/logrotate/` keeps the logs of pm2 small.
 
 Other commands: `npm test` (unit + integration, hermetic — PGlite, no external DB),
 `npm run typecheck`, `npm run generate` (new migration from schema changes),
@@ -52,6 +63,7 @@ src/
     projection.ts    exact replay of the contract's lazy settlement (RAY flooring,
                      settle checkpoints, reward debt, claim clamps)
     order-rules.ts   fillOrder's pure predicates applied at submission time
+    details-log.ts   what each version of a campaign's details changed
   application/     use cases + ports (interfaces the outer layers implement)
     chain-sync.ts    the indexer: pull logs → project → persist, one tx per batch
     orders.ts        submit-order validation pipeline, order-book assembly
@@ -90,6 +102,7 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | GET | `/api/v3/campaigns/:address/orders?cohort=` | `{ book: {bids,asks,lastPrice}, orders, trades }` |
 | POST | `/api/v3/campaigns/:address/orders` | submit a signed order (below) |
 | GET | `/api/v3/campaigns/:address/metadata` | stored details, or a name made from the address (`updatedAt` is then 1970) |
+| GET | `/api/v3/campaigns/:address/metadata/history?limit=` | what each version of the details changed (below) |
 | PUT | `/api/v3/campaigns/:address/metadata` | angel-signed name and description (below) |
 | PUT | `/api/v3/campaigns/:address/cover` | the image the angel signed (below) |
 
@@ -164,12 +177,48 @@ What the server guarantees:
 | `stale_auth` | 401 | sign again |
 | `not_angel` | 403 | sign with the wallet that created the campaign |
 | `superseded` | 409 | a newer version is already stored |
+| `too_many_changes` | 429 | 50 versions within 24 hours: try again later |
 | `cover_mismatch` | 409 | this is not the image the angel signed |
 | `cover_too_large`, `unsupported_cover_type` | 413, 415 | choose another image |
 | `invalid_metadata` | 400 | the text breaks a rule |
 
 Clients that predate the `cover` line sign `Arkenia campaign metadata` without it, and may send
 the image in the same multipart request. Both are still accepted.
+
+### The log of changes
+
+Believers decide on the strength of these words, so every change of a name, a description or a cover
+is kept for good. `campaign_metadata_log` gets one line for each, in the transaction that makes the
+change: there is no change without a line, and no line without a change. Lines are only ever added.
+
+`GET …/metadata/history` returns the versions, newest first:
+
+```jsonc
+{
+  "history": [{
+    "id": "2",
+    "savedAt": "2026-12-03T08:41:07.120Z",
+    "issuedAt": "2026-12-03T08:41:02.000Z",
+    "signer": "0x…",
+    "changed": ["name", "cover"],                    // empty: signed, but nothing visible changed
+    "before": { "name": "Aurora", "description": "…" },        // null for the first version
+    "after": { "name": "Borealis", "description": "…", "coverUrl": "https://…" },
+    "proof": { "message": "Arkenia campaign details\n…", "signature": "0x…" }
+  }],
+  "complete": true                                   // false: there are older versions than these
+}
+```
+
+- `proof` is the signed text, word for word. Anyone can check it without trusting this server.
+- A cover arrives after its text. Both are one version.
+- The log starts with the details stored before it existed. Those have no `proof`.
+- A campaign may have 50 versions within 24 hours. Every version stays and signing is free, so without
+  a limit one script could fill the disk.
+
+What happens on-chain is in `chain_events` (every event) and `activity` (the readable part).
+
+For whoever runs the server, the API writes one line for each change it accepted and for each write
+it refused, with the reason (`pm2 logs arkenia-v3-api-mainnet`).
 
 ## Env
 

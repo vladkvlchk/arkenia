@@ -11,12 +11,14 @@
 
 import { createHash } from "node:crypto";
 import { parseCoverChoice, sniffCoverType, type CoverChoice } from "../domain/cover.js";
+import { changedFields, detailsChanges, type DetailsChange } from "../domain/details-log.js";
 import { DomainError } from "../domain/errors.js";
 import type { Address, CampaignMetadata, Hex, StoredMetadata } from "../domain/types.js";
 import type {
   CampaignQueryStore,
   CampaignRegistry,
   FileStore,
+  Logger,
   MetadataStore,
   PersonalSignVerifier,
 } from "./ports.js";
@@ -36,6 +38,13 @@ export const AUTH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * would block every later update until that moment.
  */
 export const AUTH_MAX_AHEAD_MS = 10 * 60 * 1000;
+
+/**
+ * How many versions of its details a campaign may have within a day. Every version stays in the log
+ * for good, and signing costs nothing, so without a limit one script could fill the disk.
+ */
+export const VERSIONS_PER_DAY = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface SignedDetails {
   chainId: number;
@@ -119,7 +128,8 @@ export class PutMetadata {
     private readonly metadata: MetadataStore,
     private readonly verifier: PersonalSignVerifier,
     private readonly uploads: CoverUploads,
-    private readonly chainId: number
+    private readonly chainId: number,
+    private readonly log: Logger
   ) {}
 
   async execute(input: PutMetadataInput): Promise<StoredMetadata> {
@@ -128,7 +138,10 @@ export class PutMetadata {
     const issuedAt = readIssuedAt(input.issuedAt);
 
     const angel = await this.angelOf(input.campaign);
-    await this.assertSignedBy(angel, { ...input, name, description });
+    const message = this.signedText({ ...input, name, description });
+    if (!(await chainAnswer(this.verifier.verify(angel, message, input.signature)))) {
+      throw new DomainError("not_angel", "the signature is not from the campaign's angel");
+    }
 
     // Details signed by someone who is not the angel belong to a campaign that a re-org removed
     // and another one replaced at the same address. They carry no weight here.
@@ -146,6 +159,11 @@ export class PutMetadata {
       throw new DomainError("superseded", "a newer version of these details is already stored");
     }
 
+    const today = await this.metadata.countVersions(input.campaign, new Date(Date.now() - DAY_MS));
+    if (today >= VERSIONS_PER_DAY) {
+      throw new DomainError("too_many_changes", `details can change at most ${VERSIONS_PER_DAY} times a day`);
+    }
+
     const next: StoredMetadata = {
       campaign: input.campaign,
       name,
@@ -155,9 +173,19 @@ export class PutMetadata {
       issuedAt,
       signer: angel,
     };
-    if (!(await this.metadata.put(next))) {
+    if (!(await this.metadata.put(next, { message, signature: input.signature }))) {
       throw new DomainError("superseded", "a newer version of these details is already stored");
     }
+    this.log.info(
+      {
+        campaign: next.campaign,
+        signer: angel,
+        issuedAt: input.issuedAt,
+        changed: changedFields(stored, next),
+        awaitsCover: next.pendingCoverDigest !== undefined,
+      },
+      "campaign details changed"
+    );
     return next;
   }
 
@@ -173,13 +201,10 @@ export class PutMetadata {
     return angel;
   }
 
-  private async assertSignedBy(angel: Address, input: PutMetadataInput): Promise<void> {
+  /** What the angel must have signed for this request to be theirs. */
+  private signedText(input: PutMetadataInput): string {
     const signed = { ...input, chainId: this.chainId };
-    const message =
-      input.cover === undefined ? metadataMessage(signed) : detailsMessage({ ...signed, cover: input.cover });
-    if (!(await chainAnswer(this.verifier.verify(angel, message, input.signature)))) {
-      throw new DomainError("not_angel", "the signature is not from the campaign's angel");
-    }
+    return input.cover === undefined ? metadataMessage(signed) : detailsMessage({ ...signed, cover: input.cover });
   }
 
   private async nextCover(
@@ -211,7 +236,8 @@ export class PutMetadata {
 export class PutCover {
   constructor(
     private readonly metadata: MetadataStore,
-    private readonly uploads: CoverUploads
+    private readonly uploads: CoverUploads,
+    private readonly log: Logger
   ) {}
 
   async execute(campaign: Address, bytes: Buffer): Promise<StoredMetadata> {
@@ -222,6 +248,7 @@ export class PutCover {
 
     const coverUrl = await this.uploads.store(campaign, bytes);
     const attached = await this.metadata.attachCover(campaign, digest, coverUrl);
+    if (attached) this.log.info({ campaign, digest, coverUrl }, "campaign cover changed");
     const after = await this.metadata.get(campaign);
     if (after && (attached || after.coverDigest === digest)) return after;
     throw mismatch(); // the angel signed a different cover while this one was uploading
@@ -241,6 +268,25 @@ export class GetMetadata {
       this.campaigns.getCampaign(campaign),
     ]);
     return visibleDetails(campaign, stored, indexed?.angel);
+  }
+}
+
+/** What has happened to the details of one campaign, newest first. */
+export class GetDetailsHistory {
+  constructor(
+    private readonly campaigns: CampaignQueryStore,
+    private readonly metadata: MetadataStore
+  ) {}
+
+  /** `complete` is false when there are older versions than these. */
+  async execute(campaign: Address, limit: number): Promise<{ changes: DetailsChange[]; complete: boolean }> {
+    const [lines, indexed] = await Promise.all([
+      this.metadata.readLog(campaign, limit + 1),
+      this.campaigns.getCampaign(campaign),
+    ]);
+    const complete = lines.length <= limit;
+    const angels = indexed ? lines.filter((line) => isSignedBy(line, indexed.angel)) : lines;
+    return { changes: detailsChanges(angels, complete), complete };
   }
 }
 
@@ -267,9 +313,9 @@ const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).dig
 
 const mismatch = () => new DomainError("cover_mismatch", "this image is not the cover the angel signed");
 
-function isSignedBy(stored: StoredMetadata, angel: Address): boolean {
+function isSignedBy({ signer }: Pick<StoredMetadata, "signer">, angel: Address): boolean {
   // Rows from before the signer was recorded were only ever accepted from the angel.
-  return !stored.signer || stored.signer.toLowerCase() === angel.toLowerCase();
+  return !signer || signer.toLowerCase() === angel.toLowerCase();
 }
 
 function coverState(stored: StoredMetadata | null): CoverState {

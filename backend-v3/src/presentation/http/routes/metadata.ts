@@ -12,6 +12,8 @@ const putBody = z.object({
   cover: z.string().optional(),
 });
 
+const historyQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) });
+
 /** Room for the whole image and nothing more. The exact limit is checked by the use case. */
 const COVER_BODY_SLACK = 1024;
 
@@ -24,6 +26,18 @@ export function registerMetadataRoutes(app: FastifyInstance, deps: HttpDeps, dto
       const meta = await deps.getMetadata.execute(address);
       // The time lets a client with a wrong clock stamp its signature correctly.
       return { metadata: dto.metadata(meta), serverTime: new Date().toISOString() };
+    }
+  );
+
+  /** What the angel has changed, and when. Every version carries the signature that proves it. */
+  app.get<{ Params: { address: string }; Querystring: Record<string, string> }>(
+    "/api/v3/campaigns/:address/metadata/history",
+    async (req, reply) => {
+      const address = addressParam(req.params.address, reply);
+      if (!address) return;
+      const { limit } = historyQuery.parse(req.query);
+      const { changes, complete } = await deps.getDetailsHistory.execute(address, limit);
+      return { history: changes.map(dto.detailsChange), complete };
     }
   );
 

@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ChainSync } from "../../src/application/chain-sync.js";
 import {
   CoverUploads,
+  GetDetailsHistory,
   GetMetadata,
   metadataMessage,
   PutCover,
@@ -105,10 +106,12 @@ describe("HTTP API", () => {
         metadataStore,
         new ViemPersonalSignVerifier({ getCode: async () => undefined, verifyMessage: async () => false }),
         uploads,
-        CHAIN_ID
+        CHAIN_ID,
+        silent
       ),
-      putCover: new PutCover(metadataStore, uploads),
+      putCover: new PutCover(metadataStore, uploads, silent),
       getMetadata: new GetMetadata(queryStore, metadataStore),
+      getDetailsHistory: new GetDetailsHistory(queryStore, metadataStore),
       coverStorage: false,
       indexerStatus: async () => ({ lastIndexedBlock: await projectionStore.getCursor(CHAIN_ID) }),
       chainId: CHAIN_ID,

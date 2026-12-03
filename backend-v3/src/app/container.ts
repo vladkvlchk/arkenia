@@ -4,7 +4,7 @@
  */
 
 import { ChainSync } from "../application/chain-sync.js";
-import { CoverUploads, GetMetadata, PutCover, PutMetadata } from "../application/metadata.js";
+import { CoverUploads, GetDetailsHistory, GetMetadata, PutCover, PutMetadata } from "../application/metadata.js";
 import { GetOrderBook, SubmitOrder } from "../application/orders.js";
 import { Queries } from "../application/queries.js";
 import type { Logger } from "../application/ports.js";
@@ -50,10 +50,12 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
     metadataStore,
     personalVerifier,
     coverUploads,
-    config.chainId
+    config.chainId,
+    log
   );
-  const putCover = new PutCover(metadataStore, coverUploads);
+  const putCover = new PutCover(metadataStore, coverUploads, log);
   const getMetadata = new GetMetadata(queryStore, metadataStore);
+  const getDetailsHistory = new GetDetailsHistory(queryStore, metadataStore);
 
   const buildApi = () =>
     buildServer({
@@ -63,6 +65,7 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
       putMetadata,
       putCover,
       getMetadata,
+      getDetailsHistory,
       coverStorage: fileStore.enabled,
       indexerStatus: async () => ({ lastIndexedBlock: await projectionStore.getCursor(config.chainId) }),
       chainId: config.chainId,

@@ -6,6 +6,7 @@
 
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
+import { verifyMessage } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -13,10 +14,12 @@ import {
   AUTH_MAX_AHEAD_MS,
   CoverUploads,
   detailsMessage,
+  GetDetailsHistory,
   GetMetadata,
   metadataMessage,
   PutCover,
   PutMetadata,
+  VERSIONS_PER_DAY,
 } from "../../src/application/metadata.js";
 import { GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
 import type { FileStore } from "../../src/application/ports.js";
@@ -65,7 +68,7 @@ describe("campaign details", () => {
   let close: () => Promise<void>;
   let app: FastifyInstance;
   let files: MemoryFileStore;
-  let logged: { code?: string }[];
+  let logged: { level: string; code?: string; message?: string }[];
   /** Campaigns on the chain, indexed or not. */
   let onchain: Map<Address, Address>;
   let chainDown: boolean;
@@ -80,6 +83,7 @@ describe("campaign details", () => {
 
   beforeEach(async () => {
     await db.delete(tables.campaignMetadata);
+    await db.delete(tables.campaignMetadataLog);
     await db.delete(tables.campaigns);
     files = new MemoryFileStore();
     logged = [];
@@ -91,6 +95,9 @@ describe("campaign details", () => {
     const orders = new DrizzleOrderStore(db);
     const metadata = new DrizzleMetadataStore(db);
     const uploads = new CoverUploads(files, MAX_COVER_BYTES);
+    const to = (level: string) => (obj: object | string, message?: string) =>
+      void logged.push({ level, ...(typeof obj === "object" ? obj : {}), message });
+    const log = { debug: to("debug"), info: to("info"), warn: to("warn"), error: to("error") };
     const answer = <T>(value: T): Promise<T> =>
       chainDown ? Promise.reject(new Error("rpc timeout")) : Promise.resolve(value);
 
@@ -109,17 +116,19 @@ describe("campaign details", () => {
             answer(contractWallets.get(address.toLowerCase()) === signature),
         } as never),
         uploads,
-        CHAIN_ID
+        CHAIN_ID,
+        log
       ),
-      putCover: new PutCover(metadata, uploads),
+      putCover: new PutCover(metadata, uploads, log),
       getMetadata: new GetMetadata(campaigns, metadata),
+      getDetailsHistory: new GetDetailsHistory(campaigns, metadata),
       coverStorage: files.enabled,
       indexerStatus: async () => ({ lastIndexedBlock: null }),
       chainId: CHAIN_ID,
       tokenDecimals: 6,
       maxCoverBytes: MAX_COVER_BYTES,
       corsOrigin: "https://app.test",
-      log: { debug() {}, info() {}, warn() {}, error: (obj) => void logged.push(obj as { code?: string }) },
+      log,
     });
     await app.ready();
   });
@@ -166,6 +175,9 @@ describe("campaign details", () => {
 
   const details = async () =>
     (await app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}/metadata` })).json().metadata;
+
+  const history = async (query = "") =>
+    (await app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}/metadata/history${query}` })).json();
 
   const code = (res: { json(): { error: { code: string } } }) => res.json().error.code;
 
@@ -371,7 +383,8 @@ describe("campaign details", () => {
 
       const store = new DrizzleMetadataStore(db);
       const current = (await store.get(CAMPAIGN))!;
-      expect(await store.put({ ...current, name: "Late", issuedAt: new Date(current.issuedAt.getTime() - 1) })).toBe(false);
+      const late = { ...current, name: "Late", issuedAt: new Date(current.issuedAt.getTime() - 1) };
+      expect(await store.put(late, { message: "m", signature: "0x1" })).toBe(false);
       expect((await details()).name).toBe("Newer");
     });
 
@@ -477,7 +490,7 @@ describe("campaign details", () => {
       files.failure = new Error("R2 says 500");
       const broken = await upload(COVER);
       expect([broken.statusCode, code(broken)]).toEqual([503, "storage_unavailable"]);
-      expect(logged).toMatchObject([{ code: "storage_unavailable" }]);
+      expect(logged.filter((l) => l.level === "error")).toMatchObject([{ code: "storage_unavailable" }]);
       expect(await details()).toMatchObject({ name: "Aurora Compute", coverPending: true });
 
       files.failure = null;
@@ -587,6 +600,174 @@ describe("campaign details", () => {
       files.enabled = false;
       expect(code(await multipart())).toBe("storage_unconfigured");
       expect((await details()).name).toMatch(/^Campaign 0x/);
+    });
+  });
+
+  // ─────────────────────────── the log ───────────────────────────
+
+  /**
+   * Believers put money in because of these words. If the words change afterwards, everyone must be
+   * able to see when, and what they said before.
+   */
+  describe("the log of changes", () => {
+    const image = { cover: `sha256:${sha256(COVER)}` };
+    const otherImage = { cover: `sha256:${sha256(OTHER_COVER)}` };
+    const loggedLines = async () => (await db.select().from(tables.campaignMetadataLog)).length;
+
+    it("is empty until something is published", async () => {
+      expect(await history()).toEqual({ history: [], complete: true });
+    });
+
+    it("says what each version changed, newest first", async () => {
+      await put({ name: "Aurora", description: "Old words." });
+      await put({ name: "Aurora", description: "New words." });
+      await put({ name: "Borealis", description: "New words." });
+
+      const { history: changes, complete } = await history();
+      expect(complete).toBe(true);
+      expect(changes).toMatchObject([
+        { changed: ["name"], before: { name: "Aurora" }, after: { name: "Borealis", description: "New words." } },
+        { changed: ["description"], before: { description: "Old words." }, after: { description: "New words." } },
+        { changed: ["name", "description"], before: null, after: { name: "Aurora", description: "Old words." } },
+      ]);
+      expect(changes.every((c: { signer: string }) => c.signer === ANGEL)).toBe(true);
+    });
+
+    it("carries the proof: the very text that was signed, and the signature", async () => {
+      const body = await signed(image);
+      await send(body);
+
+      const [change] = (await history()).history;
+      expect(change.proof.message).toBe(
+        detailsMessage({ chainId: CHAIN_ID, campaign: CAMPAIGN, ...body })
+      );
+      expect(await verifyMessage({ address: ANGEL, ...change.proof })).toBe(true);
+    });
+
+    it("shows a text and the cover that followed it as one change", async () => {
+      await put(image);
+      expect((await history()).history).toMatchObject([{ changed: ["name", "description"] }]);
+
+      await upload(COVER);
+      const { history: changes } = await history();
+      expect(changes).toMatchObject([
+        { changed: ["name", "description", "cover"], before: null, after: { coverUrl: expect.any(String) } },
+      ]);
+      expect(changes[0].proof).toBeDefined();
+    });
+
+    it("shows a cover that is replaced, and one that is removed", async () => {
+      await put(image);
+      const first = (await upload(COVER)).json().metadata.coverUrl;
+      await put(otherImage);
+      const second = (await upload(OTHER_COVER)).json().metadata.coverUrl;
+      await put({ cover: "none" });
+
+      const { history: changes } = await history();
+      expect(changes[0]).toMatchObject({ changed: ["cover"], before: { coverUrl: second } });
+      expect(changes[0].after.coverUrl).toBeUndefined();
+      expect(changes[1]).toMatchObject({ changed: ["cover"], before: { coverUrl: first }, after: { coverUrl: second } });
+    });
+
+    it("keeps a version that changed nothing anyone can see: it was signed all the same", async () => {
+      await put();
+      await put();
+      expect((await history()).history).toMatchObject([{ changed: [] }, { changed: ["name", "description"] }]);
+    });
+
+    it("gets no line from a repeat or from a refused request", async () => {
+      const body = await signed(image);
+      await send(body);
+      await upload(COVER);
+      expect(await loggedLines()).toBe(2);
+
+      await send(body);
+      await upload(COVER);
+      await upload(OTHER_COVER);
+      await put({ name: "Older", issuedAt: ago(60_000) });
+      await put({ name: "Not mine" }, stranger);
+      await put({ name: "" });
+      expect(await loggedLines()).toBe(2);
+    });
+
+    // A change without its line would be a change that nobody can ever see.
+    it("is written together with the change, or neither is", async () => {
+      await put({ name: "Before" });
+      const store = new DrizzleMetadataStore(db);
+      const current = (await store.get(CAMPAIGN))!;
+      const next = { ...current, name: "After", issuedAt: new Date(current.issuedAt.getTime() + 1) };
+
+      const unstorable = "\0";
+      await expect(store.put(next, { message: unstorable, signature: "0x1" })).rejects.toThrow();
+      expect((await details()).name).toBe("Before");
+      expect(await loggedLines()).toBe(1);
+    });
+
+    it("shows nothing that a re-org made somebody else's", async () => {
+      await put({ name: "Aurora Compute" });
+      onchain.set(CAMPAIGN, STRANGER);
+      await index(STRANGER);
+      expect((await history()).history).toEqual([]);
+
+      await put({ name: "Meridian" }, stranger);
+      expect((await history()).history).toMatchObject([
+        { before: null, after: { name: "Meridian" }, signer: STRANGER },
+      ]);
+    });
+
+    it("says so when there is more than it shows", async () => {
+      for (const name of ["One", "Two", "Three"]) await put({ name });
+
+      const { history: changes, complete } = await history("?limit=2");
+      expect(complete).toBe(false);
+      expect(changes).toMatchObject([
+        { before: { name: "Two" }, after: { name: "Three" } },
+        { before: { name: "One" }, after: { name: "Two" } },
+      ]);
+      expect((await history("?limit=3")).complete).toBe(true);
+    });
+
+    /** Every version is kept for good and costs nothing to sign: a script must not fill the disk. */
+    it("takes a limited number of versions a day", async () => {
+      const last = await signed({ name: "Last" });
+      const at = new Date();
+      const line = { campaign: CAMPAIGN, at, issuedAt: at, name: "n", description: "", message: "m", signature: "0x1" };
+      const lines = (n: number, change: object = {}) =>
+        db.insert(tables.campaignMetadataLog).values(Array.from({ length: n }, () => ({ ...line, ...change })));
+
+      await lines(VERSIONS_PER_DAY, { campaign: addr(0xc1) }); // another campaign's
+      await lines(VERSIONS_PER_DAY, { at: new Date(at.getTime() - 25 * 60 * 60 * 1000) }); // older than a day
+      await lines(VERSIONS_PER_DAY, { message: null, signature: null }); // covers that arrived
+      await lines(VERSIONS_PER_DAY - 1);
+      expect((await send(last)).statusCode).toBe(200);
+
+      const refused = await put({ name: "One too many" });
+      expect([refused.statusCode, code(refused)]).toEqual([429, "too_many_changes"]);
+      expect((await details()).name).toBe("Last");
+
+      expect((await send(last)).statusCode).toBe(200); // a repeat is not a new version
+    });
+
+    it("has a counterpart for whoever runs the server: what was changed, and what was refused", async () => {
+      await put(image);
+      await upload(COVER);
+      await put({ name: "Not mine" }, stranger);
+      await upload(OTHER_COVER);
+      await details();
+
+      expect(logged).toMatchObject([
+        {
+          level: "info",
+          message: "campaign details changed",
+          campaign: CAMPAIGN,
+          signer: ANGEL,
+          changed: ["name", "description"],
+          awaitsCover: true,
+        },
+        { level: "info", message: "campaign cover changed", campaign: CAMPAIGN, digest: sha256(COVER) },
+        { level: "warn", code: "not_angel", method: "PUT" },
+        { level: "warn", code: "cover_mismatch", method: "PUT" },
+      ]);
     });
   });
 

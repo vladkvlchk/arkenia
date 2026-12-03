@@ -164,12 +164,16 @@ export interface TradeEntry {
   at: Date;
 }
 
-/** Details of a campaign as everyone sees them. CampaignV3 keeps none of this on-chain. */
-export interface CampaignMetadata {
-  campaign: Address;
+/** Name, description and cover: what a campaign says about itself. CampaignV3 keeps none of it on-chain. */
+export interface Details {
   name: string;
   description: string;
   coverUrl?: string;
+}
+
+/** Details of a campaign as everyone sees them. */
+export interface CampaignMetadata extends Details {
+  campaign: Address;
   updatedAt: Date;
 }
 
@@ -183,4 +187,23 @@ export interface StoredMetadata extends CampaignMetadata {
   coverDigest?: string;
   /** SHA-256 the angel has signed, whose image has not arrived yet. */
   pendingCoverDigest?: string;
+}
+
+/** Proof that somebody approved a text: anyone can check it without trusting this server. */
+export interface SignedMessage {
+  /** Word for word as it was signed. */
+  message: string;
+  signature: Hex;
+}
+
+/** One line of the log of a campaign's details: what everyone saw from `at` on. */
+export interface DetailsLogLine extends Details {
+  id: number;
+  at: Date;
+  /** `issuedAt` of the signature in force. A cover that arrives later has that of its text. */
+  issuedAt: Date;
+  /** Missing on lines written before it was recorded. */
+  signer?: Address;
+  /** Missing when the line records the arrival of a cover, and on lines older than the log. */
+  proof?: SignedMessage;
 }

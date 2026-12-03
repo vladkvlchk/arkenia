@@ -11,6 +11,7 @@ export type DomainErrorCode =
   | "not_angel"
   | "stale_auth"
   | "superseded"
+  | "too_many_changes"
   | "invalid_metadata"
   | "cover_mismatch"
   | "cover_too_large"

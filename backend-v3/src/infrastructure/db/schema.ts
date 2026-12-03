@@ -7,6 +7,7 @@
 
 import {
   bigint,
+  bigserial,
   boolean,
   customType,
   index,
@@ -203,3 +204,26 @@ export const campaignMetadata = pgTable("campaign_metadata", {
   coverDigest: text("cover_digest"),
   pendingCoverDigest: text("pending_cover_digest"),
 });
+
+/**
+ * Every state `campaign_metadata` has been in, one row each. Rows are only ever added, and always in
+ * the transaction that makes the change.
+ */
+export const campaignMetadataLog = pgTable(
+  "campaign_metadata_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    campaign: addr("campaign").notNull(),
+    at: ts("at").notNull(),
+    issuedAt: ts("issued_at").notNull(),
+    signer: addr("signer"),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    coverUrl: text("cover_url"),
+    // Null when the row records the arrival of a cover, which was signed for earlier, and on rows
+    // that were copied here when the log was introduced.
+    message: text("message"),
+    signature: text("signature"),
+  },
+  (t) => [index("campaign_metadata_log_campaign_idx").on(t.campaign, t.id)]
+);

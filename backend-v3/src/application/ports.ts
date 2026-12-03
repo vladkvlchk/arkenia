@@ -9,10 +9,12 @@ import type {
   CampaignState,
   ChainEvent,
   CohortState,
+  DetailsLogLine,
   Hex,
   OrderIntent,
   PositionState,
   ShareState,
+  SignedMessage,
   StoredMetadata,
   StoredOrder,
   TradeEntry,
@@ -86,15 +88,20 @@ export interface OrderStore {
   listTrades(campaign: Address, cohortId: number | undefined, limit: number): Promise<TradeEntry[]>;
 }
 
+/** Every change is written together with its line in the log: both or neither. */
 export interface MetadataStore {
   get(campaign: Address): Promise<StoredMetadata | null>;
   /**
    * Stores a newer version. False when a version at least as new is already there. The check and
    * the write are one step, so two updates arriving together cannot end with the older one.
    */
-  put(meta: StoredMetadata): Promise<boolean>;
+  put(meta: StoredMetadata, proof: SignedMessage): Promise<boolean>;
   /** Publishes an uploaded cover. False when it is no longer the one the campaign waits for. */
   attachCover(campaign: Address, digest: string, coverUrl: string): Promise<boolean>;
+  /** The newest lines of the log, oldest of them first. */
+  readLog(campaign: Address, limit: number): Promise<DetailsLogLine[]>;
+  /** How many versions were signed and stored since then. */
+  countVersions(campaign: Address, since: Date): Promise<number>;
 }
 
 // ─────────────────────────── chain access ───────────────────────────

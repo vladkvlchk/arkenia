@@ -16,6 +16,7 @@
 
 import { formatUnits } from "viem";
 import type { AccountCampaignPosition, CampaignView, CohortView } from "../../application/queries.js";
+import type { DetailsChange } from "../../domain/details-log.js";
 import type {
   ActivityEntry,
   CampaignMetadata,
@@ -136,7 +137,18 @@ export function makeDto(tokenDecimals: number) {
     coverPending: Boolean(m.pendingCoverDigest),
   });
 
-  return { campaign, cohort, activity, order, trade, bookLevel, position, metadata };
+  const detailsChange = (c: DetailsChange) => ({
+    id: String(c.id),
+    savedAt: c.savedAt.toISOString(),
+    issuedAt: c.issuedAt.toISOString(),
+    ...(c.signer ? { signer: c.signer } : {}),
+    changed: c.changed,
+    before: c.before,
+    after: c.after,
+    ...(c.proof ? { proof: c.proof } : {}),
+  });
+
+  return { campaign, cohort, activity, order, trade, bookLevel, position, metadata, detailsChange };
 }
 
 export type Dto = ReturnType<typeof makeDto>;
