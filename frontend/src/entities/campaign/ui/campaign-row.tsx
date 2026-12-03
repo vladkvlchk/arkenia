@@ -33,7 +33,7 @@ export function CampaignRow({ campaign }: { campaign: Campaign }) {
             name={campaign.name}
             coverUrl={campaign.coverUrl}
             size="sm"
-            className="hidden shrink-0 sm:block"
+            className="max-sm:hidden"
           />
           <Link
             href={href}
@@ -81,7 +81,7 @@ export function CampaignRow({ campaign }: { campaign: Campaign }) {
         <Link
           href={href}
           aria-label={`Open ${campaign.name}`}
-          className="inline-flex text-ink-subtle transition-colors duration-150 hover:text-accent"
+          className="inline-flex align-middle text-ink-subtle transition-colors duration-150 hover:text-accent"
         >
           <ArrowUpRight
             className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-px group-hover:-translate-y-px"
