@@ -33,6 +33,8 @@ import { parseUnits, maxUint256 } from "viem";
 import { usePublicClient } from "wagmi";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { useCampaignActions, useToken, useTokenActions } from "@/lib/hooks/campaign";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 import { cn } from "@/shared/lib/cn";
 import { fmtAmount, fmtDate, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
@@ -75,8 +77,7 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
   async function confirmDeploy() {
     setDeploying(true);
     try {
-      const txHash = await withdraw(parseUnits(deployAmount || "0", 6));
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(publicClient, await withdraw(parseUnits(deployAmount || "0", 6)));
       setDeployOpen(false);
       setDeployAmount("");
       toast({
@@ -86,11 +87,7 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Deployment failed",
-        description: e instanceof Error ? e.message : "The transaction was rejected.",
-        intent: "danger",
-      });
+      toast(failureToast("Deployment", e));
     } finally {
       setDeploying(false);
     }
@@ -102,14 +99,12 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
       const amt = parseUnits(returnAmount || "0", 6);
       // returnFunds pulls tUSDC from the angel — ensure the campaign is approved.
       if (allowance < amt) {
-        const approveHash = await approve(address, maxUint256);
-        await publicClient?.waitForTransactionReceipt({ hash: approveHash });
+        await confirmTransaction(publicClient, await approve(address, maxUint256), "Approval");
       }
-      const txHash =
-        returnTarget === "all"
-          ? await returnFundsToAll(amt)
-          : await returnFunds(amt, BigInt(returnTarget));
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(
+        publicClient,
+        returnTarget === "all" ? await returnFundsToAll(amt) : await returnFunds(amt, BigInt(returnTarget))
+      );
       const target =
         returnTarget === "all" ? "all cohorts, pro-rata by shares" : `Cohort #${returnTarget}`;
       toast({
@@ -120,11 +115,7 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
       });
       setReturnAmount("");
     } catch (e) {
-      toast({
-        title: "Return failed",
-        description: e instanceof Error ? e.message : "The transaction was rejected.",
-        intent: "danger",
-      });
+      toast(failureToast("Return", e));
     } finally {
       setReturning(false);
     }

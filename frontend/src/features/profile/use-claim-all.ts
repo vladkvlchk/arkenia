@@ -8,6 +8,8 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 import { campaignContract } from "@/lib/contracts";
 import { activeChain } from "@/lib/config";
 import type { AccountPosition } from "@/lib/api/client";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 
 type Addr = `0x${string}`;
 
@@ -79,13 +81,15 @@ export function useClaimAll(positions: AccountPosition[]) {
     setProgress({ done, total: targets.length });
     try {
       for (const target of targets) {
-        const txHash = await writeContractAsync({
-          ...campaignContract(target.campaign),
-          functionName: "claim",
-          args: [target.cohortIds],
-          chainId: activeChain.id,
-        });
-        await publicClient?.waitForTransactionReceipt({ hash: txHash });
+        const txHash = await confirmTransaction(
+          publicClient,
+          await writeContractAsync({
+            ...campaignContract(target.campaign),
+            functionName: "claim",
+            args: [target.cohortIds],
+            chainId: activeChain.id,
+          })
+        );
         setClaimedMask((prev) => {
           const key = target.campaign.toLowerCase();
           return new Map(prev).set(key, (prev.get(key) ?? 0) + target.amount);
@@ -100,14 +104,8 @@ export function useClaimAll(positions: AccountPosition[]) {
         });
       }
     } catch (e) {
-      const reason =
-        (e as { shortMessage?: string }).shortMessage ??
-        (e instanceof Error ? e.message : "The transaction was rejected.");
-      toast({
-        title: done > 0 ? `Claim stopped after ${done} of ${targets.length}` : "Claim failed",
-        description: reason,
-        intent: "danger",
-      });
+      const title = `Claim stopped after ${done} of ${targets.length}`;
+      toast(failureToast(done > 0 ? { stopped: title, failed: title, unknown: title } : "Claim", e));
     } finally {
       setClaiming(false);
       setProgress(null);

@@ -34,6 +34,8 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 import type { ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
 import { useToken, useTokenActions } from "@/lib/hooks/campaign";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 
 type Addr = `0x${string}`;
 
@@ -94,8 +96,7 @@ export function MarketOrders({ campaign, orders, yourShares, onFilled }: MarketO
         const needed = parseUnits((cost * 1.001).toFixed(6), 6); // headroom for ceil rounding
         if (allowance < needed) {
           setStep(`Approving ${TOKEN_SYMBOL}…`);
-          const hash = await approve(campaign, maxUint256);
-          await publicClient?.waitForTransactionReceipt({ hash });
+          await confirmTransaction(publicClient, await approve(campaign, maxUint256), "Approval");
         }
       }
 
@@ -110,8 +111,10 @@ export function MarketOrders({ campaign, orders, yourShares, onFilled }: MarketO
         nonce: BigInt(o.nonce),
         deadline: BigInt(o.deadline),
       };
-      const txHash = await premarket.fillOrder(struct, target.fill.signature, fillShares);
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(
+        publicClient,
+        await premarket.fillOrder(struct, target.fill.signature, fillShares)
+      );
 
       onFilled(target.id, parsed);
       setTarget(null);
@@ -122,13 +125,7 @@ export function MarketOrders({ campaign, orders, yourShares, onFilled }: MarketO
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Fill failed",
-        description:
-          (e as { shortMessage?: string }).shortMessage ??
-          (e instanceof Error ? e.message : "The transaction was rejected."),
-        intent: "danger",
-      });
+      toast(failureToast(takingAsk ? "Purchase" : "Sale", e));
     } finally {
       setFilling(false);
       setStep(null);

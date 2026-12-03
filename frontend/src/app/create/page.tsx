@@ -26,11 +26,11 @@ import {
   coverUrl,
   CoverRefused,
   createCampaignWithDetails,
-  isDeclined,
   readCover,
   StillMining,
   type CoverImage,
 } from "@/lib/details";
+import { failureToast } from "@/lib/tx/failure";
 import { TOKEN_ADDRESS, TOKEN_SYMBOL } from "@/shared/config";
 
 // V3 creation is deliberately minimal: a campaign is (angel, token) + display metadata.
@@ -110,7 +110,8 @@ export default function CreatePage() {
           txHash: e.txHash,
         });
       } else {
-        toast({ title: "Creation failed", description: failureText(e), intent: "danger" });
+        const title = "Campaign not created";
+        toast(failureToast({ stopped: title, failed: title, unknown: "Campaign not confirmed yet" }, e));
       }
     } finally {
       setSubmitting(false);
@@ -237,11 +238,4 @@ export default function CreatePage() {
       </div>
     </Container>
   );
-}
-
-/** viem's full messages carry the request and its arguments; only the first sentence is for people. */
-function failureText(error: unknown): string {
-  if (isDeclined(error)) return "You declined the transaction in your wallet. Nothing was created.";
-  const short = (error as { shortMessage?: string } | null)?.shortMessage;
-  return short ?? (error instanceof Error ? error.message : "The transaction was rejected.");
 }

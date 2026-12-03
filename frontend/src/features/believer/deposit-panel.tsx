@@ -25,6 +25,8 @@ import { parseUnits, maxUint256 } from "viem";
 import { usePublicClient } from "wagmi";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { useCampaignActions, useToken, useTokenActions } from "@/lib/hooks/campaign";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 import { fmtAmount } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 
@@ -56,11 +58,9 @@ export function DepositPanel({ address, campaignName }: DepositPanelProps) {
     try {
       const amt = parseUnits(amount || "0", 6);
       if (allowance < amt) {
-        const approveHash = await approve(address, maxUint256);
-        await publicClient?.waitForTransactionReceipt({ hash: approveHash });
+        await confirmTransaction(publicClient, await approve(address, maxUint256), "Approval");
       }
-      const txHash = await deposit(amt);
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(publicClient, await deposit(amt));
       setReviewOpen(false);
       setAmount("");
       toast({
@@ -70,11 +70,7 @@ export function DepositPanel({ address, campaignName }: DepositPanelProps) {
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Deposit failed",
-        description: e instanceof Error ? e.message : "The transaction was rejected.",
-        intent: "danger",
-      });
+      toast(failureToast("Deposit", e));
     } finally {
       setSubmitting(false);
     }

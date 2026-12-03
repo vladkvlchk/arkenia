@@ -4,6 +4,7 @@ import { maxUint256 } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { WalletView } from "@/shared/lib/mock-wallet";
+import { ApiError } from "@/lib/api/client";
 import { OrderTicket } from "./order-ticket";
 
 /**
@@ -44,7 +45,10 @@ vi.mock("@/lib/hooks/campaign", () => ({
   useToken: () => ({ allowance }),
 }));
 
-vi.mock("@/lib/api/client", () => ({ api: { submitOrder } }));
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: { submitOrder },
+}));
 
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -103,7 +107,7 @@ beforeEach(() => {
   submitOrder.mockResolvedValue({ id: "order-1" });
   approve.mockResolvedValue("0xapprove");
   settleTo.mockResolvedValue("0xsettle");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 afterEach(() => vi.useRealTimers());
@@ -332,23 +336,20 @@ describe("OrderTicket failure handling", () => {
     await placeOrder(user, { side: "Buy", price: "1", size: "10" });
 
     expect(await screen.findByText("Order not placed")).toBeInTheDocument();
+    expect(screen.getByText("You declined it in your wallet.")).toBeInTheDocument();
     expect(submitOrder).not.toHaveBeenCalled();
   });
 
-  // viem attaches a readable one-liner as shortMessage; the raw `message` is a
-  // multi-paragraph dump that does not belong in a toast.
-  it("prefers the wallet's short message when there is one", async () => {
-    signOrder.mockRejectedValue(
-      Object.assign(new Error("Long RPC dump\nwith details"), {
-        shortMessage: "User rejected the request.",
-      })
-    );
+  /** The server may have the order and only its answer was lost. A second one would be filled too. */
+  it("does not say that an order is not placed when the server did not answer", async () => {
+    submitOrder.mockRejectedValue(new ApiError("timeout", "The server did not answer in time", 0));
     const user = userEvent.setup();
     renderTicket();
 
     await placeOrder(user, { side: "Buy", price: "1", size: "10" });
 
-    expect(await screen.findByText("User rejected the request.")).toBeInTheDocument();
+    expect(await screen.findByText("The order may not be placed")).toBeInTheDocument();
+    expect(screen.queryByText("Order not placed")).not.toBeInTheDocument();
   });
 
   it("keeps the ticket filled in when publishing fails", async () => {
