@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useBalance, usePublicClient } from "wagmi";
 import { Droplets } from "lucide-react";
 import {
   AddressChip,
@@ -17,8 +18,10 @@ import {
 import { useToast } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { useTokenActions } from "@/lib/hooks/campaign";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 import { fmtNum } from "@/shared/lib/format";
-import { CHAIN_NAME, TOKEN_ADDRESS, TOKEN_SYMBOL } from "@/shared/config";
+import { CHAIN_NAME, TEST_ETH_URL, TOKEN_ADDRESS, TOKEN_SYMBOL } from "@/shared/config";
 
 const FAUCET_AMOUNT = 10000;
 
@@ -26,6 +29,8 @@ export default function FaucetPage() {
   const wallet = useWallet();
   const { toast } = useToast();
   const { faucet } = useTokenActions();
+  const publicClient = usePublicClient();
+  const { data: eth } = useBalance({ address: wallet.address });
   const [requesting, setRequesting] = useState(false);
 
   const connected = wallet.status === "connected";
@@ -33,19 +38,15 @@ export default function FaucetPage() {
   async function request() {
     setRequesting(true);
     try {
-      const txHash = await faucet();
+      const txHash = await confirmTransaction(publicClient, await faucet());
       toast({
-        title: `${fmtNum(FAUCET_AMOUNT)} ${TOKEN_SYMBOL} minted`,
-        description: "Test funds are in your wallet. They have no value outside this testnet.",
+        title: `${fmtNum(FAUCET_AMOUNT)} ${TOKEN_SYMBOL} received`,
+        description: "They have no value outside this testnet.",
         intent: "success",
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Faucet request failed",
-        description: e instanceof Error ? e.message : "The transaction was rejected.",
-        intent: "danger",
-      });
+      toast(failureToast("Faucet request", e));
     } finally {
       setRequesting(false);
     }
@@ -79,6 +80,21 @@ export default function FaucetPage() {
                 <p className="text-[13px] text-ink-muted">Connect a wallet to receive test funds.</p>
               )}
             </div>
+
+            {/* A wallet without ETH can only decline the request, and its owner would not know why. */}
+            {connected && eth?.value === 0n && (
+              <p className="text-[13px] leading-5 text-ink-muted">
+                Your wallet needs a little ETH on {CHAIN_NAME} to pay the network fee.{" "}
+                <a
+                  href={TEST_ETH_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:decoration-ink"
+                >
+                  Get test ETH
+                </a>
+              </p>
+            )}
 
             {connected ? (
               <Button className="w-full" size="lg" loading={requesting} onClick={request}>
