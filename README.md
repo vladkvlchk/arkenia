@@ -15,7 +15,7 @@ Back angel campaigns in USDC — deposits stay refundable until deployed, deploy
 
 </div>
 
-![Arkenia landing page: "Pooled angel investing, refundable until deployed", beside a worked example tracing 10 000 tUSDC from deposit through cohort shares to returns](.github/assets/hero.png)
+![Arkenia landing page: the name across the whole page in large capitals, the headline "Pooled angel investing, refundable until deployed", and three columns of text that run round a photo of the Winged Victory of Samothrace](.github/assets/hero.png)
 
 ---
 

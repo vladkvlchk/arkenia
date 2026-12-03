@@ -24,9 +24,6 @@ export const EXPLORER_URL =
   activeChain.blockExplorers?.default.url ||
   "https://basescan.org";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-export const AUTH_URL = process.env.NEXT_PUBLIC_AUTH_URL || API_URL;
-
 // NEXT_PUBLIC_RPC_URL is the chain-agnostic name; NEXT_PUBLIC_BASE_RPC_URL kept for back-compat.
 const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL || process.env.NEXT_PUBLIC_BASE_RPC_URL;
 
