@@ -11,11 +11,8 @@ Indexer + API for **CampaignV3** (pool → cohorts → premarket). Three concern
 3. **Campaign details** — name, description and cover live off-chain. Only the campaign's
    angel can write them, with a signature. Covers go to Cloudflare R2.
 
-Fully env-driven: the same build serves Base Sepolia today and Base mainnet later —
-nothing in the code branches on environment.
-
-The V1 backend (`backend/`, live on mainnet) is untouched; this service is independent
-(own package, own DB, own pm2 processes) per the planned testnet stack.
+Fully env-driven: the same build serves Base Sepolia and Base mainnet, and nothing in the code
+branches on environment.
 
 ## Run
 
@@ -28,12 +25,19 @@ npm run dev:api               # API on :3002 (tsx watch)
 npm run dev:indexer           # indexer worker
 ```
 
-Production (pm2, from `backend-v3/`):
+Production runs both networks on one machine (pm2, from `backend-v3/`). Each has an env file made
+from its example, `.env.mainnet` and `.env.testnet`, and a database of its own:
 
 ```bash
-npm run build && npm run migrate
-pm2 start ecosystem.config.cjs     # arkenia-v3-api + arkenia-v3-indexer
+npm ci && npm run build
+DOTENV_CONFIG_PATH=.env.testnet npm run migrate
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 start ecosystem.production.config.cjs && pm2 save
 ```
+
+To update: pull, run the first three lines again, then `pm2 restart all`. Migrate before restarting:
+the new code expects the new columns, and the old code does not mind them. nginx sits in front
+(`deploy/nginx/`).
 
 Other commands: `npm test` (unit + integration, hermetic — PGlite, no external DB),
 `npm run typecheck`, `npm run generate` (new migration from schema changes),
