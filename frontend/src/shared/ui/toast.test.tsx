@@ -66,9 +66,43 @@ describe("ToastProvider", () => {
 
     await user.click(screen.getByRole("button", { name: "emit" }));
 
-    const link = await screen.findByRole("link");
-    expect(link).toHaveAttribute("href", expect.stringContaining(txHash));
-    expect(link).toHaveTextContent("0xabcdef…567890");
+    expect(await screen.findByRole("link", { name: "View transaction" })).toHaveAttribute(
+      "href",
+      expect.stringContaining(txHash)
+    );
+  });
+
+  it("leads to where the problem can be put right", async () => {
+    const user = userEvent.setup();
+    renderWithToasts([{ title: "Deposit failed", link: { label: "Get test ETH", href: "https://example.org/eth" } }]);
+
+    await user.click(screen.getByRole("button", { name: "emit" }));
+
+    expect(await screen.findByRole("link", { name: "Get test ETH" })).toHaveAttribute("href", "https://example.org/eth");
+  });
+
+  it("copies the report for developers without showing it", async () => {
+    const user = userEvent.setup(); // brings a clipboard of its own
+    renderWithToasts([{ title: "Deposit failed", details: "Request Arguments: 0xdeadbeef" }]);
+
+    await user.click(screen.getByRole("button", { name: "emit" }));
+    await user.click(await screen.findByRole("button", { name: "Copy details" }));
+
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe("Request Arguments: 0xdeadbeef");
+    expect(screen.queryByText(/0xdeadbeef/)).not.toBeInTheDocument();
+  });
+
+  /** Somebody who declines three times in a row needs one notice, not three. */
+  it("shows a repeated notice once", async () => {
+    const user = userEvent.setup();
+    const declined = { title: "Deposit cancelled", description: "You declined it in your wallet." };
+    renderWithToasts([declined, { title: "Refund cancelled" }, declined]);
+
+    await user.click(screen.getByRole("button", { name: "emit" }));
+
+    expect(await screen.findAllByText("Deposit cancelled")).toHaveLength(1);
+    expect(screen.getByText("Refund cancelled")).toBeInTheDocument();
   });
 
   it("omits the explorer link when there is no hash", async () => {
