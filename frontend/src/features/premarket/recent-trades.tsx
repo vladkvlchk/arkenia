@@ -9,7 +9,7 @@ export function RecentTrades({ trades }: { trades: MarketTrade[] }) {
     <Card>
       <CardHeader>
         <CardTitle>Recent trades</CardTitle>
-        <span className="t-overline">{TOKEN_SYMBOL} / share</span>
+        <span className="t-label">{TOKEN_SYMBOL} per share</span>
       </CardHeader>
       <div className="overflow-x-auto">
         <Table>

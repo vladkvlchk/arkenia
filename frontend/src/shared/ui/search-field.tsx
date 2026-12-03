@@ -84,7 +84,7 @@ export function SearchField({
           <X className="h-4 w-4" aria-hidden />
         </button>
       ) : hotkey && !focused ? (
-        <kbd className="hidden shrink-0 rounded border border-line px-1.5 py-0.5 font-mono text-2xs leading-none text-ink-subtle sm:block">
+        <kbd className="hidden shrink-0 rounded border border-line px-1.5 py-0.5 text-2xs leading-none text-ink-subtle sm:block">
           {hotkey}
         </kbd>
       ) : null}

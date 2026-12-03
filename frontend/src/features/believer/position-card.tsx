@@ -92,7 +92,7 @@ export function PositionCard({ address, poolBalance, claimableTotal, claimCohort
       <CardBody className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-3">
           <div>
-            <div className="t-overline">Pool balance · refundable 1:1</div>
+            <div className="t-label">Pool balance, refundable 1:1</div>
             <TokenAmount value={poolBalance} className="mt-1.5 block text-xl font-medium" />
           </div>
           <Dialog open={refundOpen} onOpenChange={setRefundOpen}>
@@ -140,7 +140,7 @@ export function PositionCard({ address, poolBalance, claimableTotal, claimCohort
 
         <div className="space-y-3 border-line sm:border-l sm:pl-5">
           <div>
-            <div className="t-overline">Claimable returns</div>
+            <div className="t-label">Claimable returns</div>
             <TokenAmount
               value={claimableTotal}
               className="mt-1.5 block text-xl font-medium text-success"

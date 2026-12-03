@@ -81,7 +81,7 @@
   body {
     @apply bg-bg text-ink;
     font-family: var(--font-hanken), system-ui, sans-serif;
-    /* Trust cue: every numeral in the product is tabular */
+    /* Figures line up in columns. Hanken's digits do so anyway, the serif's only when asked. */
     font-variant-numeric: tabular-nums;
   }
 
@@ -89,6 +89,7 @@
   h1,
   h2 {
     font-family: var(--font-baskervville), Georgia, serif;
+    font-weight: 400; /* the only one there is: browsers smear it into anything bolder */
     letter-spacing: -0.01em;
   }
 
@@ -105,9 +106,9 @@
 }
 
 @layer components {
-  /* Technical overline label — section eyebrows, table headers, stat labels */
-  .t-overline {
-    @apply font-mono text-2xs font-medium uppercase tracking-[0.08em] text-ink-subtle;
+  /* Names a figure, a column or a list. Quieter than what it names. */
+  .t-label {
+    @apply text-[13px] leading-5 text-ink-muted;
   }
 }
 

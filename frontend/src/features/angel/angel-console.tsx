@@ -235,8 +235,8 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
       <Card>
         <CardHeader>
           <CardTitle>Cohort ledger</CardTitle>
-          <span className="t-overline">
-            {fmtNum(campaign.totalWithdrawn)} deployed · {fmtNum(campaign.totalReturned)} returned
+          <span className="t-label">
+            {fmtNum(campaign.totalWithdrawn)} deployed, {fmtNum(campaign.totalReturned)} returned
           </span>
         </CardHeader>
         <div className="overflow-x-auto">
@@ -246,7 +246,7 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
                 <Th>Cohort</Th>
                 <Th>Formed</Th>
                 <Th numeric>Share supply</Th>
-                <Th numeric>Returned · {TOKEN_SYMBOL}</Th>
+                <Th numeric>Returned ({TOKEN_SYMBOL})</Th>
                 <Th numeric>Multiple</Th>
               </Tr>
             </THead>

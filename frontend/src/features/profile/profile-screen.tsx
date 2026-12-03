@@ -24,7 +24,7 @@ import {
   Tr,
 } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
-import { fmtAmount, fmtDate, fmtNum, sumTokens } from "@/shared/lib/format";
+import { fmtAmount, fmtCount, fmtDate, fmtNum, sumTokens } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { ActivityType } from "@/entities/campaign";
 import { OpenOrders } from "@/features/premarket/open-orders";
@@ -66,7 +66,7 @@ function activityDetail(type: ActivityType, cohortIndex?: number): string {
     case "deposit":
       return "Pool";
     case "refund":
-      return "Pool · 1:1";
+      return "Pool, 1:1";
     case "withdraw":
       return `Cohort #${cohortIndex} minted`;
     default:
@@ -138,12 +138,12 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
         <div className="flex items-center gap-4">
           <div
             aria-hidden
-            className="flex h-12 w-12 items-center justify-center rounded-md border border-line bg-surface-2 font-mono text-xs text-ink-subtle"
+            className="flex h-12 w-12 items-center justify-center rounded-md border border-line bg-surface-2 text-[13px] text-ink-subtle"
           >
             0x
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">
+            <h1 className="text-2xl leading-7 text-ink">
               {isSelf ? "Your profile" : "Profile"}
             </h1>
             {viewedAddress && <AddressChip address={viewedAddress} variant="plain" className="mt-0.5" />}
@@ -162,12 +162,12 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
       <Card className="mt-6 grid grid-cols-1 gap-y-6 p-5 sm:grid-cols-3 sm:divide-x sm:divide-line sm:gap-y-0 sm:p-6">
         {/* Money at two decimals, matching the positions table below and the campaign page's
             equivalent stats; the exact per-cohort figures stay in the ledger tables. */}
-        <Stat label="Pool · refundable" value={fmtAmount(totalPool)} unit={TOKEN_SYMBOL} size="sm" className="sm:pr-6" />
+        <Stat label="Refundable pool" value={fmtAmount(totalPool)} unit={TOKEN_SYMBOL} size="sm" className="sm:pr-6" />
         <Stat
           label="Cohort shares"
           value={fmtNum(totalShares)}
           size="sm"
-          subtext={`Across ${cohortCount} cohorts · ${positions.length} campaigns`}
+          subtext={`Across ${fmtCount(cohortCount, "cohort")} and ${fmtCount(positions.length, "campaign")}`}
           className="sm:px-6"
         />
         <div className="sm:pl-6">
@@ -239,9 +239,9 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
                       <Td numeric>
                         <TokenAmount value={p.refundable} />
                       </Td>
-                      <Td className="font-mono text-[13px] text-ink-muted">
+                      <Td className="text-ink-muted">
                         {p.cohorts.length > 0
-                          ? p.cohorts.map((c) => `#${c.index} · ${fmtNum(c.shares)}`).join("   ")
+                          ? p.cohorts.map((c) => `#${c.index}: ${fmtNum(c.shares)}`).join(", ")
                           : "—"}
                       </Td>
                       <Td numeric>

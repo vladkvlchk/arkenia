@@ -67,7 +67,7 @@ describe("CohortHoldings listing", () => {
   it("shows the viewer's stake as a percentage of the cohort", () => {
     renderHoldings([cohort({ index: 1, yourShares: 250, totalShares: 1000 })]);
 
-    expect(within(rowFor(1)).getByText("· 25.00%")).toBeInTheDocument();
+    expect(within(rowFor(1)).getByText("(25.00%)")).toBeInTheDocument();
   });
 
   it("marks a cohort the viewer never joined with a dash", () => {

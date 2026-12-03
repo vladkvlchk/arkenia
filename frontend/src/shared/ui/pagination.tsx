@@ -29,8 +29,8 @@ function pageWindow(page: number, count: number): (number | "…")[] {
 }
 
 /**
- * Folio pagination: quiet mono numbers, the current page a solid ink cell —
- * the same mark the ledger grid uses for money that has arrived.
+ * Folio pagination: quiet numbers, the current page a solid ink cell, the same mark the ledger
+ * grid uses for money that has arrived.
  */
 export function Pagination({ page, pageCount, onPageChange, className }: PaginationProps) {
   if (pageCount <= 1) return null;
@@ -45,7 +45,7 @@ export function Pagination({ page, pageCount, onPageChange, className }: Paginat
       </PageButton>
 
       {/* Compact readout on narrow screens; the full window from sm up. */}
-      <span className="mx-1 font-mono text-xs tabular-nums text-ink sm:hidden">
+      <span className="mx-1 text-[13px] text-ink sm:hidden">
         {page} / {pageCount}
       </span>
       <div className="hidden items-center gap-1 sm:flex">
@@ -54,7 +54,7 @@ export function Pagination({ page, pageCount, onPageChange, className }: Paginat
             <span
               key={`gap-${i}`}
               aria-hidden
-              className="w-8 select-none text-center font-mono text-xs text-ink-faint"
+              className="w-8 select-none text-center text-[13px] text-ink-faint"
             >
               …
             </span>
@@ -88,7 +88,7 @@ function PageButton({
     <button
       type="button"
       className={cn(
-        "inline-flex h-8 min-w-8 items-center justify-center rounded-sm px-1 font-mono text-xs tabular-nums",
+        "inline-flex h-8 min-w-8 items-center justify-center rounded-sm px-1 text-[13px]",
         "transition-colors duration-150",
         current
           ? "bg-accent text-accent-on"

@@ -152,7 +152,7 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
     <Card>
       <CardHeader>
         <CardTitle>Place order</CardTitle>
-        <span className="t-overline">Cohort #{cohortIndex}</span>
+        <span className="t-label">Cohort #{cohortIndex}</span>
       </CardHeader>
       <CardBody className="space-y-4">
         <Tabs value={side} onValueChange={(v) => setSide(v as OrderSide)}>
@@ -167,9 +167,10 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
         </Tabs>
 
         <NumberInput
-          label={`Price per share · ${TOKEN_SYMBOL}`}
+          label="Price per share"
           value={price}
           onChange={setPrice}
+          suffix={TOKEN_SYMBOL}
           placeholder="1.000"
         />
         <NumberInput

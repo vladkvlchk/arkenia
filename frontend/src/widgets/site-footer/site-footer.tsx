@@ -17,7 +17,7 @@ export function SiteFooter() {
         </div>
 
         <div>
-          <div className="t-overline">Product</div>
+          <div className="text-[13px] font-medium leading-5 text-ink">Product</div>
           <ul className="mt-3 space-y-2 text-[13px]">
             <li><FooterLink href="/campaigns">Campaigns</FooterLink></li>
             <li><FooterLink href="/create">Create a campaign</FooterLink></li>
@@ -27,7 +27,7 @@ export function SiteFooter() {
         </div>
 
         <div>
-          <div className="t-overline">Verify</div>
+          <div className="text-[13px] font-medium leading-5 text-ink">Verify</div>
           <ul className="mt-3 space-y-2.5 text-[13px]">
             <li className="space-y-1">
               <span className="block text-xs text-ink-subtle">Campaign factory</span>
@@ -41,7 +41,7 @@ export function SiteFooter() {
         </div>
 
         <div>
-          <div className="t-overline">Company</div>
+          <div className="text-[13px] font-medium leading-5 text-ink">Company</div>
           <ul className="mt-3 space-y-2 text-[13px]">
             <li><FooterLink href="/careers">Careers</FooterLink></li>
             <li><FooterLink href="/design">Design system</FooterLink></li>
@@ -64,15 +64,15 @@ export function SiteFooter() {
           <div className="flex flex-wrap items-center gap-3">
             <span>© 2026 Arkenia</span>
             {IS_TESTNET ? (
-              <span className="font-mono">Testnet preview — no real funds involved.</span>
+              <span>Testnet preview. No real funds are involved.</span>
             ) : (
-              <span className="font-mono">Unaudited contracts — deposit at your own risk.</span>
+              <span>The contracts are not audited. Deposit at your own risk.</span>
             )}
             <a
               href={IS_TESTNET ? "https://arkenia.xyz" : "https://testnet.arkenia.xyz"}
               className="font-medium underline underline-offset-2 transition-colors duration-150 hover:text-ink"
             >
-              {IS_TESTNET ? "Mainnet ↗" : "Testnet ↗"}
+              {IS_TESTNET ? "Mainnet" : "Testnet"}
             </a>
           </div>
           <ThemeSwitcher />

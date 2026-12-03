@@ -27,7 +27,7 @@ export function NetworkPill({ className, optional }: NetworkPillProps) {
         type="button"
         onClick={() => switchChain({ chainId: activeChain.id })}
         className={cn(
-          "inline-flex h-6 items-center gap-1.5 rounded-full border border-danger/40 bg-danger-soft px-2.5 font-mono text-2xs font-medium text-danger transition-colors hover:border-danger",
+          "inline-flex h-6 items-center gap-1.5 rounded-full border border-danger/40 bg-danger-soft px-2.5 text-xs font-medium text-danger transition-colors hover:border-danger",
           className
         )}
       >
@@ -38,7 +38,8 @@ export function NetworkPill({ className, optional }: NetworkPillProps) {
           <>
             Wrong network
             {/* On a phone there is room for the first words only. */}
-            <span className="max-sm:sr-only"> → {CHAIN_NAME}</span>
+            <span aria-hidden className="h-3 w-px bg-danger/40 max-sm:hidden" />
+            <span className="max-sm:sr-only">Switch to {CHAIN_NAME}</span>
           </>
         )}
       </button>
@@ -48,7 +49,7 @@ export function NetworkPill({ className, optional }: NetworkPillProps) {
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 font-mono text-2xs text-ink-muted",
+        "inline-flex h-6 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs text-ink-muted",
         optional && "hidden sm:inline-flex",
         className
       )}
@@ -61,7 +62,7 @@ export function NetworkPill({ className, optional }: NetworkPillProps) {
       {IS_TESTNET && (
         <>
           <span aria-hidden className="h-3 w-px bg-line-strong" />
-          <span className="font-medium tracking-[0.08em] text-warning">TESTNET</span>
+          <span className="font-medium text-warning">Testnet</span>
         </>
       )}
     </span>

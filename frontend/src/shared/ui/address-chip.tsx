@@ -18,8 +18,8 @@ interface AddressChipProps {
 }
 
 /**
- * The canonical way to show an account: truncated mono, one-click copy,
- * explorer link. Trust cue — never render a bare unverifiable address string.
+ * The canonical way to show an account: shortened, one-click copy, explorer link.
+ * Trust cue — never render a bare unverifiable address string.
  */
 export function AddressChip({
   address,
@@ -45,7 +45,7 @@ export function AddressChip({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 font-mono text-xs text-ink-muted",
+        "inline-flex max-w-full items-center gap-1 text-[13px] text-ink-muted",
         variant === "chip" && "h-7 rounded-full border border-line bg-surface pl-2.5 pr-1",
         className
       )}

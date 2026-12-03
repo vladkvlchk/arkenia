@@ -144,7 +144,7 @@ describe("ProfileScreen totals", () => {
     ];
     renderProfile();
 
-    expect(statValue("Pool · refundable")).toContain("350");
+    expect(statValue("Refundable pool")).toContain("350");
     expect(statValue("Claimable now")).toContain("100");
     expect(statValue("Cohort shares")).toContain("700");
   });
@@ -162,13 +162,13 @@ describe("ProfileScreen totals", () => {
     ];
     renderProfile();
 
-    expect(screen.getByText("Across 3 cohorts · 2 campaigns")).toBeInTheDocument();
+    expect(screen.getByText("Across 3 cohorts and 2 campaigns")).toBeInTheDocument();
   });
 
   it("shows zeroes rather than blanks for an account with no positions", () => {
     renderProfile();
 
-    expect(statValue("Pool · refundable")).toContain("0");
+    expect(statValue("Refundable pool")).toContain("0");
     expect(screen.getByRole("button", { name: "Claim all" })).toBeDisabled();
   });
 
@@ -261,8 +261,8 @@ describe("ProfileScreen positions table", () => {
     renderProfile();
 
     const row = screen.getByText("Aurora Compute").closest("tr") as HTMLElement;
-    expect(within(row).getByText(/#1 · 400/)).toBeInTheDocument();
-    expect(within(row).getByText(/#3 · 150/)).toBeInTheDocument();
+    expect(within(row).getByText(/#1: 400/)).toBeInTheDocument();
+    expect(within(row).getByText(/#3: 150/)).toBeInTheDocument();
   });
 
   it("marks a campaign with no cohort shares", () => {
@@ -370,7 +370,7 @@ describe("ProfileScreen history", () => {
 
     expect(screen.getByText("Pool")).toBeInTheDocument();
     expect(screen.getByText("Cohort #3 minted")).toBeInTheDocument();
-    expect(screen.getByText("Pool · 1:1")).toBeInTheDocument();
+    expect(screen.getByText("Pool, 1:1")).toBeInTheDocument();
   });
 
   // `claim` settles every held cohort in one event and `returnFundsToAll` is

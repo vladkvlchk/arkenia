@@ -47,7 +47,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
     <Card>
       <CardHeader>
         <CardTitle>Activity</CardTitle>
-        <span className="t-overline">Onchain events</span>
+        <span className="t-label">Onchain events</span>
       </CardHeader>
       {items.length === 0 ? (
         <EmptyState
@@ -69,9 +69,8 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium text-ink">{label(item)}</div>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-subtle">
+                  <div className="mt-0.5 flex items-center gap-3 text-[13px] text-ink-subtle">
                     <AddressChip address={item.actor} variant="plain" explorer={false} />
-                    <span aria-hidden>·</span>
                     <time dateTime={item.at}>{fmtDateTime(item.at)}</time>
                   </div>
                 </div>

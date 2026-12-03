@@ -18,7 +18,7 @@ import {
   TabsTrigger,
 } from "@/shared/ui";
 import { formatUnits } from "viem";
-import { fmtNum, sumTokens } from "@/shared/lib/format";
+import { fmtCount, fmtNum, sumTokens } from "@/shared/lib/format";
 import { API_ENABLED, TOKEN_SYMBOL } from "@/shared/config";
 import { CampaignMonogram, CampaignStatusBadge } from "@/entities/campaign";
 import { useWallet } from "@/shared/lib/mock-wallet";
@@ -70,7 +70,7 @@ export default function CampaignPage() {
             title="Campaign not found"
             description={
               <>
-                Nothing is deployed at <span className="break-all font-mono">{address}</span> on
+                Nothing is deployed at <span className="break-all">{address}</span> on
                 this network.
               </>
             }
@@ -104,7 +104,7 @@ export default function CampaignPage() {
           <CampaignMonogram name={campaign.name} coverUrl={campaign.coverUrl} size="lg" />
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-semibold tracking-[-0.01em] text-ink">
+              <h1 className="text-3xl leading-tight text-ink">
                 {campaign.name}
               </h1>
               <CampaignStatusBadge status={campaign.status} />
@@ -153,10 +153,10 @@ export default function CampaignPage() {
 
       {/* Campaign figures */}
       <Card className="mt-6 grid grid-cols-2 gap-y-6 p-5 sm:p-6 lg:grid-cols-4 lg:divide-x lg:divide-line lg:gap-y-0">
-        <Stat label="Pool · refundable" value={fmtNum(campaign.poolBalance)} unit={TOKEN_SYMBOL} size="sm" className="lg:pr-6" />
+        <Stat label="Refundable pool" value={fmtNum(campaign.poolBalance)} unit={TOKEN_SYMBOL} size="sm" className="lg:pr-6" />
         <Stat label="Total deposited" value={fmtNum(campaign.totalDeposited)} unit={TOKEN_SYMBOL} size="sm" className="lg:px-6" />
         <Stat
-          label={`Deployed · ${campaign.cohortCount} cohorts`}
+          label={campaign.cohortCount > 0 ? `Deployed to ${fmtCount(campaign.cohortCount, "cohort")}` : "Deployed"}
           value={fmtNum(campaign.totalWithdrawn)}
           unit={TOKEN_SYMBOL}
           size="sm"

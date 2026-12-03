@@ -3,7 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Container } from "@/shared/ui";
 
 export const metadata: Metadata = {
-  title: "Careers — Arkenia",
+  title: "Careers",
   description: "Open roles at Arkenia. Every role appears here — there is no hidden pipeline.",
 };
 
@@ -41,8 +41,8 @@ export default function CareersPage() {
     <Container className="py-16 sm:py-20">
       {/* Editorial opener */}
       <div className="max-w-[62ch]">
-        <div className="t-overline">Careers</div>
-        <h1 className="mt-4 font-serif text-4xl leading-[1.1] tracking-[-0.01em] text-ink">
+        <div className="t-label">Careers</div>
+        <h1 className="mt-2 text-4xl leading-[1.1] text-ink">
           Few hands, careful work.
         </h1>
         <p className="mt-4 text-lg leading-relaxed text-ink-muted">
@@ -54,8 +54,8 @@ export default function CareersPage() {
       {/* Open roles ledger */}
       <section className="mt-16 max-w-3xl">
         <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
-          <div className="t-overline">Open roles</div>
-          <span className="font-mono text-2xl leading-none text-ink" aria-hidden>
+          <h2 className="text-2xl leading-tight text-ink">Open roles</h2>
+          <span className="text-lg leading-none text-ink-muted" aria-hidden>
             {OPEN_ROLES.length}
           </span>
           <span className="sr-only">{OPEN_ROLES.length} open roles</span>
@@ -95,10 +95,10 @@ export default function CareersPage() {
                       {role.title}
                     </span>
                     <span className="mt-0.5 block text-[13px] text-ink-muted">
-                      {role.team} · {role.location}
+                      {role.team}, {role.location}
                     </span>
                   </div>
-                  <span className="shrink-0 font-mono text-xs text-ink-subtle">
+                  <span className="shrink-0 text-xs text-ink-subtle">
                     {role.posted}
                   </span>
                 </a>
@@ -123,7 +123,7 @@ export default function CareersPage() {
 
       {/* How we work */}
       <section className="mt-16 max-w-3xl sm:mt-20">
-        <div className="t-overline">How we work</div>
+        <h2 className="text-2xl leading-tight text-ink">How we work</h2>
         <dl className="mt-4 divide-y divide-line border-y border-line">
           {PRINCIPLES.map((p) => (
             <div key={p.title} className="grid gap-2 py-6 sm:grid-cols-[200px_1fr] sm:gap-8">

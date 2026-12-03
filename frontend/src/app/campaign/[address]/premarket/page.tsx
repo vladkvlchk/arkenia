@@ -215,10 +215,8 @@ export default function PremarketPage() {
         <div className="flex items-center gap-3">
           <CampaignMonogram name={campaign.name} coverUrl={campaign.coverUrl} />
           <div>
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">Premarket</h1>
-            <p className="text-[13px] text-ink-muted">
-              Per-cohort share order book · settles in {TOKEN_SYMBOL}
-            </p>
+            <h1 className="text-2xl leading-7 text-ink">Premarket</h1>
+            <p className="text-[13px] text-ink-muted">Order book for cohort shares. Settles in {TOKEN_SYMBOL}.</p>
           </div>
         </div>
 

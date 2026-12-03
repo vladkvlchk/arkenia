@@ -19,7 +19,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/shared/ui";
-import { fmtNum } from "@/shared/lib/format";
+import { fmtCount, fmtNum } from "@/shared/lib/format";
 import { type Campaign, type CampaignStatus } from "@/entities/campaign";
 import { CampaignList, ViewSwitch, type CampaignView } from "@/widgets";
 import { useAllCampaigns } from "@/lib/hooks/campaign-data";
@@ -173,9 +173,9 @@ function CampaignsIndex() {
     <Container className="py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.01em] text-ink">Campaigns</h1>
+          <h1 className="text-3xl text-ink">Campaigns</h1>
           <p className="mt-1 text-[13px] text-ink-muted">
-            {fmtNum(allCampaigns.length)} campaigns · deposits are refundable until deployed.
+            {fmtCount(allCampaigns.length, "campaign")}. Deposits are refundable until deployed.
           </p>
         </div>
         <Button variant="secondary" asChild>
@@ -261,7 +261,7 @@ function CampaignsIndex() {
       {/* Folio line: where you are in the index. */}
       {results.length > 0 && (
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <span className="t-overline">
+          <span className="t-label">
             {fmtNum(rangeStart)}–{fmtNum(rangeEnd)} of {fmtNum(results.length)}
             {query.trim() && ` for “${query.trim()}”`}
           </span>
