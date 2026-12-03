@@ -1,4 +1,6 @@
 import "@testing-library/jest-dom/vitest";
+// IndexedDB — keeps a campaign's details until the server has them. Each test file gets its own.
+import "fake-indexeddb/auto";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
@@ -48,6 +50,18 @@ if (!globalThis.IntersectionObserver) {
 if (!URL.createObjectURL) {
   URL.createObjectURL = () => "blob:preview";
   URL.revokeObjectURL = () => {};
+}
+
+// Blob.arrayBuffer — a cover is read and checked as soon as it is chosen.
+if (!Blob.prototype.arrayBuffer) {
+  Blob.prototype.arrayBuffer = function () {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(this);
+    });
+  };
 }
 
 // matchMedia — the theme controls read the OS colour-scheme preference.

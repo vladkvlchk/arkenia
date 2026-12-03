@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TESTNET_CAMPAIGN_METADATA, campaignMeta, seedMeta } from "./metadata";
+import { TESTNET_CAMPAIGN_METADATA, campaignMeta, isDerivedName, seedMeta } from "./metadata";
 
 /**
  * The lookup keys are lowercased addresses while callers hold whatever casing
@@ -35,10 +35,8 @@ describe("campaignMeta", () => {
 });
 
 describe("seedMeta", () => {
-  // Unlike campaignMeta this must return undefined rather than a derived
-  // record: callers use it to decide whether the hardcoded name still wins over
-  // the metadata API, and a truthy fallback would pin every campaign to a
-  // placeholder name forever.
+  // Unlike campaignMeta this must return undefined rather than a derived record: callers use it to
+  // tell a demo campaign from one that nobody has named.
   it("returns undefined for a campaign that was never seeded", () => {
     expect(seedMeta(UNKNOWN)).toBeUndefined();
     expect(seedMeta(undefined)).toBeUndefined();
@@ -46,5 +44,20 @@ describe("seedMeta", () => {
 
   it("returns the record for a seeded campaign in any casing", () => {
     expect(seedMeta(SEEDED.toUpperCase().replace("0X", "0x"))?.name).toBe("Aurora Compute");
+  });
+});
+
+describe("isDerivedName", () => {
+  // The backend makes the same name from the address. If the two drift apart, a campaign without a
+  // name looks as if its angel had named it that.
+  it("recognises the name that the backend makes", () => {
+    const backendName = `Campaign ${UNKNOWN.slice(0, 6)}…${UNKNOWN.slice(-4)}`;
+    expect(isDerivedName(UNKNOWN, backendName)).toBe(true);
+    expect(isDerivedName(UNKNOWN.toUpperCase().replace("0X", "0x"), backendName)).toBe(true);
+  });
+
+  it("leaves every other name alone", () => {
+    expect(isDerivedName(UNKNOWN, "Campaign")).toBe(false);
+    expect(isDerivedName(SEEDED, `Campaign ${UNKNOWN.slice(0, 6)}…${UNKNOWN.slice(-4)}`)).toBe(false);
   });
 });

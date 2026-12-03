@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { API_V3_URL } from "@/shared/config";
-import { ApiError, api, buildMetadataMessage } from "./client";
+import { ApiError, api, buildDetailsMessage } from "./client";
 
 /**
  * The transport is mocked at `fetch` rather than at the module boundary: these
@@ -29,7 +29,10 @@ function lastRequest(fetchMock: FetchMock) {
 
 const ADDRESS = "0x1234567890abcdef1234567890abcdef12345678" as const;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("request transport", () => {
   it("prefixes every path with the versioned API base", async () => {
@@ -63,44 +66,87 @@ describe("request transport", () => {
   });
 
   /**
-   * A multipart body carries its own boundary in the content type, and the
-   * browser only fills it in when the header is absent. Setting
-   * "application/json" over a FormData body makes the backend reject every
-   * cover upload — the failure mode this branch exists to prevent.
+   * A content type makes a browser ask the server for permission before the request itself (a CORS
+   * preflight). Every read of every page paid for that with a second round trip.
    */
-  it("leaves the content type unset for multipart bodies", async () => {
-    const fetchMock = mockFetch({ json: async () => ({ metadata: {} }) });
+  it("sends no content type when there is no body", async () => {
+    const fetchMock = mockFetch({ json: async () => ({ campaigns: [] }) });
 
-    await api.putMetadata(
-      ADDRESS,
-      {
-        name: "Aurora",
-        description: "",
-        issuedAt: "2026-09-08T00:00:00.000Z",
-        signature: "0xsig" as `0x${string}`,
-      },
-      new Blob(["cover"], { type: "image/png" })
-    );
+    await api.listCampaigns();
 
-    const { init } = lastRequest(fetchMock);
-    expect(init?.body).toBeInstanceOf(FormData);
-    expect(init?.headers).not.toHaveProperty("content-type");
+    expect(lastRequest(fetchMock).init?.headers).not.toHaveProperty("content-type");
   });
 
-  it("uses the JSON path when there is no cover", async () => {
-    const fetchMock = mockFetch({ json: async () => ({ metadata: {} }) });
-
-    await api.putMetadata(ADDRESS, {
+  it("saves details as JSON, signature included", async () => {
+    const fetchMock = mockFetch({ json: async () => ({ metadata: { name: "Aurora" } }) });
+    const details = {
       name: "Aurora",
       description: "",
-      issuedAt: "2026-09-08T00:00:00.000Z",
-      signature: "0xsig" as `0x${string}`,
-    });
+      cover: "keep",
+      issuedAt: "2026-12-02T00:00:00.000Z",
+      signature: "0xsig" as const,
+    };
 
-    const { init } = lastRequest(fetchMock);
+    expect(await api.saveDetails(ADDRESS, details)).toEqual({ name: "Aurora" });
+
+    const { url, init } = lastRequest(fetchMock);
+    expect(url).toBe(`${API_V3_URL}/campaigns/${ADDRESS}/metadata`);
     expect(init?.method).toBe("PUT");
-    expect(init?.body).toBeTypeOf("string");
-    expect(init?.headers).toMatchObject({ "content-type": "application/json" });
+    expect(JSON.parse(init?.body as string)).toEqual(details);
+  });
+
+  // The server compares the hash of the body with the one that was signed: nothing may wrap it.
+  it("uploads a cover as it is", async () => {
+    const fetchMock = mockFetch({ json: async () => ({ metadata: {} }) });
+    const bytes = new Uint8Array([1, 2, 3]).buffer;
+
+    await api.uploadCover(ADDRESS, bytes, "image/png");
+
+    const { url, init } = lastRequest(fetchMock);
+    expect(url).toBe(`${API_V3_URL}/campaigns/${ADDRESS}/cover`);
+    expect(init?.method).toBe("PUT");
+    expect(init?.body).toBe(bytes);
+    expect(init?.headers).toEqual({ "content-type": "image/png" });
+  });
+});
+
+describe("time limits", () => {
+  /** A server that takes the connection and then says nothing. */
+  function silentFetch() {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, { signal }: RequestInit) =>
+        new Promise((_, reject) => signal!.addEventListener("abort", () => reject(new Error("aborted"))))
+      )
+    );
+  }
+
+  const bytes = new ArrayBuffer(1);
+  const details = { name: "", description: "", cover: "keep", issuedAt: "", signature: "0x" as const };
+
+  it.each([
+    ["a read", 10_000, () => api.listCampaigns()],
+    ["a write", 15_000, () => api.saveDetails(ADDRESS, details)],
+    ["an upload, which may be 5 MB over a slow phone connection", 180_000, () => api.uploadCover(ADDRESS, bytes, "image/png")],
+    ["the question before the wallet opens", 4_000, () => api.detailsForSigning(ADDRESS, 4_000)],
+  ])("ends %s after %i ms", async (_, limit, call) => {
+    silentFetch();
+    const ended = vi.fn();
+    const request = call().catch((e: ApiError) => ended(e.code, e.status));
+
+    await vi.advanceTimersByTimeAsync(limit - 1);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await request;
+    expect(ended).toHaveBeenCalledWith("timeout", 0);
+  });
+
+  it("leaves no timer behind after an answer", async () => {
+    vi.useFakeTimers();
+    mockFetch({ json: async () => ({ campaigns: [] }) });
+    await api.listCampaigns();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -142,6 +188,30 @@ describe("request error handling", () => {
   });
 });
 
+describe("a server that cannot be reached", () => {
+  // Offline, DNS, a refused connection, CORS: fetch reports all of them as a bare TypeError.
+  it("is an ApiError too, so that callers need to know only one kind", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(api.listCampaigns()).rejects.toMatchObject({ name: "ApiError", code: "network_error", status: 0 });
+  });
+
+  it("is recognised when the connection breaks in the middle of the answer", async () => {
+    mockFetch({ json: () => Promise.reject(new TypeError("network error")) });
+    await expect(api.listCampaigns()).rejects.toMatchObject({ code: "network_error" });
+  });
+
+  // The login page of a hotel network answers 200 to everything. Reading it as an empty success
+  // would mark details as saved that never left the building.
+  it("is not mistaken for a success when something else answers in its place", async () => {
+    mockFetch({
+      json: async () => {
+        throw new SyntaxError("Unexpected token <");
+      },
+    });
+    await expect(api.listCampaigns()).rejects.toMatchObject({ name: "ApiError", code: "bad_response" });
+  });
+});
+
 describe("query parameters", () => {
   it("omits the account filter when no account is connected", async () => {
     const fetchMock = mockFetch({ json: async () => ({ campaign: {}, cohorts: [] }) });
@@ -179,41 +249,40 @@ describe("query parameters", () => {
   });
 });
 
-describe("buildMetadataMessage", () => {
+describe("buildDetailsMessage", () => {
   /**
-   * The angel personal-signs this exact string and backend-v3 rebuilds it to
-   * recover the address. Any drift — field order, casing, a stray space —
-   * recovers a different signer and the write is rejected as unauthorised, so
-   * the whole message is pinned literally rather than assembled in the test.
+   * The angel personal-signs this exact string and backend-v3 rebuilds it to check the signature.
+   * Any drift — field order, casing, a stray space — and every save is refused. So the whole message
+   * is pinned literally here, and the same literal is pinned in backend-v3's metadata.test.ts.
    */
-  it("produces the canonical message the backend re-derives", () => {
-    const message = buildMetadataMessage(
-      84532,
-      "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
-      "Aurora Compute",
-      "Distributed GPU cycles.",
-      "2026-09-08T12:00:00.000Z"
-    );
+  it("produces the message the backend re-derives", () => {
+    const message = buildDetailsMessage({
+      chainId: 84532,
+      campaign: "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
+      name: "Aurora Compute",
+      description: "Distributed GPU cycles.",
+      cover: "sha256:" + "ab".repeat(32),
+      issuedAt: "2026-12-02T12:00:00.000Z",
+    });
 
     expect(message).toBe(
       [
-        "Arkenia campaign metadata",
+        "Arkenia campaign details",
         "chainId: 84532",
         "campaign: 0xabcdef1234567890abcdef1234567890abcdef12",
         "name: Aurora Compute",
         "description: Distributed GPU cycles.",
-        "issuedAt: 2026-09-08T12:00:00.000Z",
+        "cover: sha256:abababababababababababababababababababababababababababababababab",
+        "issuedAt: 2026-12-02T12:00:00.000Z",
       ].join("\n")
     );
   });
 
-  // The address reaches this function in whatever casing the caller had —
-  // checksummed from viem, lowercase from the API — and both must sign the same
-  // bytes.
+  // The address reaches this function in whatever casing the caller had — checksummed from viem,
+  // lowercase from the API — and both must sign the same bytes.
   it("normalises the campaign address to lowercase", () => {
-    const upper = buildMetadataMessage(1, "0xABCD", "n", "d", "t");
-    const lower = buildMetadataMessage(1, "0xabcd", "n", "d", "t");
-
-    expect(upper).toBe(lower);
+    const sign = (campaign: `0x${string}`) =>
+      buildDetailsMessage({ chainId: 1, campaign, name: "n", description: "d", cover: "keep", issuedAt: "t" });
+    expect(sign("0xABCD")).toBe(sign("0xabcd"));
   });
 });

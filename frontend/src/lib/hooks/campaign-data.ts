@@ -1,13 +1,17 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useReadContracts } from "wagmi";
 import { formatUnits } from "viem";
 import type { Campaign, CampaignStatus, Cohort } from "@/entities/campaign";
 import { API_ENABLED } from "@/shared/config";
+import type { CampaignMetadataDto } from "../api/client";
 import { campaignContract } from "../contracts";
-import { campaignMeta, seedMeta } from "../metadata";
+import { coverUrl, findPending, type PendingDetails } from "../details";
+import { useAllPendingDetails, usePendingDetails } from "../details/hooks";
+import { campaignMeta, isDerivedName, seedMeta, type CampaignMeta } from "../metadata";
 import { useCampaigns, useCampaignSummary, type CampaignSummary } from "./campaign";
-import { useApiCampaign, useApiCampaigns, useApiCampaignMetadata } from "./api";
+import { useApiCampaign, useApiCampaigns, useApiCampaignMetadata, useApiMetadataOf } from "./api";
 
 type Addr = `0x${string}`;
 const toNum = (x: bigint) => Number(formatUnits(x, 6));
@@ -21,7 +25,7 @@ const ZERO = "0x0000000000000000000000000000000000000000" as Addr;
  * rewardReserves (== lifetime returned until the first claim). believers/createdAt are unknown
  * without the indexer, so they read 0 / now until the API answers.
  */
-function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">): Campaign {
+function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">, createdAt = new Date()): Campaign {
   const pool = toNum(s.poolTotal);
   const withdrawn = toNum(s.totalShares);
   const cohortCount = Number(s.currentCohort);
@@ -40,24 +44,65 @@ function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">): Campaign 
     totalReturned: toNum(s.rewardReserves),
     cohortCount,
     believers: 0,
-    createdAt: new Date().toISOString(),
+    createdAt: createdAt.toISOString(),
   };
 }
 
-/**
- * The four seeded demo campaigns keep their hardcoded names until their metadata is persisted
- * server-side; every other campaign takes whatever the backend stored.
- */
-function withSeedOverride(c: Campaign): Campaign {
-  const seed = seedMeta(c.address);
-  return seed
-    ? { ...c, name: seed.name, description: seed.description, coverUrl: seed.coverUrl ?? c.coverUrl }
-    : c;
+/** A campaign that so far only this browser knows: its transaction has just been confirmed. */
+function fromPending(pending: PendingDetails, createdAt = new Date(pending.createdAt)): Campaign {
+  return toCampaign(
+    pending.campaign!,
+    { angel: pending.angel, poolTotal: 0n, currentCohort: 0n, totalShares: 0n, rewardReserves: 0n },
+    createdAt
+  );
 }
 
-/** On-chain campaign list (fallback source). `enabled=false` skips the per-campaign multicall. */
-function useAllCampaignsOnchain(enabled: boolean) {
-  const { campaigns: addresses, isLoading: loadingList } = useCampaigns();
+/** What the angel has stored, if the index carries it: a name made from the address is not stored. */
+function storedInIndex(c: Campaign): CampaignMeta | undefined {
+  return isDerivedName(c.address, c.name) ? undefined : c;
+}
+
+/** What the angel has stored. The backend marks a name that it only made up with the year 1970. */
+function storedOnServer(m: CampaignMetadataDto | undefined): CampaignMetadataDto | undefined {
+  return m && new Date(m.updatedAt).getTime() > 0 ? m : undefined;
+}
+
+/**
+ * Name, description and cover come from the first source that has them:
+ *   1. this browser, if it holds a version that is not published yet: whoever typed it sees it at once;
+ *   2. the server, where the angel stored them;
+ *   3. the names of the demo campaigns;
+ *   4. the address.
+ */
+function withDetails(c: Campaign, stored: CampaignMeta | undefined, pending: PendingDetails | undefined): Campaign {
+  const known = stored ?? campaignMeta(c.address);
+  if (!pending) return { ...c, name: known.name, description: known.description, coverUrl: known.coverUrl };
+  const { name, description, cover, problem } = pending;
+  // An image the server refused is never going to be public, so do not pretend that it is there.
+  const shown = cover.kind === "set" && problem !== "cover-rejected" ? coverUrl(cover) : known.coverUrl;
+  return { ...c, name, description, coverUrl: cover.kind === "none" ? undefined : shown };
+}
+
+/** How long a screen waits for the server to say what a campaign is called. */
+const PATIENCE_MS = 2_000;
+
+/**
+ * The chain often answers before the server, and it knows no names. Without this, every visit would
+ * begin with a name made from the address, replaced by the real one a moment later. True for as
+ * long as `waiting` is, but not past what a person would sit through if the server is silent.
+ */
+function usePatience(waiting: boolean): boolean {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setOver(true), PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return waiting && !over;
+}
+
+/** The given campaigns, in the given order, read from the chain. Later ones count as newer. */
+function useOnchainCampaigns(addresses: Addr[]) {
   const contracts = addresses.flatMap((a) => {
     const c = campaignContract(a);
     return [
@@ -68,12 +113,13 @@ function useAllCampaignsOnchain(enabled: boolean) {
       { ...c, functionName: "rewardReserves" },
     ];
   });
-  const { data, isLoading: loadingData } = useReadContracts({
-    query: { enabled: enabled && addresses.length > 0 },
+  const { data, isLoading } = useReadContracts({
+    query: { enabled: addresses.length > 0 },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     contracts: contracts as any,
   });
   const results = data as ({ result?: unknown } | undefined)[] | undefined;
+  const now = Date.now();
 
   const campaigns: Campaign[] = [];
   if (results) {
@@ -82,30 +128,69 @@ function useAllCampaignsOnchain(enabled: boolean) {
       const angel = results[b]?.result as Addr | undefined;
       if (!angel) return; // skip entries whose reads didn't resolve (RPC hiccup / non-campaign)
       campaigns.push(
-        toCampaign(a, {
-          angel,
-          poolTotal: (results[b + 1]?.result as bigint) ?? 0n,
-          currentCohort: (results[b + 2]?.result as bigint) ?? 0n,
-          totalShares: (results[b + 3]?.result as bigint) ?? 0n,
-          rewardReserves: (results[b + 4]?.result as bigint) ?? 0n,
-        })
+        toCampaign(
+          a,
+          {
+            angel,
+            poolTotal: (results[b + 1]?.result as bigint) ?? 0n,
+            currentCohort: (results[b + 2]?.result as bigint) ?? 0n,
+            totalShares: (results[b + 3]?.result as bigint) ?? 0n,
+            rewardReserves: (results[b + 4]?.result as bigint) ?? 0n,
+          },
+          // The chain does not say when, only in which order. Sorting by date keeps that order.
+          new Date(now + i)
+        )
       );
     });
   }
-  return { campaigns, isLoading: (enabled && loadingList) || loadingData };
+  return { campaigns, isLoading };
 }
 
+/** More than a few campaigns missing from the index means it is being rebuilt: do not ask for each. */
+const MAX_UNINDEXED = 20;
+
 /**
- * All campaigns, API-first with an on-chain fallback. The indexer answer carries real names,
- * believer counts and creation times; the on-chain path renders instantly and covers the case
- * where the backend is still syncing or down.
+ * All campaigns, newest first. The indexer's list carries real names, believer counts and creation
+ * times, but trails the chain by a minute or more. So whatever the factory has created since then
+ * is read from the chain and added, and the whole list comes from there while the backend is down.
  */
 export function useAllCampaigns() {
   const apiQ = useApiCampaigns();
-  const apiHas = API_ENABLED && !apiQ.isError && !!apiQ.data && apiQ.data.length > 0;
-  const chain = useAllCampaignsOnchain(!apiHas);
-  if (apiHas) return { campaigns: apiQ.data!.map(withSeedOverride), isLoading: false };
-  return { campaigns: chain.campaigns, isLoading: chain.isLoading };
+  const { campaigns: created, isLoading: loadingCreated } = useCampaigns();
+  const pending = useAllPendingDetails();
+  const waiting = usePatience(API_ENABLED && apiQ.isLoading);
+
+  const indexed = (API_ENABLED && apiQ.data) || [];
+  const inIndex = new Set(indexed.map((c) => c.address.toLowerCase()));
+  const missing = created.filter((a) => !inIndex.has(a.toLowerCase()));
+  const chain = useOnchainCampaigns(missing);
+  const isLoading = waiting || (indexed.length === 0 && (loadingCreated || chain.isLoading));
+
+  // The index does not have these yet. The server may know their names all the same.
+  const asked = API_ENABLED && apiQ.data ? missing.slice(-MAX_UNINDEXED) : [];
+  const answers = useApiMetadataOf(asked);
+  const answerFor = new Map(asked.map((a, i) => [a.toLowerCase(), answers[i]]));
+  const fresh = chain.campaigns.flatMap((c) => {
+    const own = findPending(pending, c.address);
+    const answer = answerFor.get(c.address.toLowerCase());
+    if (!own && answer?.isLoading) return []; // joins the list as soon as it is clear what to call it
+    return [withDetails(c, storedOnServer(answer?.data), own)];
+  });
+
+  const listed = new Set([...inIndex, ...chain.campaigns.map((c) => c.address.toLowerCase())]);
+  const own = pending
+    .filter((p) => p.campaign && !listed.has(p.campaign))
+    .map((p, i) => withDetails(fromPending(p, new Date(Date.now() + missing.length + i)), undefined, p));
+
+  if (isLoading) return { campaigns: [], isLoading };
+  return {
+    campaigns: [
+      ...own,
+      ...fresh.reverse(),
+      ...indexed.map((c) => withDetails(c, storedInIndex(c), findPending(pending, c.address))),
+    ],
+    isLoading,
+  };
 }
 
 /**
@@ -128,9 +213,13 @@ export function useCampaignView(address?: Addr) {
   const { summary, isLoading } = useCampaignSummary(address);
   const apiQ = useApiCampaign(address);
   const metaQ = useApiCampaignMetadata(address);
+  const stored = storedOnServer(metaQ.data);
+  const pending = usePendingDetails(address, stored);
 
   const chain = address && summary?.angel ? toCampaign(address, summary) : undefined;
   const indexed = apiQ.data?.campaign;
+  const known = stored ?? (indexed && storedInIndex(indexed));
+  const waiting = usePatience(API_ENABLED && !pending && !known && metaQ.isLoading);
 
   // Indexed record as the base — the chain overlays only what it answers more currently.
   let base: Campaign | undefined;
@@ -143,20 +232,19 @@ export function useCampaignView(address?: Addr) {
       status: chain.status,
     };
   } else {
-    base = chain ?? indexed;
+    // The node may not have the block yet that this browser has already seen the receipt from.
+    base = chain ?? indexed ?? (pending && fromPending(pending));
   }
 
-  let campaign = base;
-  if (base) {
-    const seed = seedMeta(base.address);
-    if (seed) {
-      campaign = { ...base, name: seed.name, description: seed.description, coverUrl: seed.coverUrl ?? base.coverUrl };
-    } else if (metaQ.data && new Date(metaQ.data.updatedAt).getTime() > 0) {
-      const m = metaQ.data;
-      campaign = { ...base, name: m.name, description: m.description, coverUrl: m.coverUrl ?? base.coverUrl };
-    }
-  }
-  return { campaign, isLoading: isLoading && !campaign };
+  const campaign = waiting ? undefined : base && withDetails(base, known, pending);
+  return {
+    campaign,
+    isLoading: waiting || (isLoading && !campaign),
+    /** What the server holds, for a change to start from. */
+    stored,
+    /** The server has answered, and nobody has named this campaign. */
+    isUnnamed: metaQ.isSuccess && !stored && !seedMeta(address),
+  };
 }
 
 /**

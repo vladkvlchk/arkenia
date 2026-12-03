@@ -78,5 +78,15 @@ export function fmtDate(iso: string): string {
 export function fmtDateTime(iso: string): string {
   const date = parseIso(iso);
   if (!date) return NO_DATE;
-  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${fmtTime(date)}`;
+}
+
+/** ISO date → "12 Mar 2026, 14:03", for records that are read long after. */
+export function fmtDateTimeYear(iso: string): string {
+  const date = parseIso(iso);
+  return date ? `${fmtDate(iso)}, ${fmtTime(date)}` : NO_DATE;
+}
+
+function fmtTime(date: Date): string {
+  return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }

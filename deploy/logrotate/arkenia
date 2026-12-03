@@ -1,0 +1,15 @@
+# Keeps the logs of the pm2 processes from filling the disk.
+# To install: sudo install -m 644 deploy/logrotate/arkenia /etc/logrotate.d/
+/home/ubuntu/.pm2/logs/*.log {
+  # The directory belongs to this user, and logrotate refuses to work in it as root.
+  su ubuntu ubuntu
+  daily
+  maxsize 50M
+  rotate 30
+  compress
+  delaycompress
+  missingok
+  notifempty
+  # pm2 keeps its files open, so they are emptied in place instead of being replaced.
+  copytruncate
+}

@@ -78,6 +78,39 @@ export interface CampaignMetadataDto {
   coverUrl?: string;
   /** ISO-8601; epoch (1970) marks a derived fallback, not a stored record. */
   updatedAt: string;
+  /** When the stored version was signed. The next version has to be signed later than this. */
+  issuedAt?: string;
+  /** The angel has signed a cover whose image has not reached the server yet. */
+  coverPending?: boolean;
+}
+
+export type DetailsField = "name" | "description" | "cover";
+
+interface DetailsSnapshot {
+  name: string;
+  description: string;
+  coverUrl?: string;
+}
+
+/** One version of a campaign's details, as the angel signed it. */
+export interface DetailsChangeDto {
+  id: string;
+  savedAt: string;
+  /** Empty when the version changed nothing that can be seen, such as the same text signed twice. */
+  changed: DetailsField[];
+  /** What it replaced; null for the first version. */
+  before: DetailsSnapshot | null;
+  after: DetailsSnapshot;
+}
+
+/** Name, description and the choice of cover, signed by the campaign's angel. */
+export interface SignedDetails {
+  name: string;
+  description: string;
+  /** `sha256:<hex>` of the image, `keep` or `none`. */
+  cover: string;
+  issuedAt: string;
+  signature: Addr;
 }
 
 /** Backend `Campaign` carries one extra field beyond the presentational entity. */
@@ -85,6 +118,7 @@ export type ApiCampaign = Campaign & { lifetimeDeposited?: number };
 /** Activity rows carry their source campaign address. */
 export type ApiActivityItem = ActivityItem & { campaignAddress: Addr };
 
+/** Every failed request ends up as one of these, whatever went wrong. `status` is 0 if nothing answered. */
 export class ApiError extends Error {
   constructor(
     public code: string,
@@ -96,47 +130,74 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // FormData carries its own multipart boundary — never force a JSON content-type over it.
-  const isForm = typeof FormData !== "undefined" && init?.body instanceof FormData;
-  const res = await fetch(`${API_V3_URL}${path}`, {
-    ...init,
-    headers: {
-      ...(isForm ? {} : { "content-type": "application/json" }),
-      ...(init?.headers ?? {}),
-    },
-  });
-  let body: unknown = null;
+// Without a limit, a server that accepts a connection and then says nothing holds a request, and
+// whatever is drawn from it, for as long as the browser likes.
+const READ_TIMEOUT_MS = 10_000;
+const WRITE_TIMEOUT_MS = 15_000;
+/** Long enough for 5 MB over a slow phone connection. */
+const UPLOAD_TIMEOUT_MS = 180_000;
+
+async function request<T>(path: string, init: RequestInit & { timeout?: number } = {}): Promise<T> {
+  const { timeout = init.method ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS, ...rest } = init;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeout);
+  const unanswered = () =>
+    abort.signal.aborted
+      ? new ApiError("timeout", "The server did not answer in time", 0)
+      : new ApiError("network_error", "The server could not be reached", 0);
+
   try {
-    body = await res.json();
-  } catch {
-    /* no / non-JSON body */
+    let res: Response;
+    try {
+      res = await fetch(`${API_V3_URL}${path}`, {
+        ...rest,
+        // A content type on a request without a body would make the browser ask the server for
+        // permission first (a CORS preflight), doubling every read.
+        headers: {
+          ...(typeof rest.body === "string" ? { "content-type": "application/json" } : {}),
+          ...(rest.headers ?? {}),
+        },
+        signal: abort.signal,
+      });
+    } catch {
+      throw unanswered();
+    }
+
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch (e) {
+      // Not JSON is dealt with below. Anything else means the connection broke halfway.
+      if (!(e instanceof SyntaxError)) throw unanswered();
+    }
+
+    if (!res.ok) {
+      const err = (body as { error?: { code?: string; message?: string } } | null)?.error ?? {};
+      throw new ApiError(err.code ?? `http_${res.status}`, err.message ?? res.statusText, res.status);
+    }
+    // A login page of a public network answers 200 with HTML.
+    if (body === null) throw new ApiError("bad_response", "The answer did not come from our server", res.status);
+    return body as T;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!res.ok) {
-    const err = (body as { error?: { code?: string; message?: string } })?.error ?? {};
-    throw new ApiError(err.code ?? `http_${res.status}`, err.message ?? res.statusText, res.status);
-  }
-  return body as T;
 }
 
 /**
- * The exact string the angel personal-signs to authorize a metadata write. Must match
- * backend-v3 `metadataMessage()` byte-for-byte — name/description are trimmed by both sides.
+ * The exact string the angel personal-signs to change a campaign's details. Must match backend-v3
+ * `detailsMessage()` byte for byte, with name and description trimmed on both sides.
  */
-export function buildMetadataMessage(
-  chainId: number,
-  campaign: Addr,
-  name: string,
-  description: string,
-  issuedAt: string
+export function buildDetailsMessage(
+  input: { chainId: number; campaign: Addr } & Omit<SignedDetails, "signature">
 ): string {
   return [
-    "Arkenia campaign metadata",
-    `chainId: ${chainId}`,
-    `campaign: ${campaign.toLowerCase()}`,
-    `name: ${name}`,
-    `description: ${description}`,
-    `issuedAt: ${issuedAt}`,
+    "Arkenia campaign details",
+    `chainId: ${input.chainId}`,
+    `campaign: ${input.campaign.toLowerCase()}`,
+    `name: ${input.name}`,
+    `description: ${input.description}`,
+    `cover: ${input.cover}`,
+    `issuedAt: ${input.issuedAt}`,
   ].join("\n");
 }
 
@@ -164,33 +225,31 @@ export const api = {
     request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/metadata`).then(
       (r) => r.metadata
     ),
+  /** Newest first. `complete` is false when there are older versions than these. */
+  detailsHistory: (address: Addr) =>
+    request<{ history: DetailsChangeDto[]; complete: boolean }>(`/campaigns/${address}/metadata/history`),
   submitOrder: (address: Addr, order: SignedOrderDto, signature: Addr) =>
     request<{ order: ApiOrder }>(`/campaigns/${address}/orders`, {
       method: "POST",
       body: JSON.stringify({ order, signature }),
     }).then((r) => r.order),
-  putMetadata: (
-    address: Addr,
-    body: { name: string; description: string; issuedAt: string; signature: Addr },
-    cover?: Blob
-  ) => {
-    // With a cover we must use multipart/form-data — the backend reads the `cover` file part;
-    // without one, the lighter JSON path. Field names/casing mirror the backend `putBody` schema.
-    let init: RequestInit;
-    if (cover) {
-      const form = new FormData();
-      form.set("name", body.name);
-      form.set("description", body.description);
-      form.set("issuedAt", body.issuedAt);
-      form.set("signature", body.signature);
-      form.set("cover", cover);
-      init = { method: "PUT", body: form };
-    } else {
-      init = { method: "PUT", body: JSON.stringify(body) };
-    }
-    return request<{ metadata: CampaignMetadataDto }>(
-      `/campaigns/${address}/metadata`,
-      init
-    ).then((r) => r.metadata);
-  },
+  /** The stored details plus the server's clock, for stamping the next version of them. */
+  detailsForSigning: (address: Addr, timeout: number) =>
+    request<{ metadata: CampaignMetadataDto; serverTime?: string }>(`/campaigns/${address}/metadata`, {
+      timeout,
+    }),
+  /** Publishes name and description. Safe to repeat: the same signed request is never an error. */
+  saveDetails: (address: Addr, details: SignedDetails) =>
+    request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/metadata`, {
+      method: "PUT",
+      body: JSON.stringify(details),
+    }).then((r) => r.metadata),
+  /** Publishes the image whose hash the angel has signed. Safe to repeat, and needs no signature. */
+  uploadCover: (address: Addr, bytes: ArrayBuffer, type: string) =>
+    request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/cover`, {
+      method: "PUT",
+      body: bytes,
+      headers: { "content-type": type },
+      timeout: UPLOAD_TIMEOUT_MS,
+    }).then((r) => r.metadata),
 };

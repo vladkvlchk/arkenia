@@ -4,7 +4,7 @@
  * React-query reads against the V3 backend. All are gated on API_ENABLED (testnet contour) and
  * fail soft: consumers fall back to on-chain reads / empty states when the backend is unreachable.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { API_ENABLED } from "@/shared/config";
 import { api } from "../api/client";
 
@@ -38,10 +38,28 @@ export function useApiCampaign(address?: Addr) {
   });
 }
 
+const metadataQuery = (address?: Addr) => ({
+  queryKey: ["v3", "metadata", address?.toLowerCase()],
+  queryFn: () => api.metadata(address as Addr),
+  enabled: API_ENABLED && !!address,
+  staleTime: 60_000,
+  retry: 1,
+});
+
 export function useApiCampaignMetadata(address?: Addr) {
+  return useQuery(metadataQuery(address));
+}
+
+/** The same for several campaigns at once: one query for each, in the same order and the same cache. */
+export function useApiMetadataOf(addresses: Addr[]) {
+  return useQueries({ queries: addresses.map(metadataQuery) });
+}
+
+/** What the angel has changed about a campaign's name, description and cover. */
+export function useApiDetailsHistory(address?: Addr) {
   return useQuery({
-    queryKey: ["v3", "metadata", address?.toLowerCase()],
-    queryFn: () => api.metadata(address as Addr),
+    queryKey: ["v3", "details-history", address?.toLowerCase()],
+    queryFn: () => api.detailsHistory(address as Addr),
     enabled: API_ENABLED && !!address,
     staleTime: 60_000,
     retry: 1,

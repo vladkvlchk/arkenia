@@ -5,12 +5,18 @@ import { cn } from "@/shared/lib/cn";
 import { activeChain } from "@/lib/config";
 import { CHAIN_NAME, IS_TESTNET } from "@/shared/config";
 
+interface NetworkPillProps {
+  className?: string;
+  /** Left out where there is no room, on a phone. The warning about a wrong network never is. */
+  optional?: boolean;
+}
+
 /**
  * Shows the wallet's ACTUAL network — not just the app's target. If the wallet is on the wrong
  * chain it turns into a one-click switch, so nobody can transact on the wrong network by accident.
  * (Styling is intentionally plain — to be refined later.)
  */
-export function NetworkPill({ className }: { className?: string }) {
+export function NetworkPill({ className, optional }: NetworkPillProps) {
   const { isConnected, chainId } = useAccount();
   const { switchChain, isPending } = useSwitchChain();
   const wrong = isConnected && chainId !== undefined && chainId !== activeChain.id;
@@ -26,7 +32,15 @@ export function NetworkPill({ className }: { className?: string }) {
         )}
       >
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-danger" />
-        {isPending ? "Switching…" : `Wrong network → ${CHAIN_NAME}`}
+        {isPending ? (
+          "Switching…"
+        ) : (
+          <>
+            Wrong network
+            {/* On a phone there is room for the first words only. */}
+            <span className="max-sm:sr-only"> → {CHAIN_NAME}</span>
+          </>
+        )}
       </button>
     );
   }
@@ -35,6 +49,7 @@ export function NetworkPill({ className }: { className?: string }) {
     <span
       className={cn(
         "inline-flex h-6 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 font-mono text-2xs text-ink-muted",
+        optional && "hidden sm:inline-flex",
         className
       )}
     >

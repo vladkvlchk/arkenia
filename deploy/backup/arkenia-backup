@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#
+# Dumps one database, checks the dump, sends a copy off this machine and removes old dumps.
+# Started every night by arkenia-backup@<database>.timer.
+#
+# Most of a database can be rebuilt from the chain. Campaign details and signed orders cannot: what is
+# lost here is lost for good. So any problem ends this with an error (`systemctl --failed` lists it),
+# and nothing old is removed until the new dump has proved to be good.
+set -euo pipefail
+umask 077
+
+readonly KEEP_DAYS=14
+# The tables that exist nowhere else.
+readonly PRECIOUS=(campaign_metadata campaign_metadata_log orders)
+
+db=${1:?usage: arkenia-backup <database>}
+dir=${STATE_DIRECTORY:?set by systemd}/$db
+mkdir -p "$dir"
+
+part=$dir/.part
+trap 'rm -f "$part" "$part.sql"' EXIT
+
+pg_dump --format=custom --file="$part" "$db"
+
+# Reads all of the dump, not just its table of contents, so a damaged one fails here.
+pg_restore --file="$part.sql" "$part"
+
+# How many rows of a table the dump holds. Fails if the table is not in it at all.
+rows() {
+  awk -v copy="COPY public.$1 (" '
+    index($0, copy) == 1 { inside = found = 1; next }
+    inside && $0 == "\\." { inside = 0 }
+    inside { n++ }
+    END { if (!found || inside) exit 1; print n + 0 }
+  ' "$part.sql"
+}
+
+counted=""
+for table in "${PRECIOUS[@]}"; do
+  now=$(rows "$table") || { echo "The dump of $db has no table $table." >&2; exit 1; }
+  before=$(awk -v t="$table" '$1 == t { print $2 }' "$dir/rows" 2>/dev/null || true)
+  # The code never deletes from these tables. Fewer rows means that somebody or something else did.
+  if (( now < ${before:-0} )); then
+    cp "$part" "$dir/$db-suspect.dump"
+    echo "$db: $table has $now rows, but had $before. The older dumps are kept as they are." >&2
+    echo "If that is as it should be, delete $dir/rows and run this again." >&2
+    exit 1
+  fi
+  counted+="$table $now"$'\n'
+done
+
+dump=$dir/$db-$(date -u +%F).dump
+mv "$part" "$dump"
+printf '%s' "$counted" > "$dir/rows"
+echo "$db: $(wc -c < "$dump" | tr -d ' ') bytes, ${counted//$'\n'/ rows; }"
+
+find "$dir" -name "$db-*.dump" -mtime +$KEEP_DAYS -delete
+
+# A dump on the same disk does not help when the machine is gone. Any private S3 bucket will do.
+# Never the bucket with the covers: everything in that one is public.
+if [[ -z ${BACKUP_BUCKET:-} ]]; then
+  echo "$db: no copy outside this machine, because BACKUP_BUCKET is not set."
+  exit 0
+fi
+# The key goes in through stdin, since the command line is visible to everybody on the machine.
+curl --config - --fail --silent --show-error --retry 3 --max-time 300 \
+  --aws-sigv4 "aws:amz:${BACKUP_REGION:-auto}:s3" --upload-file "$dump" \
+  "$BACKUP_ENDPOINT/$BACKUP_BUCKET/$(basename "$dump")" \
+  <<< "user = \"$BACKUP_ACCESS_KEY_ID:$BACKUP_SECRET_ACCESS_KEY\""
+echo "$db: copied to $BACKUP_BUCKET"
