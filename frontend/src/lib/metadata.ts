@@ -1,6 +1,6 @@
-// Off-chain campaign metadata. CampaignV3 stores no name/description/cover on-chain, so seeded
-// testnet campaigns are named here. New campaigns fall back to a derived name until a metadata
-// backend exists. Keys are lowercased addresses.
+// Off-chain campaign details. CampaignV3 stores no name, description or cover on-chain; they come
+// from the backend. The four demo campaigns are named here until their angel stores a name. Keys
+// are lowercased addresses.
 export interface CampaignMeta {
   name: string;
   description: string;
@@ -26,18 +26,22 @@ export const TESTNET_CAMPAIGN_METADATA: Record<string, CampaignMeta> = {
   },
 };
 
+/** The details of a campaign that the backend has none for: the demo ones, or a name made from the address. */
 export function campaignMeta(address?: string): CampaignMeta {
-  const found = address ? TESTNET_CAMPAIGN_METADATA[address.toLowerCase()] : undefined;
-  if (found) return found;
-  const short = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : "Campaign";
-  return { name: `Campaign ${short}`, description: "" };
+  return seedMeta(address) ?? { name: derivedName(address), description: "" };
 }
 
-/**
- * The hardcoded name for a seeded demo campaign, or undefined. These four still win over the
- * backend until their metadata is persisted server-side (see DEPLOY.md); every other campaign
- * takes its name from the metadata API.
- */
+/** The hardcoded details of a demo campaign, or undefined. */
 export function seedMeta(address?: string): CampaignMeta | undefined {
   return address ? TESTNET_CAMPAIGN_METADATA[address.toLowerCase()] : undefined;
+}
+
+/** What a campaign is called while nobody has named it. The backend makes the same name. */
+function derivedName(address?: string): string {
+  return `Campaign ${address ? `${address.slice(0, 6)}…${address.slice(-4)}` : "Campaign"}`;
+}
+
+/** True for a name that was only made from the address. */
+export function isDerivedName(address: string, name: string): boolean {
+  return name.toLowerCase() === derivedName(address).toLowerCase();
 }

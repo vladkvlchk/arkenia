@@ -29,7 +29,9 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 import type { ActivityType } from "@/entities/campaign";
 import { OpenOrders } from "@/features/premarket/open-orders";
 import { useApiAccountActivity, useApiAccountPositions } from "@/lib/hooks/api";
-import { seedMeta } from "@/lib/metadata";
+import { findPending } from "@/lib/details";
+import { useAllPendingDetails } from "@/lib/details/hooks";
+import { isDerivedName, seedMeta } from "@/lib/metadata";
 import { useClaimAll } from "./use-claim-all";
 
 type BadgeConfig = { label: string; variant: "success" | "neutral" | "info" | "accent" };
@@ -84,6 +86,7 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
 
   const { data: rawPositions = [] } = useApiAccountPositions(viewedAddress);
   const { data: history = [] } = useApiAccountActivity(viewedAddress);
+  const pending = useAllPendingDetails();
   // Claimed amounts are masked until the indexer reflects them, so render from these.
   const { positions, claimAll, claiming, progress, txCount } = useClaimAll(rawPositions);
 
@@ -115,19 +118,19 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
   const cohortCount = cohorts.length;
 
   /**
-   * Seed names win, matching `withSeedOverride` and `useCampaignView` — the seeded demo
-   * campaigns keep their hardcoded names until metadata is persisted server-side. Asking the
-   * API first inverted that: it answers with a derived `Campaign 0xce9c…45ca` label for any
-   * campaign that has no stored record, and a non-empty string satisfies `??`, so the seed name
-   * was never reached. The same campaign then read "Meridian Yield" on its own page and
-   * "Campaign 0x011f…eeba" here. Both tabs resolve through this — the positions table printed
-   * the API's `campaignName` directly, so it disagreed with the history tab beside it too.
+   * The same order of sources as on the campaign's own page: what this browser is still publishing,
+   * what the server has, the demo names, the address. The API never leaves a name empty: for a
+   * campaign without one it makes "Campaign 0xce9c…45ca", which must not hide a demo name. Both
+   * tabs resolve through this, so they cannot disagree.
    */
   const nameByAddr = new Map(positions.map((p) => [p.campaignAddress.toLowerCase(), p.campaignName]));
-  const campaignLabel = (addr: string) =>
-    seedMeta(addr)?.name ??
-    nameByAddr.get(addr.toLowerCase()) ??
-    `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+  const campaignLabel = (addr: string) => {
+    const unpublished = findPending(pending, addr)?.name;
+    if (unpublished) return unpublished;
+    const known = nameByAddr.get(addr.toLowerCase());
+    if (known && !isDerivedName(addr, known)) return known;
+    return seedMeta(addr)?.name ?? known ?? `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+  };
 
   return (
     <Container className="py-10">

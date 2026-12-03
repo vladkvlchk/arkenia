@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, ArrowLeftRight, SearchX } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Pencil, SearchX } from "lucide-react";
 import {
   AddressChip,
   Button,
@@ -18,7 +19,7 @@ import {
 } from "@/shared/ui";
 import { formatUnits } from "viem";
 import { fmtNum, sumTokens } from "@/shared/lib/format";
-import { TOKEN_SYMBOL } from "@/shared/config";
+import { API_ENABLED, TOKEN_SYMBOL } from "@/shared/config";
 import { CampaignMonogram, CampaignStatusBadge } from "@/entities/campaign";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { useMyPosition } from "@/lib/hooks/campaign";
@@ -28,6 +29,8 @@ import { DepositPanel } from "@/features/believer/deposit-panel";
 import { PositionCard } from "@/features/believer/position-card";
 import { CohortHoldings } from "@/features/believer/cohort-holdings";
 import { AngelConsole } from "@/features/angel/angel-console";
+import { DetailsStatus } from "@/features/details/details-status";
+import { EditDetailsDialog } from "@/features/details/edit-details-dialog";
 import { ActivityFeed } from "@/features/activity/activity-feed";
 
 // TODO(onchain): replace mock getters with contract/indexer reads for the address param,
@@ -38,7 +41,8 @@ export default function CampaignPage() {
   const address = (params.address as string).toLowerCase() as `0x${string}`;
 
   const wallet = useWallet();
-  const { campaign, isLoading } = useCampaignView(address);
+  const { campaign, isLoading, stored, isUnnamed } = useCampaignView(address);
+  const [editing, setEditing] = useState(false);
   const currentCohort = campaign ? BigInt(campaign.cohortCount) : 0n;
   const { cohorts } = useCohortsView(address, wallet.address, currentCohort);
   const { position } = useMyPosition(address, wallet.address, currentCohort);
@@ -120,13 +124,30 @@ export default function CampaignPage() {
             </div>
           </div>
         </div>
-        <Button variant="secondary" asChild>
-          <Link href={`/campaign/${campaign.address}/premarket`}>
-            <ArrowLeftRight className="h-4 w-4" aria-hidden />
-            Premarket
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {isAngel && API_ENABLED && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              <Pencil className="h-4 w-4" aria-hidden />
+              Edit details
+            </Button>
+          )}
+          <Button variant="secondary" asChild>
+            <Link href={`/campaign/${campaign.address}/premarket`}>
+              <ArrowLeftRight className="h-4 w-4" aria-hidden />
+              Premarket
+            </Link>
+          </Button>
+        </div>
       </div>
+
+      <DetailsStatus
+        campaign={campaign}
+        stored={stored}
+        isAngel={isAngel}
+        isUnnamed={isUnnamed}
+        onEdit={() => setEditing(true)}
+      />
+      <EditDetailsDialog campaign={campaign} stored={stored} open={editing} onOpenChange={setEditing} />
 
       {/* Campaign figures */}
       <Card className="mt-6 grid grid-cols-2 gap-y-6 p-5 sm:p-6 lg:grid-cols-4 lg:divide-x lg:divide-line lg:gap-y-0">

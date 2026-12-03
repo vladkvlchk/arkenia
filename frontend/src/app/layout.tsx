@@ -4,6 +4,7 @@ import { Providers } from "@/components/Providers";
 import { WalletProvider } from "@/shared/lib/mock-wallet";
 import { ToastProvider } from "@/shared/ui";
 import { SiteHeader, SiteFooter, TestnetBanner } from "@/widgets";
+import { DetailsSync } from "@/features/details/details-sync";
 import "@/globals.css";
 
 // Serif — wordmark and editorial headlines (h1/h2 via globals.css).
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ToastProvider>
               <div className="flex min-h-screen flex-col">
                 <TestnetBanner />
+                <DetailsSync />
                 <SiteHeader />
                 <main className="flex-1">{children}</main>
                 <SiteFooter />

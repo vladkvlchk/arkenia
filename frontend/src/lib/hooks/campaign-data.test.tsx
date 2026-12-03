@@ -1,5 +1,7 @@
-import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { coverUrl, detailsStore, type PendingDetails } from "../details";
+import { COVER, DETAILS } from "../details/test-helpers";
 import { useAllCampaigns, useCampaignView, useCohortsView } from "./campaign-data";
 
 /**
@@ -16,6 +18,7 @@ const {
   useApiCampaign,
   useApiCampaigns,
   useApiCampaignMetadata,
+  useApiMetadataOf,
 } = vi.hoisted(() => ({
   useReadContracts: vi.fn(),
   useCampaigns: vi.fn(),
@@ -23,6 +26,7 @@ const {
   useApiCampaign: vi.fn(),
   useApiCampaigns: vi.fn(),
   useApiCampaignMetadata: vi.fn(),
+  useApiMetadataOf: vi.fn(),
 }));
 
 let apiEnabled = false;
@@ -33,7 +37,7 @@ vi.mock("wagmi", async (importOriginal) => ({
 }));
 
 vi.mock("./campaign", () => ({ useCampaigns, useCampaignSummary }));
-vi.mock("./api", () => ({ useApiCampaign, useApiCampaigns, useApiCampaignMetadata }));
+vi.mock("./api", () => ({ useApiCampaign, useApiCampaigns, useApiCampaignMetadata, useApiMetadataOf }));
 
 // API_ENABLED is a module constant, so it is exposed through a getter the tests
 // can flip between the indexer-backed and on-chain-fallback paths.
@@ -60,8 +64,17 @@ beforeEach(() => {
   useApiCampaign.mockReturnValue({ data: undefined });
   useApiCampaigns.mockReturnValue({ data: undefined, isError: false });
   useApiCampaignMetadata.mockReturnValue({ data: undefined });
+  useApiMetadataOf.mockImplementation((addresses: string[]) => addresses.map(() => ({ data: undefined, isLoading: false })));
   useReadContracts.mockReturnValue({ data: undefined, isLoading: false });
+  detailsStore.all().forEach((r) => detailsStore.remove(r.id));
 });
+
+/** Details that this browser has not published yet. */
+function pending(campaign: `0x${string}`, change: Partial<PendingDetails> = {}) {
+  const { id } = detailsStore.add({ ...DETAILS, angel: ANGEL }, { stage: "signing", campaign, basedOn: 0 });
+  detailsStore.update(id, change);
+  return id;
+}
 
 describe("useAllCampaigns on-chain fallback", () => {
   /**
@@ -82,14 +95,15 @@ describe("useAllCampaigns on-chain fallback", () => {
     const { result } = renderHook(() => useAllCampaigns());
 
     expect(result.current.campaigns).toHaveLength(2);
-    expect(result.current.campaigns[0]).toMatchObject({
+    const [unknown, aurora] = result.current.campaigns;
+    expect(aurora).toMatchObject({
       address: AURORA,
       poolBalance: 1000,
       totalWithdrawn: 0,
       cohortCount: 0,
       status: "open",
     });
-    expect(result.current.campaigns[1]).toMatchObject({
+    expect(unknown).toMatchObject({
       address: UNKNOWN,
       poolBalance: 500,
       totalWithdrawn: 250,
@@ -97,6 +111,21 @@ describe("useAllCampaigns on-chain fallback", () => {
       cohortCount: 2,
       status: "returning",
     });
+  });
+
+  // The factory lists the oldest first, and every page sorts by date. Dated alike, the oldest
+  // campaigns came out on top of "Newest".
+  it("puts the newest first, by position and by date", () => {
+    useCampaigns.mockReturnValue({ campaigns: [AURORA, UNKNOWN], isLoading: false });
+    useReadContracts.mockReturnValue({
+      isLoading: false,
+      ...results(ANGEL, 0n, 0n, 0n, 0n, ANGEL, 0n, 0n, 0n, 0n),
+    });
+
+    const { campaigns } = renderHook(() => useAllCampaigns()).result.current;
+
+    expect(campaigns.map((c) => c.address)).toEqual([UNKNOWN, AURORA]);
+    expect(+new Date(campaigns[0].createdAt)).toBeGreaterThan(+new Date(campaigns[1].createdAt));
   });
 
   // Lifetime deposits are not stored on chain; they are the refundable pool plus
@@ -179,18 +208,240 @@ describe("useAllCampaigns source selection", () => {
     expect(result.current.campaigns).toHaveLength(1);
   });
 
-  // The four seeded demo campaigns keep their hardcoded names until the backend
-  // holds a real record for them.
-  it("overrides an indexer name for a seeded campaign", () => {
+  // One failed poll used to turn every name on the page into "Campaign 0x…" until the next one.
+  it("keeps the indexer's last answer when a later poll fails", () => {
+    apiEnabled = true;
+    useApiCampaigns.mockReturnValue({ data: [{ address: UNKNOWN, name: "From indexer" }], isError: true });
+
+    const { result } = renderHook(() => useAllCampaigns());
+
+    expect(result.current.campaigns[0].name).toBe("From indexer");
+  });
+
+  // For a campaign that nobody has named, the indexer makes a name out of the address.
+  it("calls a demo campaign by its demo name while nobody has stored one", () => {
     apiEnabled = true;
     useApiCampaigns.mockReturnValue({
-      data: [{ address: AURORA, name: "Stale indexer name", description: "stale" }],
+      data: [{ address: AURORA, name: "Campaign 0xce9c…45ca", description: "" }],
       isError: false,
     });
 
     const { result } = renderHook(() => useAllCampaigns());
 
     expect(result.current.campaigns[0].name).toBe("Aurora Compute");
+  });
+
+  it("calls it by the stored name from then on", () => {
+    apiEnabled = true;
+    useApiCampaigns.mockReturnValue({
+      data: [{ address: AURORA, name: "Renamed", description: "d", coverUrl: "https://covers.test/a" }],
+      isError: false,
+    });
+
+    const { result } = renderHook(() => useAllCampaigns());
+
+    expect(result.current.campaigns[0]).toMatchObject({ name: "Renamed", coverUrl: "https://covers.test/a" });
+  });
+});
+
+/**
+ * The indexer trails the chain by a minute or more. A campaign created meanwhile was missing from
+ * the list, for its creator and for everyone else.
+ */
+describe("useAllCampaigns with campaigns the index does not have yet", () => {
+  beforeEach(() => {
+    apiEnabled = true;
+    useApiCampaigns.mockReturnValue({ data: [{ address: AURORA, name: "Renamed" }], isError: false });
+    useCampaigns.mockReturnValue({ campaigns: [AURORA, UNKNOWN], isLoading: false });
+    useReadContracts.mockReturnValue({ isLoading: false, ...results(ANGEL, 0n, 0n, 0n, 0n) });
+  });
+
+  const list = () => renderHook(() => useAllCampaigns()).result.current.campaigns;
+
+  it("adds them from the chain, on top", () => {
+    expect(list().map((c) => [c.address, c.name])).toEqual([
+      [UNKNOWN, "Campaign 0x1234…5678"],
+      [AURORA, "Renamed"],
+    ]);
+  });
+
+  it("reads only those from the chain", () => {
+    list();
+    const { contracts } = useReadContracts.mock.calls.at(-1)![0];
+    expect(contracts.map((c: { address: string }) => c.address)).toEqual(Array(5).fill(UNKNOWN));
+  });
+
+  it("shows everyone the name that is already stored for them", () => {
+    useApiMetadataOf.mockReturnValue([
+      { data: { campaignAddress: UNKNOWN, name: "Fresh", description: "d", updatedAt: "2026-12-02T12:00:00.000Z" } },
+    ]);
+    expect(list()[0]).toMatchObject({ address: UNKNOWN, name: "Fresh" });
+    expect(useApiMetadataOf).toHaveBeenCalledWith([UNKNOWN]);
+  });
+
+  it("holds one back until the server has said what it is called", () => {
+    useApiMetadataOf.mockReturnValue([{ data: undefined, isLoading: true }]);
+    expect(list().map((c) => c.address)).toEqual([AURORA]);
+  });
+
+  it("does not hold back one that this browser can name itself", () => {
+    useApiMetadataOf.mockReturnValue([{ data: undefined, isLoading: true }]);
+    pending(UNKNOWN);
+    expect(list()[0]).toMatchObject({ address: UNKNOWN, name: DETAILS.name });
+  });
+
+  // Right after the index was reset it is empty, but the names are all still there.
+  it("asks for names when the index is empty, too", () => {
+    useApiCampaigns.mockReturnValue({ data: [], isError: false });
+    list();
+    expect(useApiMetadataOf).toHaveBeenLastCalledWith([AURORA, UNKNOWN]);
+  });
+
+  it("does not list a campaign twice when the two write its address differently", () => {
+    useCampaigns.mockReturnValue({
+      campaigns: ["0xcE9ce282137528c916A15Ad5542403bfF51845ca", UNKNOWN],
+      isLoading: false,
+    });
+    expect(list()).toHaveLength(2);
+  });
+
+  // An index that is being rebuilt lacks almost everything.
+  it("does not ask the server for hundreds of names at once", () => {
+    const many = Array.from({ length: 300 }, (_, i) => `0x${(i + 1).toString(16).padStart(40, "0")}` as const);
+    useCampaigns.mockReturnValue({ campaigns: many, isLoading: false });
+    useReadContracts.mockReturnValue({ isLoading: false, data: undefined });
+    list();
+    expect(useApiMetadataOf).toHaveBeenLastCalledWith(many.slice(-20));
+  });
+
+  it("asks for no names while the server itself is down", () => {
+    useApiCampaigns.mockReturnValue({ data: undefined, isError: true });
+    list();
+    expect(useApiMetadataOf).toHaveBeenLastCalledWith([]);
+  });
+});
+
+/**
+ * The chain usually answers first, and it knows no names: every visit used to begin with a name made
+ * from the address, replaced by the real one a moment later.
+ */
+describe("waiting for the server to say what a campaign is called", () => {
+  const summary = {
+    angel: ANGEL,
+    token: ANGEL,
+    poolTotal: 0n,
+    currentCohort: 0n,
+    totalShares: 0n,
+    rewardReserves: 0n,
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    apiEnabled = true;
+    useCampaignSummary.mockReturnValue({ summary, isLoading: false });
+    useCampaigns.mockReturnValue({ campaigns: [UNKNOWN], isLoading: false });
+    useReadContracts.mockReturnValue({ isLoading: false, ...results(ANGEL, 0n, 0n, 0n, 0n) });
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("does not show a campaign under a made-up name meanwhile", () => {
+    useApiCampaignMetadata.mockReturnValue({ data: undefined, isLoading: true });
+    const { result, rerender } = renderHook(() => useCampaignView(UNKNOWN));
+    expect(result.current).toMatchObject({ campaign: undefined, isLoading: true });
+
+    useApiCampaignMetadata.mockReturnValue({
+      data: { name: "Real", description: "", updatedAt: "2026-09-08T00:00:00.000Z" },
+      isLoading: false,
+    });
+    rerender();
+    expect(result.current).toMatchObject({ campaign: { name: "Real" }, isLoading: false });
+  });
+
+  it("shows it as soon as the server turns out to be unreachable", () => {
+    useApiCampaignMetadata.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    expect(renderHook(() => useCampaignView(UNKNOWN)).result.current.campaign?.name).toBe("Campaign 0x1234…5678");
+  });
+
+  // This is the page people move money on, so a silent server must not keep them from it.
+  it("gives up after two seconds of silence", () => {
+    useApiCampaignMetadata.mockReturnValue({ data: undefined, isLoading: true });
+    const { result } = renderHook(() => useCampaignView(UNKNOWN));
+    act(() => void vi.advanceTimersByTime(1_999));
+    expect(result.current.campaign).toBeUndefined();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(result.current).toMatchObject({ campaign: { name: "Campaign 0x1234…5678" }, isLoading: false });
+  });
+
+  it.each([
+    ["this browser", () => void pending(UNKNOWN), DETAILS.name],
+    [
+      "the index",
+      () =>
+        void useApiCampaign.mockReturnValue({
+          data: { campaign: { address: UNKNOWN, name: "Indexed", description: "" }, cohorts: [] },
+        }),
+      "Indexed",
+    ],
+  ])("does not wait when %s knows the name", (_, arrange, name) => {
+    useApiCampaignMetadata.mockReturnValue({ data: undefined, isLoading: true });
+    arrange();
+    expect(renderHook(() => useCampaignView(UNKNOWN)).result.current.campaign?.name).toBe(name);
+  });
+
+  it("does not wait without a server", () => {
+    apiEnabled = false;
+    useApiCampaignMetadata.mockReturnValue({ data: undefined, isLoading: true });
+    expect(renderHook(() => useCampaignView(UNKNOWN)).result.current.campaign).toBeDefined();
+  });
+
+  it("holds the whole list back the same way, and no longer", () => {
+    useApiCampaigns.mockReturnValue({ data: undefined, isLoading: true });
+    const { result } = renderHook(() => useAllCampaigns());
+    expect(result.current).toEqual({ campaigns: [], isLoading: true });
+    act(() => void vi.advanceTimersByTime(2_000));
+    expect(result.current).toMatchObject({ campaigns: [{ address: UNKNOWN }], isLoading: false });
+  });
+});
+
+describe("useAllCampaigns with details that this browser has not published yet", () => {
+  beforeEach(() => {
+    apiEnabled = true;
+    useApiCampaigns.mockReturnValue({ data: [{ address: AURORA, name: "Renamed" }], isError: false });
+  });
+
+  const list = () => renderHook(() => useAllCampaigns()).result.current.campaigns;
+
+  it("shows them in place of the published ones", () => {
+    pending(AURORA);
+    expect(list()).toMatchObject([{ address: AURORA, name: DETAILS.name, coverUrl: coverUrl(COVER) }]);
+  });
+
+  // The receipt is here before the node behind the list has the block.
+  it("lists a campaign that neither the index nor the chain shows yet", () => {
+    pending(UNKNOWN);
+    expect(list().map((c) => [c.address, c.name])).toEqual([
+      [UNKNOWN, DETAILS.name],
+      [AURORA, "Renamed"],
+    ]);
+  });
+
+  it("lists it once when both know it", () => {
+    pending(AURORA);
+    expect(list()).toHaveLength(1);
+  });
+
+  it("lists nothing of its own before the rest has loaded", () => {
+    useApiCampaigns.mockReturnValue({ data: undefined, isError: false });
+    useCampaigns.mockReturnValue({ campaigns: [], isLoading: true });
+    pending(UNKNOWN);
+    expect(list()).toEqual([]);
+  });
+
+  it("follows every change at once", () => {
+    const { result } = renderHook(() => useAllCampaigns());
+    expect(result.current.campaigns[0].name).toBe("Renamed");
+    act(() => void pending(AURORA));
+    expect(result.current.campaigns[0].name).toBe(DETAILS.name);
   });
 });
 
@@ -204,7 +455,8 @@ describe("useCampaignView metadata precedence", () => {
     rewardReserves: 0n,
   };
 
-  it("keeps the seeded name over a stored record", () => {
+  // The demo names used to win over this, so the angel of a demo campaign could not rename it.
+  it("takes the stored name of a demo campaign", () => {
     useCampaignSummary.mockReturnValue({ summary, isLoading: false });
     useApiCampaignMetadata.mockReturnValue({
       data: { name: "Renamed", description: "d", updatedAt: "2026-09-08T00:00:00.000Z" },
@@ -212,7 +464,7 @@ describe("useCampaignView metadata precedence", () => {
 
     const { result } = renderHook(() => useCampaignView(AURORA));
 
-    expect(result.current.campaign?.name).toBe("Aurora Compute");
+    expect(result.current.campaign?.name).toBe("Renamed");
   });
 
   it("uses a stored record for a campaign that was never seeded", () => {
@@ -243,6 +495,32 @@ describe("useCampaignView metadata precedence", () => {
     expect(result.current.campaign?.name).toBe("Campaign 0x1234…5678");
   });
 
+  // Taking the stored record as a whole: a cover that was removed must not come back from an index
+  // that has not heard of it yet.
+  it("shows no cover when the stored record has none", () => {
+    useCampaignSummary.mockReturnValue({ summary, isLoading: false });
+    useApiCampaign.mockReturnValue({
+      data: { campaign: { address: UNKNOWN, name: "Stored name", coverUrl: "https://covers.test/old" }, cohorts: [] },
+    });
+    useApiCampaignMetadata.mockReturnValue({
+      data: { name: "Stored name", description: "d", updatedAt: "2026-09-08T00:00:00.000Z" },
+    });
+
+    const { result } = renderHook(() => useCampaignView(UNKNOWN));
+
+    expect(result.current.campaign?.coverUrl).toBeUndefined();
+  });
+
+  it.each([
+    ["nobody has named it", { isSuccess: true, data: { updatedAt: "1970-01-01T00:00:00.000Z" } }, true],
+    ["it has a name", { isSuccess: true, data: { name: "n", updatedAt: "2026-09-08T00:00:00.000Z" } }, false],
+    ["the server does not say", { isSuccess: false, data: undefined }, false],
+  ])("knows whether a campaign is without a name: %s", (_, answer, unnamed) => {
+    useCampaignSummary.mockReturnValue({ summary, isLoading: false });
+    useApiCampaignMetadata.mockReturnValue(answer);
+    expect(renderHook(() => useCampaignView(UNKNOWN)).result.current.isUnnamed).toBe(unnamed);
+  });
+
   it("returns nothing until the summary resolves", () => {
     useCampaignSummary.mockReturnValue({ summary: undefined, isLoading: true });
 
@@ -250,6 +528,82 @@ describe("useCampaignView metadata precedence", () => {
 
     expect(result.current.campaign).toBeUndefined();
     expect(result.current.isLoading).toBe(true);
+  });
+});
+
+describe("useCampaignView with details that this browser has not published yet", () => {
+  const summary = {
+    angel: ANGEL,
+    token: ANGEL,
+    poolTotal: 0n,
+    currentCohort: 0n,
+    totalShares: 0n,
+    rewardReserves: 0n,
+  };
+  const onServer = (change: object = {}) =>
+    useApiCampaignMetadata.mockReturnValue({
+      isSuccess: true,
+      data: {
+        name: "Stored",
+        description: "d",
+        coverUrl: "https://covers.test/a",
+        updatedAt: "2026-12-02T12:00:00.000Z",
+        issuedAt: "2026-12-02T12:00:00.000Z",
+        ...change,
+      },
+    });
+  const view = () => renderHook(() => useCampaignView(UNKNOWN)).result.current;
+
+  beforeEach(() => void useCampaignSummary.mockReturnValue({ summary, isLoading: false }));
+
+  /** What the creator saw in the recording: "Campaign 0x…" first, the name seconds later. */
+  it("shows them from the first moment", () => {
+    pending(UNKNOWN);
+    expect(view().campaign).toMatchObject({
+      name: DETAILS.name,
+      description: DETAILS.description,
+      coverUrl: coverUrl(COVER),
+    });
+  });
+
+  // "Campaign not found", about a campaign whose receipt is in this browser.
+  it("shows the campaign even before any node has its block", () => {
+    useCampaignSummary.mockReturnValue({ summary: undefined, isLoading: false });
+    pending(UNKNOWN);
+    expect(view()).toMatchObject({
+      isLoading: false,
+      campaign: { address: UNKNOWN, name: DETAILS.name, angel: { address: ANGEL }, status: "open", poolBalance: 0 },
+    });
+  });
+
+  it.each([
+    ["keeps", "keep", "https://covers.test/a"],
+    ["removes", "none", undefined],
+  ] as const)("%s the published cover as chosen", (_, kind, expected) => {
+    onServer({ issuedAt: undefined });
+    pending(UNKNOWN, { cover: { kind } });
+    expect(view().campaign?.coverUrl).toBe(expected);
+  });
+
+  it("does not pretend that a refused image is there", () => {
+    onServer({ issuedAt: undefined });
+    pending(UNKNOWN, { stage: "cover", problem: "cover-rejected", retryAt: Infinity });
+    expect(view().campaign).toMatchObject({ name: DETAILS.name, coverUrl: "https://covers.test/a" });
+  });
+
+  // Changed on a phone meanwhile: this browser would go on showing a name nobody else sees.
+  it("forgets them when the server has newer ones", () => {
+    const id = pending(UNKNOWN);
+    onServer();
+    expect(view().campaign?.name).toBe("Stored");
+    expect(detailsStore.get(id)).toBeUndefined();
+  });
+
+  it("does not mistake its own saved text for newer details", () => {
+    const id = pending(UNKNOWN, { stage: "cover", issuedAt: "2026-12-02T12:00:00.000Z" });
+    onServer({ coverUrl: undefined });
+    expect(view().campaign?.coverUrl).toBe(coverUrl(COVER));
+    expect(detailsStore.get(id)).toBeDefined();
   });
 });
 
