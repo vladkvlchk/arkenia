@@ -18,13 +18,13 @@ export async function findCampaign(txHash: Hex, angel: Address): Promise<Address
     // Speeding a transaction up replaces it too, but then it still creates the campaign.
     onReplaced: () => (replaced = true),
   });
-  if (receipt.status !== "success") throw new CreationFailed("reverted");
+  if (receipt.status !== "success") throw new CreationFailed("reverted", receipt.transactionHash);
 
   // Another contract may emit an event that looks the same, and a bundled transaction may create
   // campaigns for several people. Only our factory's event for this angel counts.
   const created = parseEventLogs({ abi: campaignV3FactoryAbi, logs: receipt.logs, eventName: "CampaignCreated" }).find(
     (log) => same(log.address, FACTORY_ADDRESS) && same(log.args.angel, angel)
   );
-  if (!created) throw new CreationFailed(replaced ? "replaced" : "reverted");
+  if (!created) throw new CreationFailed(replaced ? "replaced" : "reverted", receipt.transactionHash);
   return created.args.campaign;
 }

@@ -301,7 +301,7 @@ describe("the sync", () => {
     });
 
     it("says so if that transaction failed", async () => {
-      findCampaign.mockRejectedValue(new CreationFailed("reverted"));
+      findCampaign.mockRejectedValue(new CreationFailed("reverted", "0xf00d"));
       const { id } = store.add(DETAILS, { stage: "wallet", basedOn: 0 });
       store.update(id, { stage: "mining", txHash: TX });
       await settle();
