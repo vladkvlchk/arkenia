@@ -97,6 +97,8 @@ export function afterSavingError(record: PendingDetails, error: unknown): Next {
       return signAgain("wrong-wallet");
     case "invalid_metadata":
       return signAgain("text-rejected");
+    case "too_many_changes":
+      return { do: "wait", problem: "too-many", delay: backoff(record.attempt, SLOW) };
     case "unknown_campaign":
       if (record.txHash && record.attempt >= RECHECK_AFTER) return { do: "move", change: { stage: "mining" } };
       return { do: "wait", problem: "not-visible", delay: backoff(record.attempt) };

@@ -55,6 +55,17 @@ export function useApiMetadataOf(addresses: Addr[]) {
   return useQueries({ queries: addresses.map(metadataQuery) });
 }
 
+/** What the angel has changed about a campaign's name, description and cover. */
+export function useApiDetailsHistory(address?: Addr) {
+  return useQuery({
+    queryKey: ["v3", "details-history", address?.toLowerCase()],
+    queryFn: () => api.detailsHistory(address as Addr),
+    enabled: API_ENABLED && !!address,
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
 export function useApiCampaignActivity(address?: Addr, limit = 50) {
   return useQuery({
     queryKey: ["v3", "activity", address?.toLowerCase(), limit],

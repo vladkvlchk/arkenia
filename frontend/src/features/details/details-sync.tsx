@@ -21,7 +21,7 @@ export function DetailsSync() {
     if (!API_ENABLED) return;
     return startDetailsSync((event) => {
       if (event.type === "saved" || event.type === "done") {
-        for (const key of ["metadata", "campaign"]) {
+        for (const key of ["metadata", "campaign", "details-history"]) {
           void queryClient.invalidateQueries({ queryKey: ["v3", key, event.record.campaign] });
         }
         void queryClient.invalidateQueries({ queryKey: ["v3", "campaigns"] });

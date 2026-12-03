@@ -63,6 +63,7 @@ describe("DetailsStatus", () => {
     ["on its way", { stage: "saving" }, /Publishing the name and description/, []],
     ["too new for the server", { stage: "saving", problem: "not-visible" }, /Publishing the name and description/, []],
     ["the server is down", { stage: "saving", problem: "unreachable" }, /safe in this browser/, []],
+    ["changed too often", { stage: "saving", problem: "too-many" }, /within a day/, []],
     ["the cover is on its way", { stage: "cover" }, /Publishing the cover/, []],
     ["no image storage", { stage: "cover", problem: "storage-off" }, /storage is off right now/, []],
     ["no server for the cover", { stage: "cover", problem: "unreachable" }, /The cover is waiting/, []],

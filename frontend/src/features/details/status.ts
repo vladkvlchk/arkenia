@@ -54,17 +54,26 @@ export function describe({ stage, problem, prompting, angel }: PendingDetails): 
       }
 
     case "saving":
-      return problem === "unreachable"
-        ? {
+      switch (problem) {
+        case "unreachable":
+          return {
             tone: "warning",
             title: "Our server does not answer.",
             text: "The details are safe in this browser. They will be published when the server is back.",
-          }
-        : {
+          };
+        case "too-many":
+          return {
+            tone: "warning",
+            title: "Too many changes today.",
+            text: "The details are safe in this browser. They will be published within a day.",
+          };
+        default:
+          return {
             tone: "info",
             title: "Publishing the name and description…",
             text: "This takes a few seconds. You can leave this page.",
           };
+      }
 
     case "cover":
       switch (problem) {

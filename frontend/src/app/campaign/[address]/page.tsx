@@ -29,6 +29,7 @@ import { DepositPanel } from "@/features/believer/deposit-panel";
 import { PositionCard } from "@/features/believer/position-card";
 import { CohortHoldings } from "@/features/believer/cohort-holdings";
 import { AngelConsole } from "@/features/angel/angel-console";
+import { DetailsHistory } from "@/features/details/details-history";
 import { DetailsStatus } from "@/features/details/details-status";
 import { EditDetailsDialog } from "@/features/details/edit-details-dialog";
 import { ActivityFeed } from "@/features/activity/activity-feed";
@@ -121,6 +122,7 @@ export default function CampaignPage() {
                 <AddressChip address={campaign.address} variant="plain" />
               </span>
               <NetworkPill />
+              <DetailsHistory address={address} />
             </div>
           </div>
         </div>

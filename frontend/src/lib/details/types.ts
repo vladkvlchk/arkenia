@@ -29,6 +29,7 @@ export type Problem =
   | "cover-rejected" // the server will never take this image
   // it will pass by itself
   | "unreachable" // the server does not answer
+  | "too-many" // the server takes no more changes to this campaign today
   | "not-visible" // the server has not seen the new campaign yet
   | "storage-off"; // the server has nowhere to put images right now
 

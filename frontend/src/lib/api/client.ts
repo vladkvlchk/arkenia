@@ -84,6 +84,25 @@ export interface CampaignMetadataDto {
   coverPending?: boolean;
 }
 
+export type DetailsField = "name" | "description" | "cover";
+
+interface DetailsSnapshot {
+  name: string;
+  description: string;
+  coverUrl?: string;
+}
+
+/** One version of a campaign's details, as the angel signed it. */
+export interface DetailsChangeDto {
+  id: string;
+  savedAt: string;
+  /** Empty when the version changed nothing that can be seen, such as the same text signed twice. */
+  changed: DetailsField[];
+  /** What it replaced; null for the first version. */
+  before: DetailsSnapshot | null;
+  after: DetailsSnapshot;
+}
+
 /** Name, description and the choice of cover, signed by the campaign's angel. */
 export interface SignedDetails {
   name: string;
@@ -206,6 +225,9 @@ export const api = {
     request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/metadata`).then(
       (r) => r.metadata
     ),
+  /** Newest first. `complete` is false when there are older versions than these. */
+  detailsHistory: (address: Addr) =>
+    request<{ history: DetailsChangeDto[]; complete: boolean }>(`/campaigns/${address}/metadata/history`),
   submitOrder: (address: Addr, order: SignedOrderDto, signature: Addr) =>
     request<{ order: ApiOrder }>(`/campaigns/${address}/orders`, {
       method: "POST",

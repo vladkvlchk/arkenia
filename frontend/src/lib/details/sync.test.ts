@@ -198,6 +198,19 @@ describe("the sync", () => {
       expect(saveDetails).toHaveBeenCalledTimes(1);
     });
 
+    it("waits when there were too many changes today", async () => {
+      saveDetails.mockRejectedValue(apiError("too_many_changes", 429));
+      const id = given();
+      await pass(60 * 60_000);
+      expect(store.get(id)).toMatchObject({ stage: "saving", problem: "too-many", signature: "0xsigned" });
+      // Rarely: the answer will be the same for hours.
+      expect(saveDetails.mock.calls.length).toBeLessThan(30);
+
+      saveDetails.mockResolvedValue({});
+      await pass(7 * 60_000);
+      expect(types()).toEqual(["saved", "done"]);
+    });
+
     it("gives way to a newer version", async () => {
       saveDetails.mockRejectedValue(apiError("superseded", 409));
       const id = given();

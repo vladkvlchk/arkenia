@@ -76,6 +76,7 @@ describe("DetailsSync", () => {
     expect(invalidateQueries.mock.calls.map(([{ queryKey }]) => queryKey)).toEqual([
       ["v3", "metadata", CAMPAIGN],
       ["v3", "campaign", CAMPAIGN],
+      ["v3", "details-history", CAMPAIGN],
       ["v3", "campaigns"],
     ]);
   });
