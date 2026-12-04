@@ -51,7 +51,7 @@ function rowFor(index: number) {
 beforeEach(() => {
   vi.clearAllMocks();
   claim.mockResolvedValue("0xclaim");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("CohortHoldings listing", () => {
@@ -119,17 +119,17 @@ describe("CohortHoldings claiming", () => {
     await user.click(within(rowFor(1)).getByRole("button", { name: "Claim" }));
 
     expect(await screen.findByText("Claimed from Cohort #1")).toBeInTheDocument();
-    expect(waitForTransactionReceipt).toHaveBeenCalledWith({ hash: "0xclaim" });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xclaim" }));
   });
 
-  it("reports a rejected claim", async () => {
+  it("says that a declined claim was cancelled", async () => {
     claim.mockRejectedValue(new Error("User rejected the request"));
     const user = userEvent.setup();
     renderHoldings([cohort({ index: 1 })]);
 
     await user.click(within(rowFor(1)).getByRole("button", { name: "Claim" }));
 
-    expect(await screen.findByText("Claim failed")).toBeInTheDocument();
+    expect(await screen.findByText("Claim cancelled")).toBeInTheDocument();
   });
 
   // Cohorts built from chain reads alone carry no formation date.

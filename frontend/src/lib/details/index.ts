@@ -56,7 +56,7 @@ export function changeDetails(
 export const discardDetails = (id: string) => detailsStore.remove(id);
 
 export { CreationFailed } from "./machine";
-export { isDeclined, StillMining } from "./create";
+export { StillMining } from "./create";
 export { COVER_TYPES, coverUrl, CoverRefused, readCover, type CoverImage } from "./cover";
 export type { DetailsEvent } from "./sync";
 export type { CoverChange, PendingDetails } from "./types";

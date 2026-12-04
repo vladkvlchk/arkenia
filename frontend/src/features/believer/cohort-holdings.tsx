@@ -19,6 +19,8 @@ import {
   useToast,
 } from "@/shared/ui";
 import { useCampaignActions } from "@/lib/hooks/campaign";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 import { fmtAmount, fmtDate, fmtNum, fmtPct } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { Cohort } from "@/entities/campaign";
@@ -33,8 +35,7 @@ export function CohortHoldings({ address, cohorts }: { address: `0x${string}`; c
   async function claim(cohort: Cohort) {
     setClaimingIndex(cohort.index);
     try {
-      const txHash = await claimReward([BigInt(cohort.index)]);
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(publicClient, await claimReward([BigInt(cohort.index)]));
       toast({
         title: `Claimed from Cohort #${cohort.index}`,
         description: `${fmtAmount(cohort.yourClaimable)} ${TOKEN_SYMBOL} to your wallet.`,
@@ -42,11 +43,7 @@ export function CohortHoldings({ address, cohorts }: { address: `0x${string}`; c
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Claim failed",
-        description: e instanceof Error ? e.message : "The transaction was rejected.",
-        intent: "danger",
-      });
+      toast(failureToast("Claim", e));
     } finally {
       setClaimingIndex(null);
     }

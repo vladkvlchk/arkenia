@@ -4,18 +4,12 @@
  */
 
 import { ApiError } from "../api/client";
+import { TransactionStopped } from "../tx/confirm";
 import type { Address, PendingDetails, Problem } from "./types";
 
 /** The creation transaction is final and made no campaign. */
-export class CreationFailed extends Error {
-  constructor(public readonly reason: "reverted" | "replaced") {
-    super(
-      reason === "reverted"
-        ? "The transaction failed, so no campaign was created."
-        : "The transaction was cancelled or replaced in the wallet, so no campaign was created."
-    );
-    this.name = "CreationFailed";
-  }
+export class CreationFailed extends TransactionStopped {
+  name = "CreationFailed";
 }
 
 export type Next =

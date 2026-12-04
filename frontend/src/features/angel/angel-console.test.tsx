@@ -100,7 +100,7 @@ beforeEach(() => {
   returnFunds.mockResolvedValue("0xreturn");
   returnFundsToAll.mockResolvedValue("0xreturnall");
   approve.mockResolvedValue("0xapprove");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("AngelConsole permissions", () => {
@@ -167,7 +167,7 @@ describe("AngelConsole deploying capital", () => {
     await user.click(screen.getByRole("button", { name: /^Deploy 400\.5/ }));
 
     await waitFor(() => expect(withdraw).toHaveBeenCalledWith(400_500_000n));
-    expect(waitForTransactionReceipt).toHaveBeenCalledWith({ hash: "0xdeploy" });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xdeploy" }));
   });
 
   it("signs nothing while the deployment is only being reviewed", async () => {
@@ -238,7 +238,7 @@ describe("AngelConsole returning funds", () => {
     await waitFor(() => expect(screen.getByLabelText("Amount to return")).toHaveValue(""));
   });
 
-  it("keeps the amount when the return is rejected", async () => {
+  it("keeps the amount when the return is declined", async () => {
     returnFundsToAll.mockRejectedValue(new Error("User rejected the request"));
     const user = userEvent.setup();
     renderConsole();
@@ -246,7 +246,7 @@ describe("AngelConsole returning funds", () => {
     await user.type(screen.getByLabelText("Amount to return"), "60");
     await user.click(screen.getByRole("button", { name: "Return funds" }));
 
-    expect(await screen.findByText("Return failed")).toBeInTheDocument();
+    expect(await screen.findByText("Return cancelled")).toBeInTheDocument();
     expect(screen.getByLabelText("Amount to return")).toHaveValue("60");
   });
 });

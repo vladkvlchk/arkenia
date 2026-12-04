@@ -26,6 +26,8 @@ import { api, type SignedOrderDto } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
 import { useCampaignActions, useToken, useTokenActions } from "@/lib/hooks/campaign";
 import { campaignContract } from "@/lib/contracts";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 
 type Addr = `0x${string}`;
 
@@ -93,14 +95,16 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
       if (side === "bid" && allowance < usdcAmount) {
         // Fills pull the maker's USDC peer-to-peer — approve once, up front.
         setStep(`Approving ${TOKEN_SYMBOL}…`);
-        const hash = await approve(campaign, maxUint256);
-        await publicClient?.waitForTransactionReceipt({ hash });
+        await confirmTransaction(publicClient, await approve(campaign, maxUint256), "Approval");
       }
       if (side === "ask" && Number(settledUpTo ?? 0n) < currentCohort) {
         // Materialise the maker's cohort shares so takers can fill immediately.
         setStep("Settling your cohorts…");
-        const hash = await settleTo(wallet.address as Addr, BigInt(currentCohort));
-        await publicClient?.waitForTransactionReceipt({ hash });
+        await confirmTransaction(
+          publicClient,
+          await settleTo(wallet.address as Addr, BigInt(currentCohort)),
+          "Settlement"
+        );
       }
 
       setStep("Waiting for signature…");
@@ -136,13 +140,8 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
         intent: "success",
       });
     } catch (e) {
-      toast({
-        title: "Order not placed",
-        description:
-          (e as { shortMessage?: string }).shortMessage ??
-          (e instanceof Error ? e.message : "The request was rejected."),
-        intent: "danger",
-      });
+      const title = "Order not placed";
+      toast(failureToast({ stopped: title, failed: title, unknown: "The order may not be placed" }, e));
     } finally {
       setSubmitting(false);
       setStep(null);

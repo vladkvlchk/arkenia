@@ -30,6 +30,8 @@ import { RecentTrades } from "@/features/premarket/recent-trades";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 import { useApiOrderBook } from "@/lib/hooks/api";
 import { usePremarket, type Order as SignedOrder } from "@/lib/hooks/premarket";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 
 type Addr = `0x${string}`;
 
@@ -150,8 +152,7 @@ export default function PremarketPage() {
         nonce: BigInt(o.nonce),
         deadline: BigInt(o.deadline),
       };
-      const txHash = await premarket.cancelOrder(struct);
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(publicClient, await premarket.cancelOrder(struct));
       setCancelledIds(new Set([...cancelledIds, order.id]));
       toast({
         title: "Order cancelled",
@@ -160,13 +161,8 @@ export default function PremarketPage() {
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Cancel failed",
-        description:
-          (e as { shortMessage?: string }).shortMessage ??
-          (e instanceof Error ? e.message : "The transaction was rejected."),
-        intent: "danger",
-      });
+      const title = "Order not cancelled";
+      toast(failureToast({ stopped: title, failed: title, unknown: "Cancellation not confirmed yet" }, e));
     } finally {
       setCancellingId(null);
     }

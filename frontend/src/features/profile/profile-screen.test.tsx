@@ -87,7 +87,7 @@ beforeEach(() => {
     switchNetwork: vi.fn(),
   };
   writeContractAsync.mockResolvedValue("0xtx");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("ProfileScreen access", () => {

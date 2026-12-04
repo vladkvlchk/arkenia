@@ -26,6 +26,9 @@ export const TOKEN_ADDRESS =
 export const FACTORY_ADDRESS =
   process.env.NEXT_PUBLIC_FACTORY_ADDRESS || "0x20D5728912f834aD868850cdf6678C1B32692652";
 
+/** Base's own list of places that give away ETH for its test network. */
+export const TEST_ETH_URL = "https://docs.base.org/get-started/get-funds";
+
 export function explorerAddressUrl(address: string) {
   return `${EXPLORER_URL}/address/${address}`;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCampaign, isDeclined, StillMining } from "./create";
+import { createCampaign, StillMining } from "./create";
 import { CreationFailed } from "./machine";
 import { createDetailsStore, type DetailsStore } from "./store";
 import { ANGEL, CAMPAIGN, CHAIN_ID, DETAILS, fakeDisk, TX } from "./test-helpers";
@@ -72,7 +72,7 @@ describe("creating a campaign with its details", () => {
   });
 
   it.each(["reverted", "replaced"] as const)("reports a %s transaction, which made no campaign", async (reason) => {
-    findCampaign.mockRejectedValue(new CreationFailed(reason));
+    findCampaign.mockRejectedValue(new CreationFailed(reason, TX));
     await expect(create()).rejects.toMatchObject({ name: "CreationFailed", reason });
     expect(store.all()).toEqual([]);
   });
@@ -101,17 +101,5 @@ describe("creating a campaign with its details", () => {
   it("only creates the campaign when there is no server for details", async () => {
     const result = await createCampaign({ findCampaign }, DETAILS, send);
     expect(result).toEqual({ campaign: CAMPAIGN, txHash: TX, recordId: undefined });
-  });
-});
-
-describe("isDeclined", () => {
-  it("finds the refusal however deep the libraries have wrapped it", () => {
-    expect(isDeclined(declined)).toBe(true);
-    expect(isDeclined(new Error("failed", { cause: new Error("failed", { cause: declined }) }))).toBe(true);
-  });
-
-  it("is not fooled by other errors", () => {
-    expect(isDeclined(new Error("insufficient funds"))).toBe(false);
-    expect(isDeclined(undefined)).toBe(false);
   });
 });

@@ -95,7 +95,7 @@ beforeEach(() => {
     switchNetwork: vi.fn(),
   };
   fillOrder.mockResolvedValue("0xfill");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("MarketOrders listing", () => {
@@ -244,7 +244,7 @@ describe("MarketOrders settlement", () => {
     await fillShares("10");
 
     await waitFor(() => expect(onFilled).toHaveBeenCalledWith("order-1", 10));
-    expect(waitForTransactionReceipt).toHaveBeenCalledWith({ hash: "0xfill" });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xfill" }));
   });
 
   it("closes the dialog once the fill confirms", async () => {
@@ -256,9 +256,7 @@ describe("MarketOrders settlement", () => {
 
 describe("MarketOrders failure handling", () => {
   it("reports a failed fill and tells the parent nothing", async () => {
-    fillOrder.mockRejectedValue(
-      Object.assign(new Error("dump"), { shortMessage: "Order already filled." })
-    );
+    fillOrder.mockRejectedValue(Object.assign(new Error("dump"), { data: { errorName: "Overfill" } }));
     const user = userEvent.setup();
     renderOrders();
 
@@ -266,7 +264,8 @@ describe("MarketOrders failure handling", () => {
     await user.type(await screen.findByLabelText("Shares"), "10");
     await user.click(screen.getByRole("button", { name: "Buy shares" }));
 
-    expect(await screen.findByText("Order already filled.")).toBeInTheDocument();
+    expect(await screen.findByText("Purchase failed")).toBeInTheDocument();
+    expect(screen.getByText("Somebody was faster. This order has fewer shares left.")).toBeInTheDocument();
     expect(onFilled).not.toHaveBeenCalled();
   });
 
@@ -279,7 +278,7 @@ describe("MarketOrders failure handling", () => {
     await user.type(await screen.findByLabelText("Shares"), "10");
     await user.click(screen.getByRole("button", { name: "Buy shares" }));
 
-    expect(await screen.findByText("Fill failed")).toBeInTheDocument();
+    expect(await screen.findByText("Purchase failed")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByLabelText("Shares")).toHaveValue("10");
   });

@@ -22,6 +22,8 @@ import {
 import { parseUnits } from "viem";
 import { usePublicClient } from "wagmi";
 import { useCampaignActions } from "@/lib/hooks/campaign";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import { fmtAmount } from "@/shared/lib/format";
 
@@ -49,8 +51,7 @@ export function PositionCard({ address, poolBalance, claimableTotal, claimCohort
   async function confirmRefund() {
     setSubmitting(true);
     try {
-      const txHash = await refund(parseUnits(refundAmount || "0", 6));
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(publicClient, await refund(parseUnits(refundAmount || "0", 6)));
       setRefundOpen(false);
       setRefundAmount("");
       toast({
@@ -60,11 +61,7 @@ export function PositionCard({ address, poolBalance, claimableTotal, claimCohort
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Refund failed",
-        description: e instanceof Error ? e.message : "The transaction was rejected.",
-        intent: "danger",
-      });
+      toast(failureToast("Refund", e));
     } finally {
       setSubmitting(false);
     }
@@ -73,8 +70,7 @@ export function PositionCard({ address, poolBalance, claimableTotal, claimCohort
   async function claimAll() {
     setClaiming(true);
     try {
-      const txHash = await claim(claimCohortIds);
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(publicClient, await claim(claimCohortIds));
       toast({
         title: "Claim confirmed",
         description: `${fmtAmount(claimableTotal)} ${TOKEN_SYMBOL} across your cohorts.`,
@@ -82,11 +78,7 @@ export function PositionCard({ address, poolBalance, claimableTotal, claimCohort
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Claim failed",
-        description: e instanceof Error ? e.message : "The transaction was rejected.",
-        intent: "danger",
-      });
+      toast(failureToast("Claim", e));
     } finally {
       setClaiming(false);
     }
