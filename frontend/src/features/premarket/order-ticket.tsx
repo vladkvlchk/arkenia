@@ -179,7 +179,7 @@ export function OrderTicket({
       setSize("");
       toast({
         title: side === "bid" ? "Bid resting" : "Ask resting",
-        description: `${fmtNum(parsedSize)} shares of Cohort #${cohortIndex} at ${parsedPrice.toFixed(3)} ${TOKEN_SYMBOL} — signed off-chain, no gas spent.`,
+        description: `${fmtCount(parsedSize, "share")} of Cohort #${cohortIndex} at ${parsedPrice.toFixed(3)} ${TOKEN_SYMBOL} — signed off-chain, no gas spent.`,
         intent: "success",
       });
     } catch (e) {

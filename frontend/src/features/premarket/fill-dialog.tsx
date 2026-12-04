@@ -17,7 +17,7 @@ import {
   useToast,
 } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
-import { fmtNum } from "@/shared/lib/format";
+import { fmtCount } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
@@ -72,8 +72,8 @@ export function FillDialog({ campaign, order, yourShares, onClose, onFilled }: F
   const amountError =
     order && parsed > cap
       ? takingAsk
-        ? `Only ${fmtNum(order.remaining)} shares remain in this order`
-        : `You can sell at most ${fmtNum(cap)} shares`
+        ? `Only ${fmtCount(order.remaining, "share")} ${order.remaining === 1 ? "remains" : "remain"} in this order`
+        : `You can sell at most ${fmtCount(cap, "share")}`
       : undefined;
   const valid = connected && order !== null && parsed > 0 && !amountError;
 
@@ -111,7 +111,7 @@ export function FillDialog({ campaign, order, yourShares, onClose, onFilled }: F
       onClose();
       toast({
         title: takingAsk ? "Shares bought" : "Shares sold",
-        description: `${fmtNum(parsed)} shares of Cohort #${order.cohortIndex} at ${order.price.toFixed(3)} ${TOKEN_SYMBOL}.`,
+        description: `${fmtCount(parsed, "share")} of Cohort #${order.cohortIndex} at ${order.price.toFixed(3)} ${TOKEN_SYMBOL}.`,
         intent: "success",
         txHash,
       });
@@ -143,6 +143,7 @@ export function FillDialog({ campaign, order, yourShares, onClose, onFilled }: F
             placeholder="0"
             balance={cap}
             balanceLabel={takingAsk ? "Available" : "You can sell"}
+            balancePrecision="auto"
             error={amountError}
           />
           <div className="flex items-baseline justify-between border-t border-line pt-3 text-[13px]">

@@ -18,7 +18,7 @@ import {
   useToast,
 } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
-import { fmtNum } from "@/shared/lib/format";
+import { fmtCount, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import { CampaignMonogram } from "@/entities/campaign";
 import type { OpenOrder, OrderBook } from "@/entities/market";
@@ -161,7 +161,7 @@ export default function PremarketPage() {
       setCancelledIds(new Set([...cancelledIds, order.id]));
       toast({
         title: "Order cancelled",
-        description: `${order.side === "bid" ? "Bid" : "Ask"} for ${fmtNum(order.size - order.filled)} shares of Cohort #${order.cohortIndex} withdrawn on-chain.`,
+        description: `${order.side === "bid" ? "Bid" : "Ask"} for ${fmtCount(order.size - order.filled, "share")} of Cohort #${order.cohortIndex} withdrawn on-chain.`,
         intent: "success",
         txHash,
       });

@@ -135,6 +135,22 @@ describe("FillDialog limits", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("You can sell at most 20 shares");
   });
 
+  it("counts a single share as one share", async () => {
+    const user = userEvent.setup();
+    renderDialog({ order: order({ side: "ask", remaining: 1 }) });
+
+    await user.type(await screen.findByLabelText("Shares"), "2");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Only 1 share remains in this order");
+  });
+
+  // Rounded to two decimals, 9.999999 would read as 10.00: more than the wallet can sell.
+  it("shows every digit of the shares that can be sold", async () => {
+    renderDialog({ order: order({ side: "bid", remaining: 100 }), yourShares: 9.999999 });
+
+    expect(await screen.findByText("You can sell 9.999999")).toBeInTheDocument();
+  });
+
   it("shows the cost of the fill before it is signed", async () => {
     const user = userEvent.setup();
     renderDialog({ order: order({ side: "ask", price: 1.5 }) });
