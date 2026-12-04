@@ -26,9 +26,11 @@ import { OrderBookPanel } from "@/features/premarket/order-book-panel";
 import { OrderTicket } from "@/features/premarket/order-ticket";
 import { OpenOrders } from "@/features/premarket/open-orders";
 import { MarketOrders } from "@/features/premarket/market-orders";
+import { FillDialog } from "@/features/premarket/fill-dialog";
 import { RecentTrades } from "@/features/premarket/recent-trades";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 import { useApiOrderBook } from "@/lib/hooks/api";
+import type { ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order as SignedOrder } from "@/lib/hooks/premarket";
 import { confirmTransaction } from "@/lib/tx/confirm";
 import { failureToast } from "@/lib/tx/failure";
@@ -62,6 +64,9 @@ export default function PremarketPage() {
   const [cancelledIds, setCancelledIds] = useState<ReadonlySet<string>>(new Set());
   const [takenById, setTakenById] = useState<ReadonlyMap<string, number>>(new Map());
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  // The order being taken, if any: the fill dialog belongs to the page, so more than one panel can open it.
+  const [taking, setTaking] = useState<ApiOrder | null>(null);
 
   const liveOrders = useMemo(() => {
     const serverOrders = bookData?.orders ?? [];
@@ -278,14 +283,7 @@ export default function PremarketPage() {
           <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-4">
               <OrderBookPanel book={book} />
-              <MarketOrders
-                campaign={address}
-                orders={marketOrders}
-                yourShares={cohort?.yourShares ?? 0}
-                onFilled={(orderId, shares) =>
-                  setTakenById(new Map(takenById).set(orderId, (takenById.get(orderId) ?? 0) + shares))
-                }
-              />
+              <MarketOrders orders={marketOrders} onTake={setTaking} />
               <OpenOrders orders={myOrders} onCancel={cancelOrder} cancellingId={cancellingId} />
               <RecentTrades trades={trades} />
             </div>
@@ -298,6 +296,16 @@ export default function PremarketPage() {
               />
             </div>
           </div>
+
+          <FillDialog
+            campaign={address}
+            order={taking}
+            yourShares={cohort?.yourShares ?? 0}
+            onClose={() => setTaking(null)}
+            onFilled={(orderId, shares) =>
+              setTakenById((prev) => new Map(prev).set(orderId, (prev.get(orderId) ?? 0) + shares))
+            }
+          />
         </>
       )}
     </Container>
