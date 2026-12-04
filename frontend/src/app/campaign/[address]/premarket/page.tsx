@@ -293,6 +293,7 @@ export default function PremarketPage() {
                 cohortIndex={cohortIndex}
                 currentCohort={currentCohort}
                 yourShares={cohort?.yourShares ?? 0}
+                cohortShares={cohort?.totalShares}
               />
             </div>
           </div>

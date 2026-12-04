@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { cn } from "@/shared/lib/cn";
 import { normalizeAmountInput, toAmountString, TOKEN_DECIMALS } from "@/shared/lib/amount";
-import { fmtAmount } from "@/shared/lib/format";
+import { fmtAmount, fmtNum } from "@/shared/lib/format";
 import { Field, inputClasses } from "./input";
 
 interface NumberInputProps {
@@ -15,6 +15,11 @@ interface NumberInputProps {
   /** When set, shows "Balance …" in the label row and enables the Max action. */
   balance?: number;
   balanceLabel?: string;
+  /**
+   * How the balance reads: money style (two decimals) by default, "auto" for every digit it has.
+   * Shares need "auto": rounded to two decimals, 9.999999 reads as 10.00 and 0.000001 as 0.00.
+   */
+  balancePrecision?: "auto";
   /** Token precision. Extra digits are truncated, never rounded — see toAmountString. */
   maxDecimals?: number;
   placeholder?: string;
@@ -33,6 +38,7 @@ export function NumberInput({
   suffix,
   balance,
   balanceLabel = "Balance",
+  balancePrecision,
   maxDecimals = TOKEN_DECIMALS,
   placeholder = "0.00",
   error,
@@ -58,7 +64,7 @@ export function NumberInput({
       labelEnd={
         balance !== undefined && (
           <span>
-            {balanceLabel} {fmtAmount(balance)}
+            {balanceLabel} {balancePrecision === "auto" ? fmtNum(balance) : fmtAmount(balance)}
           </span>
         )
       }

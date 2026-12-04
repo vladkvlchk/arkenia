@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { maxUint256, parseUnits } from "viem";
+import { formatUnits, maxUint256, parseUnits } from "viem";
 import { usePublicClient, useReadContract } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,9 +17,10 @@ import {
   TokenAmount,
   useToast,
 } from "@/shared/ui";
+import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { toAmountString } from "@/shared/lib/amount";
-import { fmtNum } from "@/shared/lib/format";
+import { fmtCount, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { OrderSide } from "@/entities/market";
 import { api, type SignedOrderDto } from "@/lib/api/client";
@@ -33,6 +34,10 @@ type Addr = `0x${string}`;
 
 const ORDER_TTL_DAYS = 7;
 
+/** Display units to base units. Exact for every amount read from the chain: those have six decimals. */
+const toBase = (value: number) => parseUnits(toAmountString(value), 6);
+const fromBase = (value: bigint) => Number(formatUnits(value, 6));
+
 interface OrderTicketProps {
   campaign: Addr;
   cohortIndex: number;
@@ -40,6 +45,11 @@ interface OrderTicketProps {
   currentCohort: number;
   /** Viewer's shares in this cohort — the sell-side ceiling. */
   yourShares: number;
+  /**
+   * Every share the cohort will ever have, fixed when the angel withdrew. The part the viewer
+   * does not hold is the most a bid can ever buy. Undefined until it is read.
+   */
+  cohortShares?: number;
 }
 
 /**
@@ -49,7 +59,13 @@ interface OrderTicketProps {
  * needs the maker settled to the head cohort (fillOrder reverts MakerNotSettled
  * otherwise, for a bid as much as for an ask).
  */
-export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }: OrderTicketProps) {
+export function OrderTicket({
+  campaign,
+  cohortIndex,
+  currentCohort,
+  yourShares,
+  cohortShares,
+}: OrderTicketProps) {
   const wallet = useWallet();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -57,7 +73,7 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
   const premarket = usePremarket(campaign);
   const { settleTo } = useCampaignActions(campaign);
   const { approve } = useTokenActions();
-  const { allowance } = useToken(wallet.address as Addr | undefined, campaign);
+  const { allowance, balance, isSuccess: balanceRead } = useToken(wallet.address as Addr | undefined, campaign);
   const { data: settledUpTo } = useReadContract({
     ...campaignContract(campaign),
     functionName: "settledUpTo",
@@ -83,11 +99,36 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
   const shareAmount = parseUnits(toAmountString(parsedSize), 6);
   const usdcAmount = parseUnits(toAmountString(total), 6);
 
+  // An ask sells what the maker holds. A bid buys from everyone else, so it can never get
+  // more than they hold together: a cohort never grows. A bid must also be paid for when it
+  // is filled. In base units, so that typing the exact limit is never refused by a float.
+  const held = toBase(yourShares);
+  const cohortSupply = cohortShares !== undefined ? toBase(cohortShares) : undefined;
+  const othersHold = cohortSupply === undefined ? undefined : cohortSupply > held ? cohortSupply - held : 0n;
+  const priceBase = toBase(parsedPrice);
+  const affordable = balanceRead && priceBase > 0n ? (balance * 1_000_000n) / priceBase : undefined;
+  const canBuy =
+    othersHold === undefined ? undefined : affordable !== undefined && affordable < othersHold ? affordable : othersHold;
+
   const sizeError =
-    side === "ask" && parsedSize > yourShares
-      ? `You hold ${fmtNum(yourShares)} shares in this cohort`
+    side === "ask"
+      ? shareAmount > held
+        ? `You hold ${fmtCount(yourShares, "share")} in this cohort`
+        : undefined
+      : othersHold !== undefined && shareAmount > othersHold
+        ? othersHold > 0n
+          ? `Others hold only ${fmtCount(fromBase(othersHold), "share")} in this cohort`
+          : "Nobody else holds shares in this cohort"
+        : undefined;
+
+  const usdcError =
+    side === "bid" && balanceRead && usdcAmount > balance
+      ? balance > 0n
+        ? `You have only ${fmtNum(fromBase(balance))} ${TOKEN_SYMBOL}`
+        : `You have no ${TOKEN_SYMBOL}`
       : undefined;
-  const valid = connected && shareAmount > 0n && usdcAmount > 0n && !sizeError;
+
+  const valid = connected && shareAmount > 0n && usdcAmount > 0n && !sizeError && !usdcError;
 
   async function submit() {
     if (!valid || !wallet.address) return;
@@ -181,12 +222,24 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
           onChange={setSize}
           placeholder="0"
           error={sizeError}
-          {...(side === "ask" ? { balance: yourShares, balanceLabel: "You hold" } : {})}
+          balancePrecision="auto"
+          {...(side === "ask"
+            ? { balance: yourShares, balanceLabel: "You hold" }
+            : canBuy !== undefined
+              ? { balance: fromBase(canBuy), balanceLabel: "You can buy" }
+              : {})}
         />
 
-        <div className="flex items-baseline justify-between border-t border-line pt-3 text-[13px]">
-          <span className="text-ink-muted">{side === "bid" ? "You pay up to" : "You receive up to"}</span>
-          <TokenAmount value={total} className="text-ink" />
+        <div className="space-y-1.5 border-t border-line pt-3">
+          <div className="flex items-baseline justify-between text-[13px]">
+            <span className="text-ink-muted">{side === "bid" ? "You pay up to" : "You receive up to"}</span>
+            <TokenAmount value={total} className={cn("text-ink", usdcError && "text-danger")} />
+          </div>
+          {usdcError && (
+            <p role="alert" className="text-xs text-danger">
+              {usdcError}
+            </p>
+          )}
         </div>
 
         <Button className="w-full" disabled={!valid} loading={submitting} onClick={submit}>

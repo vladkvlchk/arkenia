@@ -150,6 +150,7 @@ function fromServer(error: ApiError): Explanation {
 const SERVER: Record<string, string> = {
   unknown_campaign: "Our server has not seen this campaign yet. Try again in a minute.",
   unknown_cohort: "Our server has not seen this cohort yet. Try again in a minute.",
+  too_many_shares: "This cohort has fewer shares than the order.",
   order_expired: "It expired before it arrived. Check the clock of this device.",
   duplicate_order: "You have already placed this order.",
   duplicate_nonce: "You have already placed this order.",

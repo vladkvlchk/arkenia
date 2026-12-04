@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { maxUint256 } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
+import { TOKEN_SYMBOL } from "@/shared/config";
 import type { WalletView } from "@/shared/lib/mock-wallet";
 import { ApiError } from "@/lib/api/client";
 import { OrderTicket } from "./order-ticket";
@@ -32,6 +33,8 @@ const { signOrder, submitOrder, approve, settleTo, waitForTransactionReceipt } =
 }));
 
 let allowance = 0n;
+let balance = 0n;
+let balanceRead = true;
 let settledUpTo = 0n;
 let wallet: WalletView;
 
@@ -42,7 +45,7 @@ vi.mock("@/lib/hooks/premarket", () => ({ usePremarket: () => ({ signOrder }) })
 vi.mock("@/lib/hooks/campaign", () => ({
   useCampaignActions: () => ({ settleTo }),
   useTokenActions: () => ({ approve }),
-  useToken: () => ({ allowance }),
+  useToken: () => ({ allowance, balance, isSuccess: balanceRead }),
 }));
 
 vi.mock("@/lib/api/client", async (importOriginal) => ({
@@ -68,6 +71,7 @@ function renderTicket(props: Partial<React.ComponentProps<typeof OrderTicket>> =
         cohortIndex={2}
         currentCohort={2}
         yourShares={500}
+        cohortShares={10_000}
         {...props}
       />
     </ToastProvider>
@@ -95,6 +99,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-09-08T12:00:00.000Z"));
   vi.clearAllMocks();
   allowance = maxUint256;
+  balance = 1_000_000_000n; // 1 000 in token units
+  balanceRead = true;
   settledUpTo = 5n;
   wallet = {
     status: "connected",
@@ -138,15 +144,99 @@ describe("OrderTicket validation", () => {
     expect(screen.getByRole("button", { name: "Sign ask" })).toBeDisabled();
   });
 
-  it("does not limit the size on the buy side", async () => {
+  it("lets a bid buy up to what the others hold", async () => {
     const user = userEvent.setup();
-    renderTicket({ yourShares: 0 });
+    renderTicket({ yourShares: 0, cohortShares: 600 });
 
     await user.type(screen.getByLabelText(/Price per share/), "1.2");
     await user.type(screen.getByLabelText("Shares"), "600");
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  /**
+   * A cohort never grows: its supply is fixed when the angel withdraws, and a bid buys
+   * from the other holders only. A bid for 5 000 shares of a 10-share cohort can never
+   * fill past 10, it only shows depth that is not there.
+   */
+  it("refuses a bid for more shares than the others hold", async () => {
+    const user = userEvent.setup();
+    renderTicket({ yourShares: 9.999999, cohortShares: 10 });
+
+    await user.type(screen.getByLabelText(/Price per share/), "0.05");
+    await user.type(screen.getByLabelText("Shares"), "5000");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Others hold only 0.000001 shares in this cohort");
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+  });
+
+  // 6.8 − 3.2 is 3.5999999999999996 in floats. Typing the limit itself must pass.
+  it("accepts a bid for exactly what the others hold", async () => {
+    const user = userEvent.setup();
+    renderTicket({ yourShares: 3.2, cohortShares: 6.8 });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "3.6");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  it("shows how much a bid can buy: the others' shares, or the balance at this price", async () => {
+    const user = userEvent.setup();
+    balance = 50_000_000n; // 50 in token units
+    renderTicket({ yourShares: 0, cohortShares: 400 });
+
+    expect(screen.getByText("You can buy 400")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Price per share/), "0.5");
+    expect(screen.getByText("You can buy 100")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Max" }));
+    expect(screen.getByLabelText("Shares")).toHaveValue("100");
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  /**
+   * A fill pulls the bid's USDC from the maker's wallet. A bid the wallet cannot pay for
+   * rests like any other, and whoever tries to fill it pays gas for a failed transaction.
+   */
+  it("refuses a bid that costs more than the wallet holds", async () => {
+    const user = userEvent.setup();
+    balance = 50_000_000n;
+    renderTicket();
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "60");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(`You have only 50 ${TOKEN_SYMBOL}`);
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+  });
+
+  it("does not hold a bid to a balance it has not read yet", async () => {
+    const user = userEvent.setup();
+    balance = 0n;
+    balanceRead = false;
+    renderTicket();
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "60");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("asks for no USDC on the sell side", async () => {
+    const user = userEvent.setup();
+    balance = 0n;
+    renderTicket();
+
+    await user.click(screen.getByRole("tab", { name: "Sell" }));
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "60");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign ask" })).toBeEnabled();
   });
 
   /**
