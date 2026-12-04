@@ -3,8 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { maxUint256 } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
+import { TOKEN_SYMBOL } from "@/shared/config";
 import type { WalletView } from "@/shared/lib/mock-wallet";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, type ApiOrder } from "@/lib/api/client";
 import { OrderTicket } from "./order-ticket";
 
 /**
@@ -32,6 +33,8 @@ const { signOrder, submitOrder, approve, settleTo, waitForTransactionReceipt } =
 }));
 
 let allowance = 0n;
+let balance = 0n;
+let balanceRead = true;
 let settledUpTo = 0n;
 let wallet: WalletView;
 
@@ -42,7 +45,7 @@ vi.mock("@/lib/hooks/premarket", () => ({ usePremarket: () => ({ signOrder }) })
 vi.mock("@/lib/hooks/campaign", () => ({
   useCampaignActions: () => ({ settleTo }),
   useTokenActions: () => ({ approve }),
-  useToken: () => ({ allowance }),
+  useToken: () => ({ allowance, balance, isSuccess: balanceRead }),
 }));
 
 vi.mock("@/lib/api/client", async (importOriginal) => ({
@@ -60,18 +63,58 @@ vi.mock("wagmi", async (importOriginal) => ({
   useReadContract: () => ({ data: settledUpTo }),
 }));
 
-function renderTicket(props: Partial<React.ComponentProps<typeof OrderTicket>> = {}) {
-  return render(
+function ticket(props: Partial<React.ComponentProps<typeof OrderTicket>> = {}) {
+  return (
     <ToastProvider>
       <OrderTicket
         campaign={CAMPAIGN}
         cohortIndex={2}
         currentCohort={2}
         yourShares={500}
+        cohortShares={10_000}
         {...props}
       />
     </ToastProvider>
   );
+}
+
+function renderTicket(props: Partial<React.ComponentProps<typeof OrderTicket>> = {}) {
+  return render(ticket(props));
+}
+
+const OTHER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as const;
+
+/** A resting order in the cohort's book. Only what the ticket reads is realistic. */
+function order(overrides: Partial<ApiOrder> = {}): ApiOrder {
+  const side = overrides.side ?? "ask";
+  const maker = overrides.maker ?? OTHER;
+  return {
+    id: `${side}-${overrides.price ?? 1.1}`,
+    campaignAddress: CAMPAIGN,
+    cohortIndex: 2,
+    side,
+    price: 1.1,
+    size: 2,
+    filled: 0,
+    remaining: 2,
+    status: "live",
+    maker,
+    placedAt: "2026-09-08T10:00:00.000Z",
+    deadline: "2026-09-15T10:00:00.000Z",
+    fill: {
+      order: {
+        maker,
+        isSell: side === "ask",
+        cohortId: "2",
+        shareAmount: "2000000",
+        usdcAmount: "2200000",
+        nonce: "1",
+        deadline: "1789000000",
+      },
+      signature: "0xsignature",
+    },
+    ...overrides,
+  };
 }
 
 async function placeOrder(
@@ -95,6 +138,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-09-08T12:00:00.000Z"));
   vi.clearAllMocks();
   allowance = maxUint256;
+  balance = 1_000_000_000n; // 1 000 in token units
+  balanceRead = true;
   settledUpTo = 5n;
   wallet = {
     status: "connected",
@@ -138,15 +183,99 @@ describe("OrderTicket validation", () => {
     expect(screen.getByRole("button", { name: "Sign ask" })).toBeDisabled();
   });
 
-  it("does not limit the size on the buy side", async () => {
+  it("lets a bid buy up to what the others hold", async () => {
     const user = userEvent.setup();
-    renderTicket({ yourShares: 0 });
+    renderTicket({ yourShares: 0, cohortShares: 600 });
 
     await user.type(screen.getByLabelText(/Price per share/), "1.2");
     await user.type(screen.getByLabelText("Shares"), "600");
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  /**
+   * A cohort never grows: its supply is fixed when the angel withdraws, and a bid buys
+   * from the other holders only. A bid for 5 000 shares of a 10-share cohort can never
+   * fill past 10, it only shows depth that is not there.
+   */
+  it("refuses a bid for more shares than the others hold", async () => {
+    const user = userEvent.setup();
+    renderTicket({ yourShares: 9.999999, cohortShares: 10 });
+
+    await user.type(screen.getByLabelText(/Price per share/), "0.05");
+    await user.type(screen.getByLabelText("Shares"), "5000");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Others hold only 0.000001 shares in this cohort");
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+  });
+
+  // 6.8 − 3.2 is 3.5999999999999996 in floats. Typing the limit itself must pass.
+  it("accepts a bid for exactly what the others hold", async () => {
+    const user = userEvent.setup();
+    renderTicket({ yourShares: 3.2, cohortShares: 6.8 });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "3.6");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  it("shows how much a bid can buy: the others' shares, or the balance at this price", async () => {
+    const user = userEvent.setup();
+    balance = 50_000_000n; // 50 in token units
+    renderTicket({ yourShares: 0, cohortShares: 400 });
+
+    expect(screen.getByText("You can buy 400")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Price per share/), "0.5");
+    expect(screen.getByText("You can buy 100")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Max" }));
+    expect(screen.getByLabelText("Shares")).toHaveValue("100");
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  /**
+   * A fill pulls the bid's USDC from the maker's wallet. A bid the wallet cannot pay for
+   * rests like any other, and whoever tries to fill it pays gas for a failed transaction.
+   */
+  it("refuses a bid that costs more than the wallet holds", async () => {
+    const user = userEvent.setup();
+    balance = 50_000_000n;
+    renderTicket();
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "60");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(`You have only 50 ${TOKEN_SYMBOL}`);
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+  });
+
+  it("does not hold a bid to a balance it has not read yet", async () => {
+    const user = userEvent.setup();
+    balance = 0n;
+    balanceRead = false;
+    renderTicket();
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "60");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("asks for no USDC on the sell side", async () => {
+    const user = userEvent.setup();
+    balance = 0n;
+    renderTicket();
+
+    await user.click(screen.getByRole("tab", { name: "Sell" }));
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+    await user.type(screen.getByLabelText("Shares"), "60");
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign ask" })).toBeEnabled();
   });
 
   /**
@@ -184,6 +313,132 @@ describe("OrderTicket validation", () => {
     await user.type(screen.getByLabelText("Shares"), "100");
 
     expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+  });
+});
+
+/**
+ * Orders here never fill each other: a bid at or above an ask only waits next to it.
+ * Against the viewer's own ask that is a gift to whoever trades between the two, so the
+ * ticket refuses it. Against someone else's, the ask can be bought right away instead.
+ */
+describe("OrderTicket crossing the book", () => {
+  it("refuses a bid at or above the viewer's own ask", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1, maker: WALLET })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "200");
+    await user.type(screen.getByLabelText("Shares"), "0.88");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("You already sell at 1.100. Bid lower, or cancel that ask first.");
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+
+    await user.clear(screen.getByLabelText(/Price per share/));
+    await user.type(screen.getByLabelText(/Price per share/), "1.09");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("refuses an ask at or below the viewer's own bid", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "bid", price: 0.05, maker: WALLET })] });
+
+    await user.click(screen.getByRole("tab", { name: "Sell" }));
+    await user.type(screen.getByLabelText(/Price per share/), "0.05");
+    await user.type(screen.getByLabelText("Shares"), "1");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("You already buy at 0.050. Ask higher, or cancel that bid first.");
+    expect(screen.getByRole("button", { name: "Sign ask" })).toBeDisabled();
+  });
+
+  it("offers to buy someone else's ask instead of resting a bid at its price", async () => {
+    const user = userEvent.setup();
+    const onTake = vi.fn();
+    const cheap = order({ side: "ask", price: 1.1 });
+    renderTicket({ orders: [order({ side: "ask", price: 1.3 }), cheap], onTake });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1.5");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Someone already sells 2 shares at 1.100.");
+    await user.click(screen.getByRole("button", { name: `Buy at 1.100 ${TOKEN_SYMBOL}` }));
+    expect(onTake).toHaveBeenCalledWith(cheap);
+  });
+
+  it("offers to sell to someone else's bid instead of resting an ask at its price", async () => {
+    const user = userEvent.setup();
+    const onTake = vi.fn();
+    const high = order({ side: "bid", price: 0.9 });
+    renderTicket({ orders: [order({ side: "bid", price: 0.7 }), high], onTake });
+
+    await user.click(screen.getByRole("tab", { name: "Sell" }));
+    await user.type(screen.getByLabelText(/Price per share/), "0.8");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Someone already buys 2 shares at 0.900.");
+    await user.click(screen.getByRole("button", { name: `Sell at 0.900 ${TOKEN_SYMBOL}` }));
+    expect(onTake).toHaveBeenCalledWith(high);
+  });
+
+  it("counts one share as one share", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1, remaining: 1 })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1.2");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Someone already sells 1 share at 1.100.");
+  });
+
+  // The other order may be stale or unfunded. Refusing would let anyone freeze one side of
+  // the book with a single order at an absurd price.
+  it("still lets the order rest after the offer", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1 })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1.1");
+    await user.type(screen.getByLabelText("Shares"), "1");
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  it("says nothing while the price leaves the other side alone", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1 }), order({ side: "bid", price: 0.9 })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("OrderTicket price from the book", () => {
+  it("takes the price chosen in the book and moves on to the size", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderTicket();
+    await user.type(screen.getByLabelText(/Price per share/), "2");
+
+    rerender(ticket({ pick: { price: 1.1 } }));
+
+    expect(screen.getByLabelText(/Price per share/)).toHaveValue("1.1");
+    expect(screen.getByLabelText("Shares")).toHaveFocus();
+  });
+
+  // Each choice is a new object: choosing the same price again, after editing it, works.
+  it("takes the same price a second time", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(ticket({ pick: { price: 1.1 } }));
+    await user.clear(screen.getByLabelText(/Price per share/));
+    await user.type(screen.getByLabelText(/Price per share/), "3");
+
+    rerender(ticket({ pick: { price: 1.1 } }));
+
+    expect(screen.getByLabelText(/Price per share/)).toHaveValue("1.1");
+  });
+
+  it("keeps the side the ticket is on", () => {
+    const { rerender } = renderTicket();
+
+    rerender(ticket({ pick: { price: 0.05 } }));
+
+    expect(screen.getByRole("tab", { name: "Buy" })).toHaveAttribute("aria-selected", "true");
   });
 });
 
@@ -302,6 +557,20 @@ describe("OrderTicket preflight", () => {
 
     await waitFor(() => expect(signOrder).toHaveBeenCalled());
     expect(settleTo).toHaveBeenCalledWith(WALLET, 4n);
+  });
+
+  // fillOrder checks the maker's settlement for a bid as well. A bid from a wallet that
+  // never deposited would otherwise rest in the book and fail for everyone who fills it.
+  it("settles the maker before resting a bid too", async () => {
+    settledUpTo = 0n;
+    const user = userEvent.setup();
+    renderTicket({ currentCohort: 4 });
+
+    await placeOrder(user, { side: "Buy", price: "1", size: "10" });
+
+    await waitFor(() => expect(signOrder).toHaveBeenCalled());
+    expect(settleTo).toHaveBeenCalledWith(WALLET, 4n);
+    expect(settleTo.mock.invocationCallOrder[0]).toBeLessThan(signOrder.mock.invocationCallOrder[0]);
   });
 
   it("skips settlement when the maker is already at the head cohort", async () => {
