@@ -136,7 +136,7 @@ export function MarketOrders({ campaign, orders, yourShares, onFilled }: MarketO
     <Card>
       <CardHeader>
         <CardTitle>Resting orders</CardTitle>
-        <span className="t-overline">{orders.length} fillable</span>
+        <span className="t-label">{orders.length} fillable</span>
       </CardHeader>
       {orders.length === 0 ? (
         <EmptyState
@@ -168,7 +168,7 @@ export function MarketOrders({ campaign, orders, yourShares, onFilled }: MarketO
                     {o.price.toFixed(3)} <span className="text-ink-subtle">{TOKEN_SYMBOL}</span>
                   </Td>
                   <Td numeric>{fmtNum(o.remaining)}</Td>
-                  <Td className="font-mono text-xs text-ink-muted">
+                  <Td className="text-[13px] text-ink-muted">
                     {o.maker.slice(0, 6)}…{o.maker.slice(-4)}
                   </Td>
                   <Td numeric className="py-2">
@@ -192,7 +192,7 @@ export function MarketOrders({ campaign, orders, yourShares, onFilled }: MarketO
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {takingAsk ? "Buy shares" : "Sell shares"} · Cohort #{target?.cohortIndex}
+              {takingAsk ? "Buy" : "Sell"} shares of Cohort #{target?.cohortIndex}
             </DialogTitle>
             <DialogDescription>
               Settles on-chain against the maker's signed order at{" "}

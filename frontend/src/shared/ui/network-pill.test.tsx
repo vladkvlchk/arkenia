@@ -79,7 +79,7 @@ describe("NetworkPill on the wrong chain", () => {
     render(<NetworkPill />);
 
     expect(
-      screen.getByRole("button", { name: `Wrong network → ${CHAIN_NAME}` })
+      screen.getByRole("button", { name: `Wrong network Switch to ${CHAIN_NAME}` })
     ).toBeInTheDocument();
   });
 

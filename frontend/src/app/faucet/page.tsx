@@ -73,7 +73,7 @@ export default function FaucetPage() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="t-overline">Recipient</div>
+              <div className="t-label">Recipient</div>
               {connected && wallet.address ? (
                 <AddressChip address={wallet.address} />
               ) : (
@@ -113,7 +113,7 @@ export default function FaucetPage() {
             )}
 
             <div className="space-y-1.5 border-t border-line pt-4">
-              <div className="t-overline">Token contract</div>
+              <div className="t-label">Token contract</div>
               <AddressChip address={TOKEN_ADDRESS} />
               <p className="text-xs leading-5 text-ink-subtle">
                 Add it to your wallet with this address to see your balance. The faucet is unmetered

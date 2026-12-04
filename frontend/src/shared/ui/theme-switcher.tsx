@@ -58,7 +58,7 @@ export function ThemeSwitcher() {
           onClick={() => choose(m)}
           aria-pressed={mode === m}
           title={label}
-          className={`inline-flex h-7 items-center gap-1.5 rounded px-2 font-mono text-2xs uppercase tracking-wide transition-colors ${
+          className={`inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs transition-colors ${
             mode === m ? "bg-accent text-accent-on" : "text-ink-muted hover:text-ink"
           }`}
         >

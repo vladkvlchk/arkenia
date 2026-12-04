@@ -303,21 +303,21 @@ export function LedgerGrid({ raised, returned = 0, height = 72, className }: Led
         )}
       >
         <div className="flex items-baseline justify-between gap-4">
-          <span className="t-overline">Raised</span>
-          <span className="font-mono text-xs text-ink">{fmtNum(raised)}</span>
+          <span className="text-xs text-ink-muted">Raised</span>
+          <span className="text-xs font-medium text-ink">{fmtNum(raised)}</span>
         </div>
         {returned > 0 && (
           <div className="mt-1 flex items-baseline justify-between gap-4">
-            <span className="t-overline">Returned</span>
-            <span className="font-mono text-xs text-ink">{fmtNum(returned)}</span>
+            <span className="text-xs text-ink-muted">Returned</span>
+            <span className="text-xs font-medium text-ink">{fmtNum(returned)}</span>
           </div>
         )}
-        <div className="mt-1.5 border-t border-line pt-1.5 font-mono text-2xs text-ink-subtle">
-          1 sq = {fmtNum(unit)} {TOKEN_SYMBOL}
+        <div className="mt-1.5 border-t border-line pt-1.5 text-xs text-ink-subtle">
+          1 square = {fmtNum(unit)} {TOKEN_SYMBOL}
         </div>
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-3 font-mono text-2xs text-ink-subtle">
+      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-ink-subtle">
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="h-2 w-2 bg-ink/90" />
           <span>= {fmtNum(unit)} {TOKEN_SYMBOL}</span>

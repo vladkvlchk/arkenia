@@ -56,7 +56,7 @@ export function ConnectWallet({ wallet, className }: ConnectWalletProps) {
     <div className={cn("flex items-center gap-1", className)}>
       <Link
         href="/profile/me"
-        className="inline-flex h-8 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 font-mono text-xs text-ink transition-colors duration-150 hover:bg-surface-2"
+        className="inline-flex h-8 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-[13px] text-ink transition-colors duration-150 hover:bg-surface-2"
       >
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-success" />
         {address ? truncateAddress(address) : "Profile"}

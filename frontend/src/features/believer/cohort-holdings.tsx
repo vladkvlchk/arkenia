@@ -88,7 +88,7 @@ export function CohortHoldings({ address, cohorts }: { address: `0x${string}`; c
                       {member ? (
                         <>
                           {fmtNum(c.yourShares)}{" "}
-                          <span className="text-ink-subtle">· {fmtPct(c.yourShares / c.totalShares)}</span>
+                          <span className="text-ink-subtle">({fmtPct(c.yourShares / c.totalShares)})</span>
                         </>
                       ) : (
                         "—"

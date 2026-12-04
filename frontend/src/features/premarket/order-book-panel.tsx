@@ -37,13 +37,13 @@ export function OrderBookPanel({ book }: { book?: OrderBook }) {
     <Card>
       <CardHeader>
         <CardTitle>Order book</CardTitle>
-        <span className="t-overline">Price in {TOKEN_SYMBOL} / share</span>
+        <span className="t-label">Price in {TOKEN_SYMBOL} per share</span>
       </CardHeader>
       <div className="grid grid-cols-2">
         <BookSide side="bid" levels={book.bids} maxSize={maxSize} />
         <BookSide side="ask" levels={book.asks} maxSize={maxSize} className="border-l border-line" />
       </div>
-      <div className="flex items-center justify-center gap-3 border-t border-line px-4 py-2.5 font-mono text-xs text-ink-muted">
+      <div className="flex items-center justify-center gap-3 border-t border-line px-4 py-2.5 text-[13px] text-ink-muted">
         {bestBid !== undefined && <span className="text-success">{bestBid.toFixed(3)}</span>}
         <span aria-hidden className="text-ink-faint">/</span>
         {bestAsk !== undefined && <span className="text-danger">{bestAsk.toFixed(3)}</span>}
@@ -69,7 +69,7 @@ function BookSide({
     <div className={className}>
       <div
         className={cn(
-          "flex justify-between px-4 py-2 text-2xs font-medium uppercase tracking-[0.08em] text-ink-subtle",
+          "t-label flex justify-between px-4 py-2 font-medium",
           !isBid && "flex-row-reverse"
         )}
       >
@@ -81,7 +81,7 @@ function BookSide({
           <li
             key={level.price}
             className={cn(
-              "relative flex items-center justify-between px-4 py-1.5 font-mono text-[13px]",
+              "relative flex items-center justify-between px-4 py-1.5 text-[13px]",
               !isBid && "flex-row-reverse"
             )}
           >

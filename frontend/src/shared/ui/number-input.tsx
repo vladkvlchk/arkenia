@@ -12,7 +12,7 @@ interface NumberInputProps {
   onChange: (value: string) => void;
   /** Token suffix inside the control, e.g. "tUSDC". */
   suffix?: string;
-  /** When set, shows "Balance …" in the label row and enables the MAX action. */
+  /** When set, shows "Balance …" in the label row and enables the Max action. */
   balance?: number;
   balanceLabel?: string;
   /** Token precision. Extra digits are truncated, never rounded — see toAmountString. */
@@ -25,7 +25,7 @@ interface NumberInputProps {
   className?: string;
 }
 
-/** Decimal amount input: mono figures, token unit inside the field, honest MAX. */
+/** Decimal amount input: token unit inside the field, honest Max. */
 export function NumberInput({
   label,
   value,
@@ -57,7 +57,7 @@ export function NumberInput({
       className={className}
       labelEnd={
         balance !== undefined && (
-          <span className="font-mono">
+          <span>
             {balanceLabel} {fmtAmount(balance)}
           </span>
         )
@@ -76,7 +76,7 @@ export function NumberInput({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${inputId}-error` : undefined}
           onChange={(e) => handleChange(e.target.value)}
-          className={cn(inputClasses, "h-11 pr-24 font-mono text-[15px]")}
+          className={cn(inputClasses, "h-11 pr-24 text-[15px]")}
         />
         <div className="absolute inset-y-0 right-3 flex items-center gap-2">
           {balance !== undefined && (
@@ -84,12 +84,12 @@ export function NumberInput({
               type="button"
               disabled={disabled}
               onClick={() => onChange(toAmountString(balance, maxDecimals))}
-              className="rounded-sm font-mono text-2xs font-medium tracking-[0.08em] text-accent transition-colors duration-150 hover:text-accent-hover disabled:opacity-45"
+              className="rounded-sm text-[13px] font-medium text-accent transition-colors duration-150 hover:text-accent-hover disabled:opacity-45"
             >
-              MAX
+              Max
             </button>
           )}
-          {suffix && <span className="font-mono text-[13px] text-ink-subtle">{suffix}</span>}
+          {suffix && <span className="text-[13px] text-ink-subtle">{suffix}</span>}
         </div>
       </div>
     </Field>

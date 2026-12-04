@@ -1,7 +1,7 @@
 /**
  * NumberInput is the single entry point for every amount in the app: campaign
  * deposits, and premarket order price and size. These tests cover the wiring
- * between the field and its normalisation, the MAX action, and the accessible
+ * between the field and its normalisation, the Max action, and the accessible
  * error association. Exhaustive normalisation cases live in
  * shared/lib/amount.test.ts, where they cost nothing to run.
  */
@@ -82,13 +82,13 @@ describe("NumberInput input handling", () => {
   });
 });
 
-describe("NumberInput MAX action", () => {
+describe("NumberInput Max action", () => {
   it("fills the field with the full balance", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<NumberInput label="Amount" value="" onChange={onChange} balance={1250.5} />);
 
-    await user.click(screen.getByRole("button", { name: "MAX" }));
+    await user.click(screen.getByRole("button", { name: "Max" }));
 
     expect(onChange).toHaveBeenCalledWith("1250.5");
   });
@@ -104,7 +104,7 @@ describe("NumberInput MAX action", () => {
     const onChange = vi.fn();
     render(<NumberInput label="Amount" value="" onChange={onChange} balance={1.9999999} />);
 
-    await user.click(screen.getByRole("button", { name: "MAX" }));
+    await user.click(screen.getByRole("button", { name: "Max" }));
 
     expect(onChange).toHaveBeenCalledWith("1.999999");
   });
@@ -114,7 +114,7 @@ describe("NumberInput MAX action", () => {
     const onChange = vi.fn();
     render(<NumberInput label="Amount" value="" onChange={onChange} balance={1e21} />);
 
-    await user.click(screen.getByRole("button", { name: "MAX" }));
+    await user.click(screen.getByRole("button", { name: "Max" }));
 
     expect(onChange).toHaveBeenCalledWith("1000000000000000000000");
   });
@@ -122,7 +122,7 @@ describe("NumberInput MAX action", () => {
   it("is absent when no balance is supplied", () => {
     render(<NumberInput label="Amount" value="" onChange={vi.fn()} />);
 
-    expect(screen.queryByRole("button", { name: "MAX" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Max" })).not.toBeInTheDocument();
   });
 
   it("does nothing while the field is disabled", async () => {
@@ -130,7 +130,7 @@ describe("NumberInput MAX action", () => {
     const onChange = vi.fn();
     render(<NumberInput label="Amount" value="" onChange={onChange} balance={100} disabled />);
 
-    await user.click(screen.getByRole("button", { name: "MAX" }));
+    await user.click(screen.getByRole("button", { name: "Max" }));
 
     expect(onChange).not.toHaveBeenCalled();
   });

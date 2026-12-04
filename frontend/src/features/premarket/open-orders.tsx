@@ -34,7 +34,7 @@ export function OpenOrders({ orders, showMarket = false, onCancel, cancellingId 
     <Card>
       <CardHeader>
         <CardTitle>Your open orders</CardTitle>
-        <span className="t-overline">{orders.length} resting</span>
+        <span className="t-label">{orders.length} resting</span>
       </CardHeader>
       {orders.length === 0 ? (
         <EmptyState

@@ -160,7 +160,7 @@ export default function CreatePage() {
               hint="Fixed for this deployment — believers deposit and returns settle in this token."
             >
               <div className="flex h-11 items-center justify-between rounded-md border border-line bg-surface-2/60 px-3">
-                <span className="font-mono text-sm text-ink">{TOKEN_SYMBOL}</span>
+                <span className="text-sm text-ink">{TOKEN_SYMBOL}</span>
                 <AddressChip address={TOKEN_ADDRESS} variant="plain" />
               </div>
             </Field>
@@ -221,11 +221,11 @@ export default function CreatePage() {
 
         <aside className="space-y-4 lg:sticky lg:top-20">
           <div>
-            <div className="t-overline">What happens when you create</div>
+            <h2 className="font-sans text-sm font-semibold tracking-normal text-ink">What happens when you create</h2>
             <ol className="mt-4 space-y-4">
               {WHAT_HAPPENS.map((item, i) => (
                 <li key={item.title} className="flex gap-3">
-                  <span className="font-mono text-xs text-ink-faint">0{i + 1}</span>
+                  <span className="w-3 shrink-0 text-[13px] leading-5 text-ink-subtle">{i + 1}</span>
                   <div>
                     <div className="text-[13px] font-medium leading-5 text-ink">{item.title}</div>
                     <p className="mt-0.5 text-xs leading-5 text-ink-muted">{item.body}</p>

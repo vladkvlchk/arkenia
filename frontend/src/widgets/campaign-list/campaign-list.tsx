@@ -99,7 +99,7 @@ function CampaignTable({
                       type="button"
                       onClick={() => onSortChange(col.sort as CampaignSort)}
                       className={cn(
-                        "inline-flex items-center gap-1 transition-colors duration-150 hover:text-ink",
+                        "inline-flex items-center gap-1 align-top transition-colors duration-150 hover:text-ink",
                         col.numeric && "flex-row-reverse",
                         active && "text-ink"
                       )}

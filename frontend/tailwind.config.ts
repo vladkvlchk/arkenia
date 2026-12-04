@@ -65,7 +65,8 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-hanken)", "system-ui", "sans-serif"],
         serif: ["var(--font-baskervville)", "Georgia", "serif"],
-        mono: ["var(--font-ibm-plex-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
+        // No third face: Tailwind's reset would otherwise set <kbd> and <code> in one.
+        mono: ["var(--font-hanken)", "system-ui", "sans-serif"],
       },
       fontSize: {
         "2xs": ["11px", { lineHeight: "16px" }],
