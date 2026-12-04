@@ -304,6 +304,20 @@ describe("OrderTicket preflight", () => {
     expect(settleTo).toHaveBeenCalledWith(WALLET, 4n);
   });
 
+  // fillOrder checks the maker's settlement for a bid as well. A bid from a wallet that
+  // never deposited would otherwise rest in the book and fail for everyone who fills it.
+  it("settles the maker before resting a bid too", async () => {
+    settledUpTo = 0n;
+    const user = userEvent.setup();
+    renderTicket({ currentCohort: 4 });
+
+    await placeOrder(user, { side: "Buy", price: "1", size: "10" });
+
+    await waitFor(() => expect(signOrder).toHaveBeenCalled());
+    expect(settleTo).toHaveBeenCalledWith(WALLET, 4n);
+    expect(settleTo.mock.invocationCallOrder[0]).toBeLessThan(signOrder.mock.invocationCallOrder[0]);
+  });
+
   it("skips settlement when the maker is already at the head cohort", async () => {
     settledUpTo = 4n;
     const user = userEvent.setup();

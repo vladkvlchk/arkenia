@@ -45,8 +45,9 @@ interface OrderTicketProps {
 /**
  * Rest a signed bid/ask. Signing is gasless; the order lives in the backend book
  * until someone fills it on-chain. Preflights make the order actually fillable:
- * a bid needs a USDC allowance (fills pull the maker's USDC), an ask needs the
- * maker settled to the head cohort (fillOrder reverts MakerNotSettled otherwise).
+ * a bid needs a USDC allowance (fills pull the maker's USDC), and either side
+ * needs the maker settled to the head cohort (fillOrder reverts MakerNotSettled
+ * otherwise, for a bid as much as for an ask).
  */
 export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }: OrderTicketProps) {
   const wallet = useWallet();
@@ -97,9 +98,10 @@ export function OrderTicket({ campaign, cohortIndex, currentCohort, yourShares }
         setStep(`Approving ${TOKEN_SYMBOL}…`);
         await confirmTransaction(publicClient, await approve(campaign, maxUint256), "Approval");
       }
-      if (side === "ask" && Number(settledUpTo ?? 0n) < currentCohort) {
-        // Materialise the maker's cohort shares so takers can fill immediately.
-        setStep("Settling your cohorts…");
+      if (Number(settledUpTo ?? 0n) < currentCohort) {
+        // fillOrder checks this before anything else, on both sides. For an ask it also
+        // materialises the shares being sold. A wallet that never deposited needs it too.
+        setStep("Settling your account…");
         await confirmTransaction(
           publicClient,
           await settleTo(wallet.address as Addr, BigInt(currentCohort)),
