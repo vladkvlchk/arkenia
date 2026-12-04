@@ -63,8 +63,8 @@ vi.mock("wagmi", async (importOriginal) => ({
   useReadContract: () => ({ data: settledUpTo }),
 }));
 
-function renderTicket(props: Partial<React.ComponentProps<typeof OrderTicket>> = {}) {
-  return render(
+function ticket(props: Partial<React.ComponentProps<typeof OrderTicket>> = {}) {
+  return (
     <ToastProvider>
       <OrderTicket
         campaign={CAMPAIGN}
@@ -76,6 +76,10 @@ function renderTicket(props: Partial<React.ComponentProps<typeof OrderTicket>> =
       />
     </ToastProvider>
   );
+}
+
+function renderTicket(props: Partial<React.ComponentProps<typeof OrderTicket>> = {}) {
+  return render(ticket(props));
 }
 
 const OTHER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as const;
@@ -402,6 +406,39 @@ describe("OrderTicket crossing the book", () => {
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("OrderTicket price from the book", () => {
+  it("takes the price chosen in the book and moves on to the size", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderTicket();
+    await user.type(screen.getByLabelText(/Price per share/), "2");
+
+    rerender(ticket({ pick: { price: 1.1 } }));
+
+    expect(screen.getByLabelText(/Price per share/)).toHaveValue("1.1");
+    expect(screen.getByLabelText("Shares")).toHaveFocus();
+  });
+
+  // Each choice is a new object: choosing the same price again, after editing it, works.
+  it("takes the same price a second time", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(ticket({ pick: { price: 1.1 } }));
+    await user.clear(screen.getByLabelText(/Price per share/));
+    await user.type(screen.getByLabelText(/Price per share/), "3");
+
+    rerender(ticket({ pick: { price: 1.1 } }));
+
+    expect(screen.getByLabelText(/Price per share/)).toHaveValue("1.1");
+  });
+
+  it("keeps the side the ticket is on", () => {
+    const { rerender } = renderTicket();
+
+    rerender(ticket({ pick: { price: 0.05 } }));
+
+    expect(screen.getByRole("tab", { name: "Buy" })).toHaveAttribute("aria-selected", "true");
   });
 });
 

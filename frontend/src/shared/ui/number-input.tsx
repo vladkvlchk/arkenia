@@ -27,6 +27,8 @@ interface NumberInputProps {
   hint?: React.ReactNode;
   disabled?: boolean;
   id?: string;
+  /** For a parent that moves focus here, e.g. after choosing the value of another field. */
+  inputRef?: React.Ref<HTMLInputElement>;
   className?: string;
 }
 
@@ -45,6 +47,7 @@ export function NumberInput({
   hint,
   disabled,
   id,
+  inputRef,
   className,
 }: NumberInputProps) {
   const autoId = useId();
@@ -71,6 +74,7 @@ export function NumberInput({
     >
       <div className="relative">
         <input
+          ref={inputRef}
           id={inputId}
           type="text"
           inputMode="decimal"

@@ -65,7 +65,9 @@ export default function PremarketPage() {
   const [takenById, setTakenById] = useState<ReadonlyMap<string, number>>(new Map());
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-  // The order being taken, if any: the fill dialog belongs to the page, so more than one panel can open it.
+  // A price clicked in the book goes to the order form; an order to take opens the fill dialog,
+  // from the list of resting orders or from the form.
+  const [pick, setPick] = useState<{ price: number }>();
   const [taking, setTaking] = useState<ApiOrder | null>(null);
 
   const liveOrders = useMemo(() => {
@@ -282,7 +284,7 @@ export default function PremarketPage() {
 
           <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-4">
-              <OrderBookPanel book={book} />
+              <OrderBookPanel book={book} onPickPrice={(price) => setPick({ price })} />
               <MarketOrders orders={marketOrders} onTake={setTaking} />
               <OpenOrders orders={myOrders} onCancel={cancelOrder} cancellingId={cancellingId} />
               <RecentTrades trades={trades} />
@@ -295,6 +297,7 @@ export default function PremarketPage() {
                 yourShares={cohort?.yourShares ?? 0}
                 cohortShares={cohort?.totalShares}
                 orders={liveOrders}
+                pick={pick}
                 onTake={setTaking}
               />
             </div>

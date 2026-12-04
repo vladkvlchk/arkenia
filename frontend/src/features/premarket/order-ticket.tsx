@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatUnits, maxUint256, parseUnits } from "viem";
 import { usePublicClient, useReadContract } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,6 +53,8 @@ interface OrderTicketProps {
   cohortShares?: number;
   /** The cohort's live orders, the viewer's own included. */
   orders?: ApiOrder[];
+  /** A price chosen in the order book. Each choice is a new object, so one price can be chosen twice. */
+  pick?: { price: number };
   /** Opens the fill dialog for an order that can be taken right away. */
   onTake?: (order: ApiOrder) => void;
 }
@@ -71,6 +73,7 @@ export function OrderTicket({
   yourShares,
   cohortShares,
   orders = [],
+  pick,
   onTake,
 }: OrderTicketProps) {
   const wallet = useWallet();
@@ -93,6 +96,14 @@ export function OrderTicket({
   const [size, setSize] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<string | null>(null);
+  const sharesRef = useRef<HTMLInputElement>(null);
+
+  // A price chosen in the book replaces the typed one, and the size is what comes next.
+  useEffect(() => {
+    if (!pick) return;
+    setPrice(toAmountString(pick.price));
+    sharesRef.current?.focus();
+  }, [pick]);
 
   const parsedPrice = parseFloat(price) || 0;
   const parsedSize = parseFloat(size) || 0;
@@ -253,6 +264,7 @@ export function OrderTicket({
           onChange={setSize}
           placeholder="0"
           error={sizeError}
+          inputRef={sharesRef}
           balancePrecision="auto"
           {...(side === "ask"
             ? { balance: yourShares, balanceLabel: "You hold" }
