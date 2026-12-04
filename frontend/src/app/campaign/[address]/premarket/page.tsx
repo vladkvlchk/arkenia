@@ -294,6 +294,8 @@ export default function PremarketPage() {
                 currentCohort={currentCohort}
                 yourShares={cohort?.yourShares ?? 0}
                 cohortShares={cohort?.totalShares}
+                orders={liveOrders}
+                onTake={setTaking}
               />
             </div>
           </div>

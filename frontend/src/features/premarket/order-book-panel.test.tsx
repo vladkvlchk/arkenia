@@ -71,6 +71,23 @@ describe("OrderBookPanel pricing", () => {
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 
+  /**
+   * Orders here never fill each other, so a bid can rest above an ask. The spread of such a
+   * book is negative: −197.81% for a bid at 200 and an ask at 1.1, a number nobody can use.
+   */
+  it("says that the prices cross instead of quoting a negative spread", () => {
+    render(<OrderBookPanel book={book({ bids: [{ price: 200, size: 0.88 }] })} />);
+
+    expect(screen.getByText("bid above ask")).toBeInTheDocument();
+    expect(screen.queryByText(/spread/)).not.toBeInTheDocument();
+  });
+
+  it("says so when the best bid equals the best ask", () => {
+    render(<OrderBookPanel book={book({ bids: [{ price: 1.3, size: 1 }] })} />);
+
+    expect(screen.getByText("bid equals ask")).toBeInTheDocument();
+  });
+
   it("still lists the resting side of a one-sided book", () => {
     render(<OrderBookPanel book={book({ asks: [] })} />);
 

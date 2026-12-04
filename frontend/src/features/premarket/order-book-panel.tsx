@@ -27,10 +27,12 @@ export function OrderBookPanel({ book }: { book?: OrderBook }) {
 
   const bestBid = book.bids[0]?.price;
   const bestAsk = book.asks[0]?.price;
+  const bothSides = bestBid !== undefined && bestAsk !== undefined;
+  // Orders here never fill each other, so a bid can sit at or above an ask. A spread
+  // computed from such a pair is zero or negative, and says nothing a person can use.
+  const crossed = bothSides && bestBid >= bestAsk;
   const spread =
-    bestBid !== undefined && bestAsk !== undefined
-      ? (((bestAsk - bestBid) / ((bestAsk + bestBid) / 2)) * 100).toFixed(2)
-      : undefined;
+    bothSides && !crossed ? (((bestAsk - bestBid) / ((bestAsk + bestBid) / 2)) * 100).toFixed(2) : undefined;
   const maxSize = Math.max(...[...book.bids, ...book.asks].map((l) => l.size));
 
   return (
@@ -48,6 +50,9 @@ export function OrderBookPanel({ book }: { book?: OrderBook }) {
         <span aria-hidden className="text-ink-faint">/</span>
         {bestAsk !== undefined && <span className="text-danger">{bestAsk.toFixed(3)}</span>}
         {spread && <span className="text-ink-subtle">spread {spread}%</span>}
+        {crossed && (
+          <span className="text-warning">{bestBid > bestAsk ? "bid above ask" : "bid equals ask"}</span>
+        )}
       </div>
     </Card>
   );

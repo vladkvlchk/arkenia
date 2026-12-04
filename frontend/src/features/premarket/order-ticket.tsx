@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatUnits, maxUint256, parseUnits } from "viem";
 import { usePublicClient, useReadContract } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
+import { CircleAlert } from "lucide-react";
 import {
   Button,
   Card,
@@ -23,7 +24,7 @@ import { toAmountString } from "@/shared/lib/amount";
 import { fmtCount, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { OrderSide } from "@/entities/market";
-import { api, type SignedOrderDto } from "@/lib/api/client";
+import { api, type ApiOrder, type SignedOrderDto } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
 import { useCampaignActions, useToken, useTokenActions } from "@/lib/hooks/campaign";
 import { campaignContract } from "@/lib/contracts";
@@ -50,6 +51,10 @@ interface OrderTicketProps {
    * does not hold is the most a bid can ever buy. Undefined until it is read.
    */
   cohortShares?: number;
+  /** The cohort's live orders, the viewer's own included. */
+  orders?: ApiOrder[];
+  /** Opens the fill dialog for an order that can be taken right away. */
+  onTake?: (order: ApiOrder) => void;
 }
 
 /**
@@ -65,6 +70,8 @@ export function OrderTicket({
   currentCohort,
   yourShares,
   cohortShares,
+  orders = [],
+  onTake,
 }: OrderTicketProps) {
   const wallet = useWallet();
   const { toast } = useToast();
@@ -128,7 +135,30 @@ export function OrderTicket({
         : `You have no ${TOKEN_SYMBOL}`
       : undefined;
 
-  const valid = connected && shareAmount > 0n && usdcAmount > 0n && !sizeError && !usdcError;
+  // Orders here never fill each other: a bid at or above an ask only waits next to it. When
+  // the ask is the viewer's own, anyone can buy from it and sell to the bid, and the viewer
+  // pays the difference. When it is someone else's, it can be bought right away instead.
+  const me = wallet.address?.toLowerCase();
+  const crossed =
+    parsedPrice > 0
+      ? orders.filter((o) =>
+          side === "bid" ? o.side === "ask" && o.price <= parsedPrice : o.side === "bid" && o.price >= parsedPrice
+        )
+      : [];
+  const bestFirst = (a: ApiOrder, b: ApiOrder) =>
+    (side === "bid" ? a.price - b.price : b.price - a.price) || a.placedAt.localeCompare(b.placedAt);
+  const ownCrossed = crossed.filter((o) => o.maker.toLowerCase() === me).sort(bestFirst)[0];
+  const takeable = crossed.filter((o) => o.maker.toLowerCase() !== me).sort(bestFirst)[0];
+
+  const ownPrice = ownCrossed?.price.toFixed(3);
+  const priceError = ownCrossed
+    ? side === "bid"
+      ? `You already sell at ${ownPrice}. Bid lower, or cancel that ask first. Otherwise someone can buy from you at ${ownPrice} and sell back to you at this price.`
+      : `You already buy at ${ownPrice}. Ask higher, or cancel that bid first. Otherwise someone can buy from you at this price and sell back to you at ${ownPrice}.`
+    : undefined;
+
+  const valid =
+    connected && shareAmount > 0n && usdcAmount > 0n && !sizeError && !usdcError && !priceError;
 
   async function submit() {
     if (!valid || !wallet.address) return;
@@ -215,6 +245,7 @@ export function OrderTicket({
           onChange={setPrice}
           suffix={TOKEN_SYMBOL}
           placeholder="1.000"
+          error={priceError}
         />
         <NumberInput
           label="Shares"
@@ -241,6 +272,31 @@ export function OrderTicket({
             </p>
           )}
         </div>
+
+        {takeable && (
+          <div
+            role="status"
+            className="space-y-3 rounded-md border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] leading-5 text-warning"
+          >
+            <div className="flex items-start gap-2.5">
+              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <p>
+                <span className="font-medium">
+                  Someone already {side === "bid" ? "sells" : "buys"} {fmtCount(takeable.remaining, "share")} at{" "}
+                  {takeable.price.toFixed(3)}.
+                </span>{" "}
+                {side === "bid"
+                  ? "Buy them now. A bid does not buy them by itself, it only waits."
+                  : "Sell to them now. An ask does not sell to them by itself, it only waits."}
+              </p>
+            </div>
+            {onTake && (
+              <Button variant="secondary" size="sm" className="w-full" onClick={() => onTake(takeable)}>
+                {side === "bid" ? "Buy" : "Sell"} at {takeable.price.toFixed(3)} {TOKEN_SYMBOL}
+              </Button>
+            )}
+          </div>
+        )}
 
         <Button className="w-full" disabled={!valid} loading={submitting} onClick={submit}>
           {step ?? (side === "bid" ? "Sign bid" : "Sign ask")}

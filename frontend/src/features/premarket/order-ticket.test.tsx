@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { WalletView } from "@/shared/lib/mock-wallet";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, type ApiOrder } from "@/lib/api/client";
 import { OrderTicket } from "./order-ticket";
 
 /**
@@ -76,6 +76,41 @@ function renderTicket(props: Partial<React.ComponentProps<typeof OrderTicket>> =
       />
     </ToastProvider>
   );
+}
+
+const OTHER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as const;
+
+/** A resting order in the cohort's book. Only what the ticket reads is realistic. */
+function order(overrides: Partial<ApiOrder> = {}): ApiOrder {
+  const side = overrides.side ?? "ask";
+  const maker = overrides.maker ?? OTHER;
+  return {
+    id: `${side}-${overrides.price ?? 1.1}`,
+    campaignAddress: CAMPAIGN,
+    cohortIndex: 2,
+    side,
+    price: 1.1,
+    size: 2,
+    filled: 0,
+    remaining: 2,
+    status: "live",
+    maker,
+    placedAt: "2026-09-08T10:00:00.000Z",
+    deadline: "2026-09-15T10:00:00.000Z",
+    fill: {
+      order: {
+        maker,
+        isSell: side === "ask",
+        cohortId: "2",
+        shareAmount: "2000000",
+        usdcAmount: "2200000",
+        nonce: "1",
+        deadline: "1789000000",
+      },
+      signature: "0xsignature",
+    },
+    ...overrides,
+  };
 }
 
 async function placeOrder(
@@ -274,6 +309,99 @@ describe("OrderTicket validation", () => {
     await user.type(screen.getByLabelText("Shares"), "100");
 
     expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+  });
+});
+
+/**
+ * Orders here never fill each other: a bid at or above an ask only waits next to it.
+ * Against the viewer's own ask that is a gift to whoever trades between the two, so the
+ * ticket refuses it. Against someone else's, the ask can be bought right away instead.
+ */
+describe("OrderTicket crossing the book", () => {
+  it("refuses a bid at or above the viewer's own ask", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1, maker: WALLET })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "200");
+    await user.type(screen.getByLabelText("Shares"), "0.88");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("You already sell at 1.100. Bid lower, or cancel that ask first.");
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeDisabled();
+
+    await user.clear(screen.getByLabelText(/Price per share/));
+    await user.type(screen.getByLabelText(/Price per share/), "1.09");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("refuses an ask at or below the viewer's own bid", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "bid", price: 0.05, maker: WALLET })] });
+
+    await user.click(screen.getByRole("tab", { name: "Sell" }));
+    await user.type(screen.getByLabelText(/Price per share/), "0.05");
+    await user.type(screen.getByLabelText("Shares"), "1");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("You already buy at 0.050. Ask higher, or cancel that bid first.");
+    expect(screen.getByRole("button", { name: "Sign ask" })).toBeDisabled();
+  });
+
+  it("offers to buy someone else's ask instead of resting a bid at its price", async () => {
+    const user = userEvent.setup();
+    const onTake = vi.fn();
+    const cheap = order({ side: "ask", price: 1.1 });
+    renderTicket({ orders: [order({ side: "ask", price: 1.3 }), cheap], onTake });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1.5");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Someone already sells 2 shares at 1.100.");
+    await user.click(screen.getByRole("button", { name: `Buy at 1.100 ${TOKEN_SYMBOL}` }));
+    expect(onTake).toHaveBeenCalledWith(cheap);
+  });
+
+  it("offers to sell to someone else's bid instead of resting an ask at its price", async () => {
+    const user = userEvent.setup();
+    const onTake = vi.fn();
+    const high = order({ side: "bid", price: 0.9 });
+    renderTicket({ orders: [order({ side: "bid", price: 0.7 }), high], onTake });
+
+    await user.click(screen.getByRole("tab", { name: "Sell" }));
+    await user.type(screen.getByLabelText(/Price per share/), "0.8");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Someone already buys 2 shares at 0.900.");
+    await user.click(screen.getByRole("button", { name: `Sell at 0.900 ${TOKEN_SYMBOL}` }));
+    expect(onTake).toHaveBeenCalledWith(high);
+  });
+
+  it("counts one share as one share", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1, remaining: 1 })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1.2");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Someone already sells 1 share at 1.100.");
+  });
+
+  // The other order may be stale or unfunded. Refusing would let anyone freeze one side of
+  // the book with a single order at an absurd price.
+  it("still lets the order rest after the offer", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1 })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1.1");
+    await user.type(screen.getByLabelText("Shares"), "1");
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign bid" })).toBeEnabled();
+  });
+
+  it("says nothing while the price leaves the other side alone", async () => {
+    const user = userEvent.setup();
+    renderTicket({ orders: [order({ side: "ask", price: 1.1 }), order({ side: "bid", price: 0.9 })] });
+
+    await user.type(screen.getByLabelText(/Price per share/), "1");
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 
