@@ -32,6 +32,7 @@ const intent = (over: Partial<OrderIntent> = {}): OrderIntent => ({
 
 const ctx = (over: Partial<Parameters<typeof assertSubmittable>[2]> = {}) => ({
   currentCohort: 3,
+  cohortShares: 10_000_000n,
   minValidNonce: 0n,
   existingOrderHashes: new Set<string>(),
   openNoncesForMaker: new Set<bigint>(),
@@ -62,6 +63,24 @@ describe("assertSubmittable", () => {
     expect(
       code(() => assertSubmittable(intent({ nonce: 1n }), "0x1", ctx({ minValidNonce: 2n })))
     ).toBe("nonce_invalidated");
+  });
+
+  // A cohort never grows: its supply is fixed when the angel withdraws. An order for more
+  // can never fill beyond the supply, it only shows depth that is not there.
+  it("rejects an order for more shares than the cohort has", () => {
+    const supply = ctx({ cohortShares: 10_000_000n });
+    expect(code(() => assertSubmittable(intent({ shareAmount: 10_000_000n }), "0x1", supply))).toBe("none");
+    expect(code(() => assertSubmittable(intent({ shareAmount: 10_000_001n }), "0x1", supply))).toBe(
+      "too_many_shares"
+    );
+    // Both sides: nobody can sell more than exists either.
+    expect(
+      code(() => assertSubmittable(intent({ isSell: false, shareAmount: 5_000_000_000n }), "0x1", supply))
+    ).toBe("too_many_shares");
+  });
+
+  it("treats a cohort it has no supply for as unknown", () => {
+    expect(code(() => assertSubmittable(intent(), "0x1", ctx({ cohortShares: null })))).toBe("unknown_cohort");
   });
 
   it("rejects duplicates by hash and by open nonce", () => {

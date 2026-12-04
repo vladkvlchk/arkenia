@@ -276,6 +276,26 @@ describe("HTTP API", () => {
       });
       expect(unknown.statusCode).toBe(404);
     });
+
+    // Cohort 1 has 400 shares, and that never changes.
+    it("rejects an order for more shares than the cohort has", async () => {
+      const tooBig = { ...order, isSell: false, nonce: "4", shareAmount: "400000001", usdcAmount: "1000000" };
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+        payload: { order: tooBig, signature: await sign(tooBig) },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe("too_many_shares");
+
+      const whole = { ...tooBig, nonce: "5", shareAmount: "400000000" };
+      const ok = await app.inject({
+        method: "POST",
+        url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+        payload: { order: whole, signature: await sign(whole) },
+      });
+      expect(ok.statusCode).toBe(201);
+    });
   });
 
   // The text signed by clients that predate signed covers. The current one, and everything about
