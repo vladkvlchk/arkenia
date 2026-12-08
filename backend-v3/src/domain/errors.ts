@@ -2,6 +2,7 @@ export type DomainErrorCode =
   | "invalid_maker"
   | "invalid_amount"
   | "unknown_cohort"
+  | "too_many_shares"
   | "unknown_campaign"
   | "order_expired"
   | "nonce_invalidated"

@@ -161,4 +161,21 @@ describe("NumberInput accessibility", () => {
       screen.getByText((text) => text.replace(/\s/g, " ") === "Balance 1 234.50")
     ).toBeInTheDocument();
   });
+
+  // Two decimals suit money, not shares: a holder of 9.999999 shares would read 10.00 and
+  // then fail to sell 10.
+  it("can show every digit of the balance", () => {
+    render(
+      <NumberInput
+        label="Shares"
+        value=""
+        onChange={vi.fn()}
+        balance={9.999999}
+        balanceLabel="You hold"
+        balancePrecision="auto"
+      />
+    );
+
+    expect(screen.getByText("You hold 9.999999")).toBeInTheDocument();
+  });
 });

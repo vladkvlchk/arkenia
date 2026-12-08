@@ -12,6 +12,11 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 export interface OrderContext {
   /** Head cohort of the campaign (orders reference existing cohorts only). */
   currentCohort: number;
+  /**
+   * Share supply of the order's cohort, null when the cohort is not indexed. It is fixed when the
+   * angel withdraws, so no order can ever fill for more: a bigger one only shows depth that is not there.
+   */
+  cohortShares: bigint | null;
   /** Contract `minValidNonce[maker]` mirror — orders below are bulk-cancelled. */
   minValidNonce: bigint;
   /** Same-maker open orders (duplicate-nonce / duplicate-hash checks). */
@@ -32,8 +37,11 @@ export function assertSubmittable(order: OrderIntent, orderHash: string, ctx: Or
     // A zero-priced order is unfillable on-chain (fillOrder reverts ZeroAmount).
     throw new DomainError("invalid_amount", "usdcAmount must be positive");
   }
-  if (order.cohortId < 1n || order.cohortId > BigInt(ctx.currentCohort)) {
+  if (order.cohortId < 1n || order.cohortId > BigInt(ctx.currentCohort) || ctx.cohortShares === null) {
     throw new DomainError("unknown_cohort", `cohort ${order.cohortId} does not exist`);
+  }
+  if (order.shareAmount > ctx.cohortShares) {
+    throw new DomainError("too_many_shares", `cohort ${order.cohortId} has only ${ctx.cohortShares} shares`);
   }
   const nowSec = BigInt(Math.floor(ctx.now.getTime() / 1000));
   if (order.deadline <= nowSec) {
