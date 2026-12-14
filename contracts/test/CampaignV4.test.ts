@@ -243,24 +243,126 @@ describe("CampaignV4", () => {
       expect(await campaign.rewardReserves()).to.equal(0);
     });
 
-    it("rejects self-fill and unsettled-maker orders", async () => {
+    it("rejects self-fill", async () => {
       const order = {
         maker: alice.address, isSell: true, cohortId: 1n,
-        shareAmount: u(10), usdcAmount: u(10), nonce: 9n, deadline: BigInt(2_000_000_000),
+        shareAmount: u(10), usdcAmount: u(10), nonce: 9n, deadline: FAR,
       };
       const sig = await signOrder(alice, order);
-      // self-fill blocked
       await expect(campaign.connect(alice).fillOrder(order, sig, u(1))).to.be.revertedWithCustomError(
         campaign, "SelfFill"
       );
-      // a fresh withdrawal desyncs the maker; order not fillable until she re-settles
+    });
+
+    it("keeps a resting order fillable after a new withdrawal (#63)", async () => {
+      const order = {
+        maker: alice.address, isSell: true, cohortId: 1n,
+        shareAmount: u(10), usdcAmount: u(10), nonce: 9n, deadline: FAR,
+      };
+      const sig = await signOrder(alice, order);
+
+      // a new cohort is born while alice's ask rests; she does not touch the contract again
+      await campaign.connect(carol).deposit(u(100)); // pool: alice 50, bob 50, carol 100
+      await campaign.connect(creator).withdraw(u(50)); // cohort 2, f = 0.25
+
+      await expect(campaign.connect(bob).fillOrder(order, sig, u(1))).to.emit(campaign, "OrderFilled");
+
+      // the fill settled both sides through cohort 1 only; cohort 2 stays lazy for both
+      expect(await campaign.settledUpTo(alice.address)).to.equal(1);
+      expect(await campaign.settledUpTo(bob.address)).to.equal(1);
+      expect(await campaign.cohortSharesOf(alice.address, 1)).to.equal(u(49));
+      expect(await campaign.cohortSharesOf(bob.address, 1)).to.equal(u(51));
+      // and nothing about cohort 2 or the pool changed for either of them
+      for (const who of [alice, bob]) {
+        expect(await campaign.cohortSharesOf(who.address, 2)).to.equal(u("12.5"));
+        expect(await campaign.refundableOf(who.address)).to.equal(u("37.5"));
+      }
+      await expectSolvent();
+    });
+
+    it("refuses an order whose maker holds a pool balance and is behind its cohort", async () => {
       await campaign.connect(carol).deposit(u(100));
-      await campaign.connect(creator).withdraw(u(50)); // currentCohort -> 2, alice now behind
+      await campaign.connect(creator).withdraw(u(50)); // cohort 2; alice is settled through 1 only
+
+      // alice's cohort-2 shares are still lazy, so a fill would make bob pay to settle them
+      const order = {
+        maker: alice.address, isSell: true, cohortId: 2n,
+        shareAmount: u(5), usdcAmount: u(5), nonce: 1n, deadline: FAR,
+      };
+      const sig = await signOrder(alice, order);
       await expect(campaign.connect(bob).fillOrder(order, sig, u(1))).to.be.revertedWithCustomError(
         campaign, "MakerNotSettled"
       );
-      await campaign.settleTo(alice.address, 2);
+
+      // anyone may settle her through the order's cohort; then the order fills
+      await campaign.connect(bob).settleTo(alice.address, 2);
       await expect(campaign.connect(bob).fillOrder(order, sig, u(1))).to.emit(campaign, "OrderFilled");
+      expect(await campaign.cohortSharesOf(alice.address, 2)).to.equal(u("11.5"));
+    });
+
+    it("fills a bid from a wallet that never deposited (#62)", async () => {
+      await campaign.connect(tom).deposit(u(100));
+      await campaign.connect(creator).withdraw(u(50)); // cohort 2
+
+      // carol never deposited: she holds no pool balance and was never settled
+      expect(await campaign.settledUpTo(carol.address)).to.equal(0);
+      const bid = {
+        maker: carol.address, isSell: false, cohortId: 1n,
+        shareAmount: u(10), usdcAmount: u(15), nonce: 1n, deadline: FAR,
+      };
+      const sig = await signOrder(carol, bid);
+
+      const aliceBefore = await usdc.balanceOf(alice.address);
+      await expect(campaign.connect(alice).fillOrder(bid, sig, u(10))).to.emit(campaign, "OrderFilled");
+
+      expect(await campaign.cohortSharesOf(carol.address, 1)).to.equal(u(10));
+      expect(await campaign.cohortSharesOf(alice.address, 1)).to.equal(u(40));
+      expect((await usdc.balanceOf(alice.address)) - aliceBefore).to.equal(u(15));
+      // an empty pool balance settles in one step, straight to the newest cohort
+      expect(await campaign.settledUpTo(carol.address)).to.equal(2);
+    });
+
+    it("never makes the taker pay for the maker's later cohorts", async () => {
+      const order = {
+        maker: alice.address, isSell: true, cohortId: 1n,
+        shareAmount: u(20), usdcAmount: u(20), nonce: 2n, deadline: FAR,
+      };
+      const sig = await signOrder(alice, order);
+
+      const first = await (await campaign.connect(bob).fillOrder(order, sig, u(10))).wait();
+
+      // 20 more cohorts are born while alice keeps a pool balance and stays settled through 1
+      await campaign.connect(tom).deposit(u(1000));
+      for (let i = 0; i < 20; i++) await campaign.connect(creator).withdraw(u(10));
+      expect(await campaign.currentCohort()).to.equal(21);
+
+      const second = await (await campaign.connect(bob).fillOrder(order, sig, u(10))).wait();
+
+      // settling alice through cohort 21 would cost ~50k gas per cohort; the fill does none of it
+      expect(await campaign.settledUpTo(alice.address)).to.equal(1);
+      expect(second!.gasUsed).to.be.lessThan(first!.gasUsed + 10_000n);
+      await expectSolvent();
+    });
+
+    it("moves shares without settling later cohorts, and settling them later changes nothing", async () => {
+      await campaign.connect(carol).deposit(u(100));
+      await campaign.connect(creator).withdraw(u(50)); // cohort 2, f = 0.25
+
+      await campaign.connect(alice).transferShares(1, carol.address, u(10));
+
+      expect(await campaign.settledUpTo(alice.address)).to.equal(1);
+      expect(await campaign.cohortSharesOf(alice.address, 1)).to.equal(u(40));
+      expect(await campaign.cohortSharesOf(alice.address, 2)).to.equal(u("12.5"));
+      expect(await campaign.refundableOf(alice.address)).to.equal(u("37.5"));
+      expect(await campaign.cohortSharesOf(carol.address, 1)).to.equal(u(10));
+      expect(await campaign.cohortSharesOf(carol.address, 2)).to.equal(u(25));
+
+      // a later full settle materialises cohort 2 and gives exactly the same numbers
+      await campaign.settleTo(alice.address, 2);
+      expect(await campaign.settledUpTo(alice.address)).to.equal(2);
+      expect(await campaign.cohortSharesOf(alice.address, 2)).to.equal(u("12.5"));
+      expect(await campaign.refundableOf(alice.address)).to.equal(u("37.5"));
+      await expectSolvent();
     });
 
     it("refuses an order signed for the V3 domain name", async () => {

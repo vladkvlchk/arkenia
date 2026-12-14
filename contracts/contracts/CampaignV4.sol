@@ -22,7 +22,10 @@ pragma solidity ^0.8.24;
   ────────────────────
   1. The role is called `creator`, not `angel` (state, modifier, error, events).
   2. `closePool()`: one-way; afterwards `deposit` reverts with `DepositsClosed`.
-  3. The EIP-712 domain name is "CampaignV4".
+  3. A share move settles both sides through the moved cohort only, not through the
+     newest one. So a new withdrawal no longer makes resting orders unfillable, and a
+     taker still never pays for a maker's settle backlog (see `fillOrder`).
+  4. The EIP-712 domain name is "CampaignV4".
 
   WHY IT SCALES
   ─────────────
@@ -302,9 +305,12 @@ contract CampaignV4 {
     if (block.timestamp > o.deadline) revert OrderExpired();
     if (o.cohortId == 0 || o.cohortId > currentCohort) revert UnknownCohort();
     if (o.nonce < minValidNonce[o.maker]) revert OrderInactive(); // bulk-cancelled
-    // Maker must be settled up to head so the taker never pays for the maker's settle backlog
-    // (and so the maker's cohort shares are materialised). Taker settles itself in `_moveShares`.
-    if (settledUpTo[o.maker] != currentCohort) revert MakerNotSettled();
+    // `_moveShares` settles both sides through `o.cohortId` only. The taker must never pay for the
+    // maker's settle backlog, so the maker's part must be O(1): either they are already settled
+    // through the order's cohort, or they hold no pool balance (which settles in one step).
+    // Cohorts born after `o.cohortId` play no part, so a new withdrawal never makes this order
+    // unfillable. The taker pays only for its own settle.
+    if (settledUpTo[o.maker] < o.cohortId && _poolBalance[o.maker] != 0) revert MakerNotSettled();
 
     bytes32 h = hashOrder(o);
     if (orderCancelled[h]) revert OrderInactive();
@@ -395,8 +401,11 @@ contract CampaignV4 {
     // letting them drain `rewardReserves` from honest holders. `fillOrder` already blocks self-fill;
     // this closes the same hole for the direct `transferShares` path.
     if (fromAddr == toAddr) revert SelfFill();
-    _settle(fromAddr);
-    _settle(toAddr);
+    // Settle both sides through cohort n only. That materialises their cohort-n shares and reward
+    // debt, which is all this move reads or writes. Later cohorts stay lazy: settling them touches
+    // only the user's pool balance and cohorts > n, so doing it now or later gives the same state.
+    settleTo(fromAddr, n);
+    settleTo(toAddr, n);
     _realizeReward(fromAddr, n);
     _realizeReward(toAddr, n);
     uint256 fromShares = _cohortShares[n][fromAddr];
