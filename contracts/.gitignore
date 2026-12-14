@@ -1,3 +1,7 @@
 
 # local deploy artifacts
 deployments/
+
+# foundry build output
+forge-out/
+forge-cache/

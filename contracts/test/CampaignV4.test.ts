@@ -124,7 +124,8 @@ describe("CampaignV4", () => {
       await campaign.connect(alice).deposit(u(100));
       await campaign.connect(bob).deposit(u(100));
       await campaign.connect(creator).withdraw(u(100)); // f = 0.5 -> C1 total 100
-      // makers must be settled up to head before their orders are fillable
+      // a maker who still holds a pool balance must be settled through the order's cohort
+      // (the site does this before it asks the wallet to sign an order)
       await campaign.settleTo(alice.address, 1);
       await campaign.settleTo(bob.address, 1);
     });
@@ -499,6 +500,25 @@ describe("CampaignV4", () => {
         campaign, "DustWithdraw"
       );
       await expect(campaign.connect(creator).withdraw(u("0.5"))).to.emit(campaign, "Withdrawn");
+    });
+
+    it("lets the last refunder take what is left when rounding left the pool short", async () => {
+      // three equal balances, then a withdrawal whose fraction does not divide evenly
+      for (const who of [alice, bob, tom]) await campaign.connect(who).deposit(u(100));
+      await campaign.connect(creator).withdraw(100_000_001n); // f = 0.333333336666…
+      // each conversion rounds down: 33_333_333 each, so the balances keep 2 units more than the pool
+      expect(await campaign.poolTotal()).to.equal(199_999_999n);
+      const balance = 66_666_667n; // 100_000_000 - 33_333_333, what each believer is owed
+      await campaign.connect(alice).refund(balance);
+      await campaign.connect(bob).refund(balance);
+      expect(await campaign.poolTotal()).to.equal(66_666_665n);
+
+      // tom asks for his whole balance; the pool pays what it has instead of reverting
+      const before = await usdc.balanceOf(tom.address);
+      await expect(campaign.connect(tom).refund(balance)).to.emit(campaign, "Refunded").withArgs(tom.address, 66_666_665n);
+      expect((await usdc.balanceOf(tom.address)) - before).to.equal(66_666_665n);
+      expect(await campaign.poolTotal()).to.equal(0);
+      await expectSolvent();
     });
 
     it("settleTo lets a backlogged user catch up in bounded chunks", async () => {
