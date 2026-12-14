@@ -34,7 +34,7 @@ async function main() {
   if (bal === 0n) {
     console.log("⚠️  Deployer has 0 ETH on Base — fund it before deploying (deploy costs gas).");
   } else {
-    console.log("✓ Key wired, deployer funded, USDC present — ready for deployV3.mainnet.ts.");
+    console.log("✓ Key wired, deployer funded, USDC present — ready for deployV4.mainnet.ts.");
   }
 }
 
