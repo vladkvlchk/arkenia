@@ -4,7 +4,7 @@ import { join } from "path";
 
 /**
  * Seeds the Base Sepolia deployment with a handful of realistic campaigns + activity so the
- * public testnet app has real on-chain data to render. The deployer signer acts as the angel
+ * public testnet app has real on-chain data to render. The deployer signer acts as the creator
  * (and, for simplicity, the sole believer) of each campaign.
  *
  *   npx hardhat run scripts/seedTestnet.ts --network baseSepolia
@@ -21,22 +21,22 @@ const PERSONAS = [
 
 async function main() {
   const file = join(__dirname, "..", "deployments", `${network.name}.json`);
-  if (!existsSync(file)) throw new Error(`No deployment book at ${file} — run deployV3 first`);
+  if (!existsSync(file)) throw new Error(`No deployment book at ${file} — run deployV4 first`);
   const book = JSON.parse(readFileSync(file, "utf8"));
-  const factoryAddr: string = book.contracts.CampaignV3Factory;
+  const factoryAddr: string = book.contracts.CampaignV4Factory;
   const tokenAddr: string = book.contracts.TestUSDC;
 
-  const [angel] = await ethers.getSigners();
-  console.log(`Network ${network.name} — angel ${angel.address}`);
+  const [creator] = await ethers.getSigners();
+  console.log(`Network ${network.name} — creator ${creator.address}`);
 
-  const factory = await ethers.getContractAt("CampaignV3Factory", factoryAddr);
+  const factory = await ethers.getContractAt("CampaignV4Factory", factoryAddr);
   const token = await ethers.getContractAt("TestUSDC", tokenAddr);
 
-  // Top up the angel's tUSDC once (faucet drips 10k).
+  // Top up the creator's tUSDC once (faucet drips 10k).
   const need = u(PERSONAS.reduce((s, p) => s + p.deposit + p.ret, 0));
-  while ((await token.balanceOf(angel.address)) < need) {
+  while ((await token.balanceOf(creator.address)) < need) {
     await (await token.faucet()).wait();
-    console.log(`faucet → ${ethers.formatUnits(await token.balanceOf(angel.address), 6)} tUSDC`);
+    console.log(`faucet → ${ethers.formatUnits(await token.balanceOf(creator.address), 6)} tUSDC`);
   }
 
   const seeded: { address: string; name: string; blurb: string }[] = [];
@@ -48,7 +48,7 @@ async function main() {
       .map((l) => { try { return factory.interface.parseLog(l as any); } catch { return null; } })
       .find((x) => x?.name === "CampaignCreated");
     const addr = ev!.args.campaign as string;
-    const campaign = await ethers.getContractAt("CampaignV3", addr);
+    const campaign = await ethers.getContractAt("CampaignV4", addr);
 
     await (await token.approve(addr, ethers.MaxUint256)).wait();
     await (await campaign.deposit(u(p.deposit))).wait();

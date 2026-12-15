@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import "./CampaignV3.sol";
+import "./CampaignV4.sol";
 
-/// @title CampaignV3Factory — minimal-proxy (EIP-1167) factory for CampaignV3.
+/// @title CampaignV4Factory — minimal-proxy (EIP-1167) factory for CampaignV4.
 /// @dev Clone + initialize happen atomically in one tx, so there is no window to
-/// front-run initialization and hijack the `angel` role. No external libraries:
+/// front-run initialization and hijack the `creator` role. No external libraries:
 /// the minimal-proxy creation code is written inline.
-contract CampaignV3Factory {
+contract CampaignV4Factory {
   address public owner;
   address public pendingOwner;
   address public immutable implementation;
   address[] public campaigns;
   mapping(address => bool) public allowedTokens;
 
-  event CampaignCreated(address indexed campaign, address indexed angel, address indexed token);
+  event CampaignCreated(address indexed campaign, address indexed creator, address indexed token);
   event TokenAllowed(address indexed token, bool allowed);
   event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
   event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
@@ -39,7 +39,7 @@ contract CampaignV3Factory {
   function createCampaign(address token) external returns (address campaign) {
     if (!allowedTokens[token]) revert TokenNotAllowed();
     campaign = _clone(implementation);
-    CampaignV3(campaign).initialize(msg.sender, token);
+    CampaignV4(campaign).initialize(msg.sender, token);
     campaigns.push(campaign);
     emit CampaignCreated(campaign, msg.sender, token);
   }

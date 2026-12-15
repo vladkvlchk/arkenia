@@ -1,14 +1,15 @@
 import { ethers, network } from "hardhat";
-import { writeFileSync, mkdirSync, existsSync } from "fs";
+import { writeFileSync, readFileSync, mkdirSync, existsSync } from "fs";
 import { join } from "path";
 
 /**
- * Deploys the CampaignV3 MAINNET stack on Base:
- *   CampaignV3 implementation → CampaignV3Factory → whitelist canonical USDC.
- * NO test token, NO faucet, NO seed — this handles REAL funds. Writes deployments/base.json.
+ * Deploys the CampaignV4 MAINNET stack on Base:
+ *   CampaignV4 implementation → CampaignV4Factory → allow canonical USDC.
+ * NO test token, NO faucet, NO seed — this handles REAL funds. Adds the V4 entries to
+ * deployments/base.json and keeps the older ones.
  *
  * Usage (contracts/.env needs a FUNDED mainnet DEPLOYER_KEY + BASE_RPC_URL + BASESCAN_API_KEY):
- *   npx hardhat run scripts/deployV3.mainnet.ts --network base
+ *   npx hardhat run scripts/deployV4.mainnet.ts --network base
  *   npx hardhat verify --network base <impl>
  *   npx hardhat verify --network base <factory> <impl>
  */
@@ -26,49 +27,53 @@ async function main() {
 
   const [deployer] = await ethers.getSigners();
   const bal = await ethers.provider.getBalance(deployer.address);
-  console.log("━━━ CampaignV3 · Base MAINNET deploy (REAL FUNDS) ━━━");
+  console.log("━━━ CampaignV4: Base MAINNET deploy (REAL FUNDS) ━━━");
   console.log(`Deployer: ${deployer.address} (${ethers.formatEther(bal)} ETH)`);
   if (bal === 0n) throw new Error("Deployer has 0 ETH on Base — fund it before deploying.");
 
-  // Sanity: the whitelist target must be a real contract on this chain.
+  // Sanity: the token to allow must be a real contract on this chain.
   if ((await ethers.provider.getCode(USDC_BASE)) === "0x") {
     throw new Error(`No contract at USDC ${USDC_BASE} on chainId ${chainId} — wrong network?`);
   }
-  console.log(`USDC (whitelist target): ${USDC_BASE}`);
+  console.log(`USDC (to allow): ${USDC_BASE}`);
 
   // 1. Implementation (locked; never initialized directly).
-  const impl = await (await ethers.getContractFactory("CampaignV3")).deploy();
+  const impl = await (await ethers.getContractFactory("CampaignV4")).deploy();
   await impl.waitForDeployment();
   const implAddr = await impl.getAddress();
-  console.log("CampaignV3 impl:", implAddr);
+  console.log("CampaignV4 impl:", implAddr);
 
   // 2. Factory.
-  const factory = await (await ethers.getContractFactory("CampaignV3Factory")).deploy(implAddr);
+  const factory = await (await ethers.getContractFactory("CampaignV4Factory")).deploy(implAddr);
   await factory.waitForDeployment();
   const factoryAddr = await factory.getAddress();
-  console.log("CampaignV3Factory:", factoryAddr);
+  console.log("CampaignV4Factory:", factoryAddr);
 
-  // 3. Whitelist canonical USDC.
+  // 3. Allow canonical USDC.
   await (await factory.setToken(USDC_BASE, true)).wait();
-  console.log("Whitelisted USDC on factory");
+  console.log("Allowed USDC on the factory");
 
-  // 4. Address book.
+  // 4. Address book: older entries stay, the V4 ones are added.
+  const dir = join(__dirname, "..", "deployments");
+  const file = join(dir, "base.json");
+  const previous = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { contracts: {} };
   const book = {
     network: network.name,
     chainId,
     deployedAt: new Date().toISOString(),
     deployer: deployer.address,
     contracts: {
-      CampaignV3Factory: factoryAddr,
-      CampaignV3Implementation: implAddr,
+      ...previous.contracts,
+      CampaignV4Factory: factoryAddr,
+      CampaignV4Implementation: implAddr,
       USDC: USDC_BASE,
     },
   };
-  const dir = join(__dirname, "..", "deployments");
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "base.json"), JSON.stringify(book, null, 2));
+  writeFileSync(file, JSON.stringify(book, null, 2));
   console.log("\nAddress book → deployments/base.json");
   console.log(JSON.stringify(book.contracts, null, 2));
+  console.log(`\nFactory deploy block: ${await ethers.provider.getBlockNumber()} (START_BLOCK for the server)`);
 
   console.log("\nNext — verify on Basescan:");
   console.log(`  npx hardhat verify --network base ${implAddr}`);

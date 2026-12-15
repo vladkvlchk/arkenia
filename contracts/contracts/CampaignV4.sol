@@ -2,19 +2,30 @@
 pragma solidity ^0.8.24;
 
 /*
-  CampaignV3 — pool-of-deposits with mint-on-withdrawal cohorts + on-chain premarket.
+  CampaignV4 — pool-of-deposits with mint-on-withdrawal cohorts + on-chain premarket.
 
   MENTAL MODEL (matches the Akrenia whiteboard exactly)
   ─────────────────────────────────────────────────────
   • Believers deposit USDC into ONE shared pool. Their pool balance is fully
-    refundable, any time, 1:1 — until the angel actually takes it.
-  • When the angel WITHDRAWS `amount`, cohort shares are born: a fraction
+    refundable, any time, 1:1 — until the creator actually takes it.
+  • When the creator WITHDRAWS `amount`, cohort shares are born: a fraction
     f = amount / poolTotal of EVERY depositor's current pool balance converts into
     shares of a brand-new cohort C_n. The un-taken remainder stays refundable.
-  • The angel returns profit to ONE cohort (returnFunds) or uniformly per share
+  • The creator returns profit to ONE cohort (returnFunds) or uniformly per share
     across ALL cohorts (returnFundsToAll). Believers claim it as USDC.
   • Cohort shares are transferable and tradeable on a built-in premarket:
     EIP-712 signed orders, filled peer-to-peer on-chain (partial fills supported).
+  • The creator can close the pool for good (closePool). A closed pool takes no new
+    deposits; refunds, withdrawals, returns, claims and the premarket keep working.
+
+  WHAT CHANGED FROM V3
+  ────────────────────
+  1. The role is called `creator`, not `angel` (state, modifier, error, events).
+  2. `closePool()`: one-way; afterwards `deposit` reverts with `DepositsClosed`.
+  3. A share move settles both sides through the moved cohort only, not through the
+     newest one. So a new withdrawal no longer makes resting orders unfillable, and a
+     taker still never pays for a maker's settle backlog (see `fillOrder`).
+  4. The EIP-712 domain name is "CampaignV4".
 
   WHY IT SCALES
   ─────────────
@@ -40,7 +51,7 @@ interface IERC20 {
   function balanceOf(address account) external view returns (uint256);
 }
 
-contract CampaignV3 {
+contract CampaignV4 {
   // ─────────────────────────── fixed-point ───────────────────────────
   uint256 private constant RAY = 1e27;
   // secp256k1 half-order, for EIP-2 low-s signature malleability protection
@@ -48,7 +59,7 @@ contract CampaignV3 {
 
   // ─────────────────────────── errors ───────────────────────────
   error AlreadyInitialized();
-  error NotAngel();
+  error NotCreator();
   error ZeroAddress();
   error ZeroAmount();
   error Reentrancy();
@@ -67,9 +78,10 @@ contract CampaignV3 {
   error MakerNotSettled();
   error SelfFill();
   error TokenNotContract();
+  error DepositsClosed();
 
   // ─────────────────────────── events ───────────────────────────
-  event Initialized(address indexed angel, address indexed token);
+  event Initialized(address indexed creator, address indexed token);
   event Deposited(address indexed believer, uint256 amount);
   event Refunded(address indexed believer, uint256 amount);
   event Withdrawn(uint256 indexed cohortId, uint256 amount, uint256 fractionRay);
@@ -81,11 +93,14 @@ contract CampaignV3 {
   event OrderCancelled(bytes32 indexed orderHash, address indexed maker);
   event OrdersInvalidated(address indexed maker, uint256 minValidNonce);
   event Settled(address indexed user, uint256 uptoCohort);
+  event PoolClosed();
 
   // ─────────────────────────── config ───────────────────────────
-  address public angel;
+  address public creator;
   IERC20 public token;
   bool private _initialized;
+  /// @notice One-way: once true, the pool never takes deposits again.
+  bool public poolClosed;
   uint256 private _lock;
   bytes32 public DOMAIN_SEPARATOR;
 
@@ -131,8 +146,8 @@ contract CampaignV3 {
   uint256 private constant MIN_WITHDRAW_BPS = 10_000; // 0.01% of pool
 
   // ─────────────────────────── modifiers ───────────────────────────
-  modifier onlyAngel() {
-    if (msg.sender != angel) revert NotAngel();
+  modifier onlyCreator() {
+    if (msg.sender != creator) revert NotCreator();
     _;
   }
 
@@ -148,30 +163,31 @@ contract CampaignV3 {
     _initialized = true;
   }
 
-  function initialize(address _angel, address _token) external {
+  function initialize(address _creator, address _token) external {
     if (_initialized) revert AlreadyInitialized();
-    if (_angel == address(0) || _token == address(0)) revert ZeroAddress();
+    if (_creator == address(0) || _token == address(0)) revert ZeroAddress();
     uint256 codeSize;
     assembly { codeSize := extcodesize(_token) }
     if (codeSize == 0) revert TokenNotContract(); // guards against a misconfigured EOA token
     _initialized = true;
-    angel = _angel;
+    creator = _creator;
     token = IERC20(_token);
     DOMAIN_SEPARATOR = keccak256(
       abi.encode(
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-        keccak256("CampaignV3"),
+        keccak256("CampaignV4"),
         keccak256("1"),
         block.chainid,
         address(this)
       )
     );
-    emit Initialized(_angel, _token);
+    emit Initialized(_creator, _token);
   }
 
   // ═══════════════════════════ believer actions ═══════════════════════════
 
   function deposit(uint256 amount) external nonReentrant {
+    if (poolClosed) revert DepositsClosed();
     if (amount == 0) revert ZeroAmount();
     _settle(msg.sender);
     _poolBalance[msg.sender] += amount;
@@ -203,7 +219,7 @@ contract CampaignV3 {
     }
     // Clamp to reserves: cross-cohort conversion dust can make Σ owed exceed Σ returned by a few
     // base units; without this the last claimant would revert. Unpaid remainder stays claimable
-    // once the angel returns more funds. Solvency preserved either way.
+    // once the creator returns more funds. Solvency preserved either way.
     uint256 owed = _accruedReward[msg.sender];
     if (owed > rewardReserves) owed = rewardReserves;
     if (owed == 0) revert ZeroAmount();
@@ -220,13 +236,22 @@ contract CampaignV3 {
     _moveShares(cohortId, msg.sender, to, amount);
   }
 
-  // ═══════════════════════════ angel actions ═══════════════════════════
+  // ═══════════════════════════ creator actions ═══════════════════════════
 
-  function withdraw(uint256 amount) external onlyAngel nonReentrant {
+  /// @notice Close the pool for good. A closed pool takes no new deposits. Nothing else stops:
+  /// believers can still refund what the creator has not taken, the creator can still withdraw
+  /// and return funds, and claims, transfers and the premarket work as before.
+  function closePool() external onlyCreator {
+    if (poolClosed) revert DepositsClosed();
+    poolClosed = true;
+    emit PoolClosed();
+  }
+
+  function withdraw(uint256 amount) external onlyCreator nonReentrant {
     if (amount == 0) revert ZeroAmount();
     uint256 pool = poolTotal;
     if (amount > pool) revert InsufficientPool();
-    // Each withdrawal mints a cohort; require a meaningful slice (>= 0.01% of pool) so the angel
+    // Each withdrawal mints a cohort; require a meaningful slice (>= 0.01% of pool) so the creator
     // cannot spam thousands of dust cohorts to inflate everyone's settle cost past the gas limit.
     if (amount * MIN_WITHDRAW_BPS < pool) revert DustWithdraw();
 
@@ -238,11 +263,11 @@ contract CampaignV3 {
     globalAccAtBirthRay[n] = globalAccRay;
 
     poolTotal = pool - amount;
-    _push(angel, amount);
+    _push(creator, amount);
     emit Withdrawn(n, amount, f);
   }
 
-  function returnFunds(uint256 amount, uint256 cohortId) external onlyAngel nonReentrant {
+  function returnFunds(uint256 amount, uint256 cohortId) external onlyCreator nonReentrant {
     if (amount == 0) revert ZeroAmount();
     if (cohortId == 0 || cohortId > currentCohort) revert UnknownCohort();
     uint256 shares = totalCohortShares[cohortId];
@@ -253,7 +278,7 @@ contract CampaignV3 {
     emit FundsReturned(cohortId, amount);
   }
 
-  function returnFundsToAll(uint256 amount) external onlyAngel nonReentrant {
+  function returnFundsToAll(uint256 amount) external onlyCreator nonReentrant {
     if (amount == 0) revert ZeroAmount();
     uint256 shares = totalShares;
     if (shares == 0) revert EmptyCohort();
@@ -280,9 +305,12 @@ contract CampaignV3 {
     if (block.timestamp > o.deadline) revert OrderExpired();
     if (o.cohortId == 0 || o.cohortId > currentCohort) revert UnknownCohort();
     if (o.nonce < minValidNonce[o.maker]) revert OrderInactive(); // bulk-cancelled
-    // Maker must be settled up to head so the taker never pays for the maker's settle backlog
-    // (and so the maker's cohort shares are materialised). Taker settles itself in `_moveShares`.
-    if (settledUpTo[o.maker] != currentCohort) revert MakerNotSettled();
+    // `_moveShares` settles both sides through `o.cohortId` only. The taker must never pay for the
+    // maker's settle backlog, so the maker's part must be O(1): either they are already settled
+    // through the order's cohort, or they hold no pool balance (which settles in one step).
+    // Cohorts born after `o.cohortId` play no part, so a new withdrawal never makes this order
+    // unfillable. The taker pays only for its own settle.
+    if (settledUpTo[o.maker] < o.cohortId && _poolBalance[o.maker] != 0) revert MakerNotSettled();
 
     bytes32 h = hashOrder(o);
     if (orderCancelled[h]) revert OrderInactive();
@@ -373,8 +401,11 @@ contract CampaignV3 {
     // letting them drain `rewardReserves` from honest holders. `fillOrder` already blocks self-fill;
     // this closes the same hole for the direct `transferShares` path.
     if (fromAddr == toAddr) revert SelfFill();
-    _settle(fromAddr);
-    _settle(toAddr);
+    // Settle both sides through cohort n only. That materialises their cohort-n shares and reward
+    // debt, which is all this move reads or writes. Later cohorts stay lazy: settling them touches
+    // only the user's pool balance and cohorts > n, so doing it now or later gives the same state.
+    settleTo(fromAddr, n);
+    settleTo(toAddr, n);
     _realizeReward(fromAddr, n);
     _realizeReward(toAddr, n);
     uint256 fromShares = _cohortShares[n][fromAddr];
