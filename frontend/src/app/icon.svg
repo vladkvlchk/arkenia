@@ -1,22 +1,19 @@
 <svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Arkenia">
   <!--
-    Arkenia mark — the brand's black primary button as a monogram.
-    A Roman archway whose two piers + crossbar also read as an "A".
-    Theme-adaptive (mirrors {button.primary}: ink tile / paper mark in light,
-    near-white tile / ink mark in dark). Monochrome by design; the reserved
-    gold is intentionally not used here.
+    The mark (shared/ui/logo-mark.tsx), drawn again for a tab: wider and heavier, with every stem on whole
+    pixels of a retina screen, or its two lines run together. The colours are the primary button of the landing,
+    the other way round at night.
   -->
   <style>
-    :root { --tile: #16191d; --mark: #fbfcff; }
+    :root { --tile: #272727; --mark: #fcfcfc; }
     @media (prefers-color-scheme: dark) {
-      :root { --tile: #e9ecf1; --mark: #121317; }
+      :root { --tile: #f2f2f2; --mark: #272727; }
     }
   </style>
   <rect width="32" height="32" rx="7" fill="var(--tile)" />
   <path
     fill="var(--mark)"
-    fill-rule="nonzero"
-    d="M7 26 L7 14 A9 9 0 0 1 25 14 L25 26 L21 26 L21 14 A5 5 0 0 0 11 14 L11 26 Z
-       M11 18.5 L21 18.5 L21 21.5 L11 21.5 Z"
+    d="M4 29V27.5L6 27V14.2C6 6.08 10.09 3 15.75 3C21.7 3 26 6.08 26 14.2V27L28 27.5V29H23V14.2C23 7.89 19.89 5.5 15.6 5.5C11.19 5.5 8 7.89 8 14.2V29Z
+       M10 21V14.2C10 9.7 12.2 8 15.25 8C18.59 8 21 9.7 21 14.2V29H18V14.2C18 11.52 16.78 10.5 15.1 10.5C13.3 10.5 12 11.52 12 14.2V19H16V21Z"
   />
 </svg>
