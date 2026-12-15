@@ -80,7 +80,7 @@
 
   body {
     @apply bg-bg text-ink;
-    font-family: var(--font-hanken), system-ui, sans-serif;
+    font-family: var(--font-sans), system-ui, sans-serif;
     /* Figures line up in columns. Hanken's digits do so anyway, the serif's only when asked. */
     font-variant-numeric: tabular-nums;
   }
@@ -88,7 +88,7 @@
   /* Editorial headlines are serif (the manuscript voice); card titles stay sans. */
   h1,
   h2 {
-    font-family: var(--font-baskervville), Georgia, serif;
+    font-family: var(--font-serif), Georgia, serif;
     font-weight: 400; /* the only one there is: browsers smear it into anything bolder */
     letter-spacing: -0.01em;
   }
