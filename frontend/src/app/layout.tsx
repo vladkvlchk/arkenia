@@ -4,6 +4,7 @@ import { Providers } from "@/components/Providers";
 import { WalletProvider } from "@/shared/lib/mock-wallet";
 import { ToastProvider } from "@/shared/ui";
 import { SiteHeader, SiteFooter, TestnetBanner } from "@/widgets";
+import { SiteFrame } from "./site-frame";
 import { DetailsSync } from "@/features/details/details-sync";
 import "@/globals.css";
 
@@ -11,14 +12,14 @@ import "@/globals.css";
 const baskervville = Baskervville({
   subsets: ["latin"],
   weight: "400",
-  variable: "--font-baskervville",
+  variable: "--font-serif",
 });
 
 // Everything else, figures too: its digits are all of one width, so they line up in columns.
 const hanken = Hanken_Grotesk({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-hanken",
+  variable: "--font-sans",
 });
 
 export const metadata: Metadata = {
@@ -53,9 +54,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <div className="flex min-h-screen flex-col">
                 <TestnetBanner />
                 <DetailsSync />
-                <SiteHeader />
-                <main className="flex-1">{children}</main>
-                <SiteFooter />
+                <SiteFrame header={<SiteHeader />} footer={<SiteFooter />}>
+                  {children}
+                </SiteFrame>
               </div>
             </ToastProvider>
           </WalletProvider>
