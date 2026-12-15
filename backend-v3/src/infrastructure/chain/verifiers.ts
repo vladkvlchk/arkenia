@@ -1,8 +1,8 @@
 /**
  * Signature verification over viem. Orders are pure crypto with no network calls; personal
  * signatures ask the chain only when the signer may be a contract wallet.
- * The EIP-712 domain matches CampaignV3.initialize exactly:
- * name "CampaignV3", version "1", chainId, verifyingContract = the clone.
+ * The EIP-712 domain matches CampaignV4.initialize exactly:
+ * name "CampaignV4", version "1", chainId, verifyingContract = the clone.
  */
 
 import {
@@ -30,7 +30,7 @@ export const ORDER_TYPES = {
 
 export function orderDomain(chainId: number, campaign: Address) {
   return {
-    name: "CampaignV3",
+    name: "CampaignV4",
     version: "1",
     chainId,
     verifyingContract: getAddress(campaign),

@@ -1,5 +1,5 @@
 /**
- * Pure projection math — an exact off-chain replay of CampaignV3's accounting.
+ * Pure projection math — an exact off-chain replay of CampaignV4's accounting.
  *
  * The contract settles believers LAZILY: a withdrawal stores one fraction f_n and
  * every believer's cohort shares materialise the next time the contract touches

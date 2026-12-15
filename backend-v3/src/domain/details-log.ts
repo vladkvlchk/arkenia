@@ -1,5 +1,5 @@
 /**
- * The log of a campaign's details: every version its angel signed, and what each one changed.
+ * The log of a campaign's details: every version its creator signed, and what each one changed.
  * Believers decide on the strength of these words, so they can see when the words were changed.
  */
 

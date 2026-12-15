@@ -9,7 +9,7 @@ export type DomainErrorCode =
   | "duplicate_order"
   | "duplicate_nonce"
   | "invalid_signature"
-  | "not_angel"
+  | "not_creator"
   | "stale_auth"
   | "superseded"
   | "too_many_changes"

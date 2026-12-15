@@ -22,6 +22,13 @@
       "when": 1796287053510,
       "tag": "0002_campaign_metadata_log",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797321780781,
+      "tag": "0003_campaign_v4",
+      "breakpoints": true
     }
   ]
 }

@@ -65,7 +65,7 @@ describe("assertSubmittable", () => {
     ).toBe("nonce_invalidated");
   });
 
-  // A cohort never grows: its supply is fixed when the angel withdraws. An order for more
+  // A cohort never grows: its supply is fixed when the creator withdraws. An order for more
   // can never fill beyond the supply, it only shows depth that is not there.
   it("rejects an order for more shares than the cohort has", () => {
     const supply = ctx({ cohortShares: 10_000_000n });

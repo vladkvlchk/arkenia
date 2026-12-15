@@ -64,7 +64,7 @@ export class DrizzleProjectionStore implements ProjectionStore {
   async getCampaign(address: Address): Promise<CampaignState | null> {
     const rows = await this.db.select().from(t.campaigns).where(eq(t.campaigns.address, address));
     const r = rows[0];
-    return r ? { ...r, address: r.address as Address, angel: r.angel as Address, token: r.token as Address } : null;
+    return r ? { ...r, address: r.address as Address, creator: r.creator as Address, token: r.token as Address } : null;
   }
 
   async upsertCampaign(c: CampaignState): Promise<void> {

@@ -164,6 +164,8 @@ export class ChainSync {
       case "OrdersInvalidated":
         await store.setMinValidNonce(event.campaign, event.maker, event.minValidNonce);
         return store.invalidateOpenOrdersBelow(event.campaign, event.maker, event.minValidNonce);
+      case "PoolClosed":
+        return this.onPoolClosed(store, event);
     }
   }
 
@@ -176,7 +178,7 @@ export class ChainSync {
     await store.upsertCampaign({
       address: e.campaign,
       chainId: this.cfg.chainId,
-      angel: e.angel,
+      creator: e.creator,
       token: e.token,
       createdAt: e.blockTime,
       createdBlock: e.blockNumber,
@@ -188,6 +190,7 @@ export class ChainSync {
       lifetimeDeposited: 0n,
       lifetimeReturned: 0n,
       believers: 0,
+      poolClosed: false,
     });
   }
 
@@ -239,7 +242,7 @@ export class ChainSync {
     });
     await store.upsertCohort(result.cohort);
     await store.upsertCampaign(result.campaign);
-    await store.insertActivity(activity(e, "withdraw", campaign.angel, e.amount, Number(e.cohortId)));
+    await store.insertActivity(activity(e, "withdraw", campaign.creator, e.amount, Number(e.cohortId)));
   }
 
   private async onFundsReturned(store: ProjectionStore, e: Extract<ChainEvent, { name: "FundsReturned" }>) {
@@ -249,7 +252,7 @@ export class ChainSync {
     const result = applyFundsReturned(campaign, cohort, e.amount);
     await store.upsertCohort(result.cohort);
     await store.upsertCampaign(result.campaign);
-    await store.insertActivity(activity(e, "return", campaign.angel, e.amount, Number(e.cohortId)));
+    await store.insertActivity(activity(e, "return", campaign.creator, e.amount, Number(e.cohortId)));
   }
 
   private async onFundsReturnedToAll(
@@ -261,7 +264,15 @@ export class ChainSync {
     const result = applyFundsReturnedToAll(campaign, cohorts, e.amount);
     for (const cohort of result.cohorts) await store.upsertCohort(cohort);
     await store.upsertCampaign(result.campaign);
-    await store.insertActivity(activity(e, "return", campaign.angel, e.amount));
+    await store.insertActivity(activity(e, "return", campaign.creator, e.amount));
+  }
+
+  /** One-way on-chain: once closed, the pool takes no deposits. Everything else keeps working. */
+  private async onPoolClosed(store: ProjectionStore, e: Extract<ChainEvent, { name: "PoolClosed" }>) {
+    const campaign = await this.mustCampaign(store, e.campaign);
+    campaign.poolClosed = true;
+    await store.upsertCampaign(campaign);
+    await store.insertActivity(activity(e, "close", campaign.creator, 0n));
   }
 
   private async onSettled(store: ProjectionStore, e: Extract<ChainEvent, { name: "Settled" }>) {

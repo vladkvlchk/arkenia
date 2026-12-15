@@ -5,9 +5,9 @@
  * Scenario (6-decimal units, RAY fractions):
  *   b1  CampaignCreated
  *   b2  A deposits 1 000; B deposits 3 000            → pool 4 000
- *   b3  angel withdraws 400 (10%) → cohort 1           → pool 3 600
+ *   b3  creator withdraws 400 (10%) → cohort 1           → pool 3 600
  *   b4  A touches → Settled(A,1): 100 → c1; deposits 100 → pool 3 700, A bal 1 000
- *   b5  angel returns 40 to c1                         → acc 0.1/share
+ *   b5  creator returns 40 to c1                         → acc 0.1/share
  *   b6  A claims 10 (100/400 of 40)
  *   b7  A transfers 40 c1-shares to CU (Settled(CU,1) first)
  */
@@ -26,7 +26,7 @@ import { createTestDb } from "../helpers/db.js";
 import { addr, CHAIN_ID, EventScript, FakeChainSource, USDC } from "../helpers/fake-chain.js";
 
 const CAMPAIGN = addr(0xc0);
-const ANGEL = addr(0xa0);
+const CREATOR = addr(0xa0);
 const TOKEN = addr(0x70);
 const A = addr(0xaa);
 const B = addr(0xbb);
@@ -36,7 +36,7 @@ const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
 function lifecycleScript(): EventScript {
   const s = new EventScript();
-  s.nextBlock().emit({ name: "CampaignCreated", campaign: CAMPAIGN, angel: ANGEL, token: TOKEN });
+  s.nextBlock().emit({ name: "CampaignCreated", campaign: CAMPAIGN, creator: CREATOR, token: TOKEN });
   s.nextBlock()
     .emit({ name: "Deposited", campaign: CAMPAIGN, believer: A, amount: 1000n * USDC })
     .emit({ name: "Deposited", campaign: CAMPAIGN, believer: B, amount: 3000n * USDC });
@@ -102,6 +102,7 @@ describe("indexer lifecycle projection", () => {
     expect(c!.lifetimeDeposited).toBe(4100n * USDC);
     expect(c!.lifetimeReturned).toBe(40n * USDC);
     expect(c!.believers).toBe(3); // A, B, CU
+    expect(c!.poolClosed).toBe(false); // nobody closed it
   });
 
   it("mirrors the cohort accumulator state", async () => {
@@ -173,7 +174,7 @@ describe("premarket event projection", () => {
       await orders.insertOrder({ ...base, orderHash: "0x02", nonce: 3n });
 
       const s = new EventScript();
-      s.nextBlock().emit({ name: "CampaignCreated", campaign: CAMPAIGN, angel: ANGEL, token: TOKEN });
+      s.nextBlock().emit({ name: "CampaignCreated", campaign: CAMPAIGN, creator: CREATOR, token: TOKEN });
       s.nextBlock().emit({
         name: "OrderFilled",
         campaign: CAMPAIGN,
@@ -208,6 +209,41 @@ describe("premarket event projection", () => {
       expect(trades[0]!.usdc).toBe(48n * USDC);
 
       expect(await orders.getMinValidNonce(CAMPAIGN, A)).toBe(4n);
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe("closing the pool", () => {
+  it("marks the pool closed, logs the creator as closer, and keeps it so on replay", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const s = new EventScript();
+      s.nextBlock().emit({ name: "CampaignCreated", campaign: CAMPAIGN, creator: CREATOR, token: TOKEN });
+      s.nextBlock().emit({ name: "Deposited", campaign: CAMPAIGN, believer: A, amount: 100n * USDC });
+      s.nextBlock().emit({ name: "PoolClosed", campaign: CAMPAIGN });
+      // Refunds still work after the close, and the mirror follows them.
+      s.nextBlock().emit({ name: "Refunded", campaign: CAMPAIGN, believer: A, amount: 100n * USDC });
+
+      const sync = new ChainSync(
+        new FakeChainSource(s.events, s.headBlock, addr(0xfa)),
+        new DrizzleUnitOfWork(db),
+        { chainId: CHAIN_ID, factoryAddress: addr(0xfa), confirmations: 0, blockRange: 2, startBlock: 1n },
+        silent
+      );
+      await syncAll(sync);
+
+      const store = new DrizzleProjectionStore(db);
+      const closes = async () => (await db.query.activity.findMany()).filter((r) => r.type === "close");
+      expect((await store.getCampaign(CAMPAIGN))!.poolClosed).toBe(true);
+      expect((await store.getCampaign(CAMPAIGN))!.poolTotal).toBe(0n);
+      expect(await closes()).toEqual([expect.objectContaining({ actor: CREATOR, amount: 0n })]);
+
+      await new DrizzleUnitOfWork(db).withTransaction((tx) => tx.setCursor(CHAIN_ID, 0n));
+      await syncAll(sync);
+      expect((await store.getCampaign(CAMPAIGN))!.poolClosed).toBe(true);
+      expect(await closes()).toHaveLength(1);
     } finally {
       await close();
     }

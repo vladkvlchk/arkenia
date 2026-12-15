@@ -29,7 +29,7 @@ export function registerMetadataRoutes(app: FastifyInstance, deps: HttpDeps, dto
     }
   );
 
-  /** What the angel has changed, and when. Every version carries the signature that proves it. */
+  /** What the creator has changed, and when. Every version carries the signature that proves it. */
   app.get<{ Params: { address: string }; Querystring: Record<string, string> }>(
     "/api/v3/campaigns/:address/metadata/history",
     async (req, reply) => {
@@ -42,7 +42,7 @@ export function registerMetadataRoutes(app: FastifyInstance, deps: HttpDeps, dto
   );
 
   /**
-   * Angel-signed name and description.
+   * Creator-signed name and description.
    * - application/json: the fields, with `cover` naming the image by its hash;
    * - multipart/form-data: the same fields and the image itself, for clients that predate the
    *   `cover` field. Remove once no deployed frontend uses it.
@@ -88,7 +88,7 @@ export function registerMetadataRoutes(app: FastifyInstance, deps: HttpDeps, dto
   void app.register(async (scope) => {
     scope.addContentTypeParser(/^image\//, { parseAs: "buffer" }, (_req, body, done) => done(null, body));
 
-    /** The image itself, as the raw request body. It must match the hash the angel signed. */
+    /** The image itself, as the raw request body. It must match the hash the creator signed. */
     scope.put<{ Params: { address: string } }>(
       "/api/v3/campaigns/:address/cover",
       { bodyLimit: deps.maxCoverBytes + COVER_BODY_SLACK },
