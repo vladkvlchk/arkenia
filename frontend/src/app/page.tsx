@@ -17,14 +17,14 @@ const STEPS = [
   },
   {
     title: "Cohorts",
-    body: "When the angel deploys capital, a cohort is minted and your pool balance converts pro-rata into its shares.",
-    example: "The angel deploys 60\u00a0000 as cohort 4. Your other 4\u00a0000 stay refundable.",
+    body: "When the creator deploys capital, a cohort is minted and your pool balance converts pro-rata into its shares.",
+    example: "The creator deploys 60\u00a0000 as cohort 4. Your other 4\u00a0000 stay refundable.",
     amount: "6\u00a0000 shares",
   },
   {
     title: "Returns",
-    body: "The angel returns profit to cohorts. Your share is claimable immediately, accounted onchain, to the unit.",
-    example: "The angel returns 18\u00a0000 to cohort 4. You hold a tenth of its shares.",
+    body: "The creator returns profit to cohorts. Your share is claimable immediately, accounted onchain, to the unit.",
+    example: "The creator returns 18\u00a0000 to cohort 4. You hold a tenth of its shares.",
     amount: `+1\u00a0800.00 ${TOKEN_SYMBOL}`,
     gain: true,
   },

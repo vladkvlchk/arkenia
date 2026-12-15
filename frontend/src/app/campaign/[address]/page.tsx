@@ -28,7 +28,7 @@ import { useApiCampaignActivity } from "@/lib/hooks/api";
 import { DepositPanel } from "@/features/believer/deposit-panel";
 import { PositionCard } from "@/features/believer/position-card";
 import { CohortHoldings } from "@/features/believer/cohort-holdings";
-import { AngelConsole } from "@/features/angel/angel-console";
+import { CreatorConsole } from "@/features/creator/creator-console";
 import { DetailsHistory } from "@/features/details/details-history";
 import { DetailsStatus } from "@/features/details/details-status";
 import { EditDetailsDialog } from "@/features/details/edit-details-dialog";
@@ -50,8 +50,8 @@ export default function CampaignPage() {
   const { data: activity } = useApiCampaignActivity(address);
 
   const yourPool = position ? Number(formatUnits(position.refundable, 6)) : 0;
-  const isAngel =
-    !!wallet.address && !!campaign && wallet.address.toLowerCase() === campaign.angel.address.toLowerCase();
+  const isCreator =
+    !!wallet.address && !!campaign && wallet.address.toLowerCase() === campaign.creator.address.toLowerCase();
 
   if (isLoading && !campaign) {
     return (
@@ -107,15 +107,15 @@ export default function CampaignPage() {
               <h1 className="text-3xl leading-tight text-ink">
                 {campaign.name}
               </h1>
-              <CampaignStatusBadge status={campaign.status} />
+              <CampaignStatusBadge status={campaign.status} poolClosed={campaign.poolClosed} />
             </div>
             <p className="mt-1 max-w-[64ch] text-[13px] leading-5 text-ink-muted">
               {campaign.description}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-subtle">
               <span className="flex items-center gap-1.5">
-                Angel
-                <AddressChip address={campaign.angel.address} label={campaign.angel.label} variant="plain" />
+                Creator
+                <AddressChip address={campaign.creator.address} label={campaign.creator.label} variant="plain" />
               </span>
               <span className="flex items-center gap-1.5">
                 Contract
@@ -127,7 +127,7 @@ export default function CampaignPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {isAngel && API_ENABLED && (
+          {isCreator && API_ENABLED && (
             <Button variant="secondary" onClick={() => setEditing(true)}>
               <Pencil className="h-4 w-4" aria-hidden />
               Edit details
@@ -145,7 +145,7 @@ export default function CampaignPage() {
       <DetailsStatus
         campaign={campaign}
         stored={stored}
-        isAngel={isAngel}
+        isCreator={isCreator}
         isUnnamed={isUnnamed}
         onEdit={() => setEditing(true)}
       />
@@ -180,7 +180,7 @@ export default function CampaignPage() {
       <Tabs defaultValue="believer" className="mt-8">
         <TabsList>
           <TabsTrigger value="believer">Believer</TabsTrigger>
-          <TabsTrigger value="angel">Angel console</TabsTrigger>
+          <TabsTrigger value="creator">Creator console</TabsTrigger>
         </TabsList>
 
         <TabsContent value="believer" className="mt-6">
@@ -196,13 +196,13 @@ export default function CampaignPage() {
               <ActivityFeed items={activity ?? []} />
             </div>
             <div className="space-y-4 lg:sticky lg:top-20">
-              <DepositPanel address={address} campaignName={campaign.name} />
+              <DepositPanel address={address} campaignName={campaign.name} closed={campaign.poolClosed} />
             </div>
           </div>
         </TabsContent>
 
-        <TabsContent value="angel" className="mt-6">
-          <AngelConsole address={address} campaign={campaign} cohorts={cohorts} isAngel={isAngel} />
+        <TabsContent value="creator" className="mt-6">
+          <CreatorConsole address={address} campaign={campaign} cohorts={cohorts} isCreator={isCreator} />
         </TabsContent>
       </Tabs>
     </Container>

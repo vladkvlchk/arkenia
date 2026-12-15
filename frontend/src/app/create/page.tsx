@@ -33,9 +33,9 @@ import {
 import { failureToast } from "@/lib/tx/failure";
 import { TOKEN_ADDRESS, TOKEN_SYMBOL } from "@/shared/config";
 
-// V3 creation is deliberately minimal: a campaign is (angel, token) + display metadata.
+// Creation is deliberately minimal: a campaign is (creator, token) + display metadata.
 const WHAT_HAPPENS = [
-  { title: "A campaign contract is deployed", body: "You become its angel — the only account able to deploy pooled capital and post returns." },
+  { title: "A campaign contract is deployed", body: "You become its creator — the only account able to deploy pooled capital, post returns and close the pool." },
   { title: "Believers deposit into a shared pool", body: "Deposits stay refundable 1:1 until you deploy them. You never custody un-deployed funds." },
   { title: "Each deployment mints a cohort", body: "Depositors receive pro-rata shares; every return you post is distributed by the contract." },
 ];
@@ -86,7 +86,7 @@ export default function CreatePage() {
     try {
       const { campaign, txHash, recordId } = await createCampaignWithDetails(
         {
-          angel: wallet.address!.toLowerCase() as `0x${string}`,
+          creator: wallet.address!.toLowerCase() as `0x${string}`,
           name: name.trim(),
           description: description.trim(),
           cover: cover ?? { kind: "none" },

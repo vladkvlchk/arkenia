@@ -13,7 +13,7 @@ import { CampaignMonogram } from "./campaign-monogram";
  *
  * The name is the link, not the row. A row-level click handler would cost text selection,
  * middle-click and keyboard navigation, and the row already carries two other interactive
- * targets (the angel chip and the open link).
+ * targets (the creator chip and the open link).
  */
 export function CampaignRow({ campaign }: { campaign: Campaign }) {
   const href = `/campaign/${campaign.address}`;
@@ -45,7 +45,7 @@ export function CampaignRow({ campaign }: { campaign: Campaign }) {
       </Td>
 
       <Td>
-        <CampaignStatusBadge status={campaign.status} />
+        <CampaignStatusBadge status={campaign.status} poolClosed={campaign.poolClosed} />
       </Td>
 
       <Td numeric>{fmtNum(campaign.totalDeposited)}</Td>
@@ -68,8 +68,8 @@ export function CampaignRow({ campaign }: { campaign: Campaign }) {
 
       <Td className="hidden md:table-cell">
         <AddressChip
-          address={campaign.angel.address}
-          label={campaign.angel.label}
+          address={campaign.creator.address}
+          label={campaign.creator.label}
           variant="plain"
           explorer={false}
         />

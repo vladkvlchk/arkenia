@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCampaign, StillMining } from "./create";
 import { CreationFailed } from "./machine";
 import { createDetailsStore, type DetailsStore } from "./store";
-import { ANGEL, CAMPAIGN, CHAIN_ID, DETAILS, fakeDisk, TX } from "./test-helpers";
+import { CREATOR, CAMPAIGN, CHAIN_ID, DETAILS, fakeDisk, TX } from "./test-helpers";
 
 const declined = Object.assign(new Error("no"), { name: "UserRejectedRequestError", code: 4001 });
 
@@ -26,7 +26,7 @@ describe("creating a campaign with its details", () => {
     const { campaign, txHash, recordId } = await create();
 
     expect([campaign, txHash]).toEqual([CAMPAIGN, TX]);
-    expect(findCampaign).toHaveBeenCalledWith(TX, ANGEL);
+    expect(findCampaign).toHaveBeenCalledWith(TX, CREATOR);
     expect(store.get(recordId!)).toMatchObject({ stage: "signing", campaign: CAMPAIGN, txHash: TX });
     expect(store.isHeld(recordId!)).toBe(false);
   });

@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { activeChain } from "@/lib/config";
-import { campaignV3Abi } from "@/lib/abi/campaignV3";
+import { campaignV4Abi } from "@/lib/abi/campaignV4";
 import { usePremarket, type Order } from "./premarket";
 
 /**
@@ -57,7 +57,7 @@ describe("usePremarket signing domain", () => {
     expect(signTypedDataAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         domain: {
-          name: "CampaignV3",
+          name: "CampaignV4",
           version: "1",
           chainId: activeChain.id,
           verifyingContract: CAMPAIGN,
@@ -113,7 +113,7 @@ describe("usePremarket settlement", () => {
     expect(writeContractAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         address: CAMPAIGN,
-        abi: campaignV3Abi,
+        abi: campaignV4Abi,
         functionName,
         chainId: activeChain.id,
       })

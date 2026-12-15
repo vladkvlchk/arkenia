@@ -20,7 +20,7 @@ export interface AccountPosition {
   cohorts: { index: number; shares: number; claimable: number }[];
 }
 
-/** The signed order struct a taker feeds verbatim to CampaignV3.fillOrder. */
+/** The signed order struct a taker feeds verbatim to CampaignV4.fillOrder. */
 export interface SignedOrderDto {
   maker: Addr;
   isSell: boolean;
@@ -80,7 +80,7 @@ export interface CampaignMetadataDto {
   updatedAt: string;
   /** When the stored version was signed. The next version has to be signed later than this. */
   issuedAt?: string;
-  /** The angel has signed a cover whose image has not reached the server yet. */
+  /** The creator has signed a cover whose image has not reached the server yet. */
   coverPending?: boolean;
 }
 
@@ -92,7 +92,7 @@ interface DetailsSnapshot {
   coverUrl?: string;
 }
 
-/** One version of a campaign's details, as the angel signed it. */
+/** One version of a campaign's details, as the creator signed it. */
 export interface DetailsChangeDto {
   id: string;
   savedAt: string;
@@ -103,7 +103,7 @@ export interface DetailsChangeDto {
   after: DetailsSnapshot;
 }
 
-/** Name, description and the choice of cover, signed by the campaign's angel. */
+/** Name, description and the choice of cover, signed by the campaign's creator. */
 export interface SignedDetails {
   name: string;
   description: string;
@@ -184,7 +184,7 @@ async function request<T>(path: string, init: RequestInit & { timeout?: number }
 }
 
 /**
- * The exact string the angel personal-signs to change a campaign's details. Must match backend-v3
+ * The exact string the creator personal-signs to change a campaign's details. Must match backend-v3
  * `detailsMessage()` byte for byte, with name and description trimmed on both sides.
  */
 export function buildDetailsMessage(
@@ -244,7 +244,7 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(details),
     }).then((r) => r.metadata),
-  /** Publishes the image whose hash the angel has signed. Safe to repeat, and needs no signature. */
+  /** Publishes the image whose hash the creator has signed. Safe to repeat, and needs no signature. */
   uploadCover: (address: Addr, bytes: ArrayBuffer, type: string) =>
     request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/cover`, {
       method: "PUT",

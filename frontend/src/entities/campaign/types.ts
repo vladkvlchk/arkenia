@@ -1,5 +1,5 @@
 /**
- * Presentational domain model for CampaignV3 (pool → cohorts → returns).
+ * Presentational domain model for CampaignV4 (pool → cohorts → returns).
  * Amounts are display numbers in token units.
  * TODO(onchain): map indexer/contract reads onto these shapes.
  */
@@ -16,13 +16,18 @@ export interface Campaign {
   address: `0x${string}`;
   name: string;
   description: string;
-  angel: AccountRef;
+  creator: AccountRef;
   status: CampaignStatus;
+  /**
+   * The creator has closed the pool for good: it takes no new deposits. Refunds, withdrawals,
+   * returns, claims and the premarket keep working. Not a status: a closed pool can still be returning.
+   */
+  poolClosed: boolean;
   /** Refundable, un-deployed deposits currently in the pool. */
   poolBalance: number;
   /** Lifetime deposits. */
   totalDeposited: number;
-  /** Capital deployed by the angel = sum of cohort share supplies. */
+  /** Capital deployed by the creator = sum of cohort share supplies. */
   totalWithdrawn: number;
   /** Profit returned to cohorts so far. */
   totalReturned: number;
@@ -47,7 +52,8 @@ export interface Cohort {
   yourClaimable: number;
 }
 
-export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund";
+/** `close`: the creator closed the pool (no amount). */
+export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close";
 
 export interface ActivityItem {
   id: string;

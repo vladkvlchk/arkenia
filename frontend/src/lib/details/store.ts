@@ -96,7 +96,7 @@ export function createDetailsStore(storage: DetailsStorage, chainId: number, now
       // One change at a time: a newer one for the same campaign, or a newer unsent one, takes over.
       records
         .filter((r) =>
-          record.campaign ? r.campaign === record.campaign : r.stage === "wallet" && r.angel === record.angel
+          record.campaign ? r.campaign === record.campaign : r.stage === "wallet" && r.creator === record.creator
         )
         .forEach((r) => remove(r.id));
       set([...records, record]);

@@ -54,7 +54,7 @@ export function CohortHoldings({ address, cohorts }: { address: `0x${string}`; c
       <CardHeader>
         <CardTitle>Cohort holdings</CardTitle>
         <CardDescription>
-          Each angel deployment mints a cohort; your pool balance converts pro-rata into its
+          Each creator deployment mints a cohort; your pool balance converts pro-rata into its
           shares. Amounts in {TOKEN_SYMBOL}.
         </CardDescription>
       </CardHeader>
@@ -62,7 +62,7 @@ export function CohortHoldings({ address, cohorts }: { address: `0x${string}`; c
         <EmptyState
           icon={Layers}
           title="No cohorts formed yet"
-          description="When the angel deploys pooled capital for the first time, Cohort #1 is minted and appears here."
+          description="When the creator deploys pooled capital for the first time, Cohort #1 is minted and appears here."
         />
       ) : (
         <div className="overflow-x-auto">

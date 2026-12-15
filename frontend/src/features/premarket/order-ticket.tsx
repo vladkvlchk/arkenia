@@ -47,7 +47,7 @@ interface OrderTicketProps {
   /** Viewer's shares in this cohort — the sell-side ceiling. */
   yourShares: number;
   /**
-   * Every share the cohort will ever have, fixed when the angel withdrew. The part the viewer
+   * Every share the cohort will ever have, fixed when the creator withdrew. The part the viewer
    * does not hold is the most a bid can ever buy. Undefined until it is read.
    */
   cohortShares?: number;

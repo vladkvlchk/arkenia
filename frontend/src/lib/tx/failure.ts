@@ -120,10 +120,11 @@ const WALLET: { is: (e: Cause) => boolean; text: string; link?: ToastOptions["li
 
 /** The contract's own reasons, those a person can meet from a page of this site. */
 const CONTRACT: Record<string, string> = {
-  InsufficientRefund: "You have less than that in the pool now. The angel may have deployed a part of it.",
+  InsufficientRefund: "You have less than that in the pool now. The creator may have deployed a part of it.",
   InsufficientPool: "The pool holds less than that now. Somebody may have taken a refund.",
   DustWithdraw: "That is too little to deploy. The least is 0.01% of the pool.",
-  NotAngel: "Only the campaign's angel can do this.",
+  NotCreator: "Only the campaign's creator can do this.",
+  DepositsClosed: "This pool is closed, so it takes no new deposits. Refunds and claims still work.",
   EmptyCohort: "Nobody holds shares yet, so there is nobody to pay.",
   ZeroAmount: "There is nothing to move.",
   OrderExpired: "This order has expired.",

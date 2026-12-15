@@ -45,7 +45,7 @@ function BannerCard({ campaign, featured }: { campaign: Campaign; featured: bool
         />
       </Link>
       <div className="absolute right-3 top-3">
-        <CampaignStatusBadge status={campaign.status} />
+        <CampaignStatusBadge status={campaign.status} poolClosed={campaign.poolClosed} />
       </div>
 
       <div className="p-5 pb-4">
@@ -104,7 +104,7 @@ function SplitCard({ campaign, featured }: { campaign: Campaign; featured: boole
       <div className="flex min-w-0 flex-col">
         <div className="p-6 pb-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <CampaignStatusBadge status={campaign.status} />
+            <CampaignStatusBadge status={campaign.status} poolClosed={campaign.poolClosed} />
             <span className="text-xs text-ink-subtle">
               {fmtCount(campaign.believers, "believer")} since {fmtDate(campaign.createdAt)}
             </span>
@@ -183,10 +183,10 @@ function CardFoot({ campaign, className }: { campaign: Campaign; className?: str
       )}
     >
       <div className="flex min-w-0 items-center gap-2 text-xs text-ink-subtle">
-        <span className="shrink-0">Angel</span>
+        <span className="shrink-0">Creator</span>
         <AddressChip
-          address={campaign.angel.address}
-          label={campaign.angel.label}
+          address={campaign.creator.address}
+          label={campaign.creator.label}
           variant="plain"
           explorer={false}
         />

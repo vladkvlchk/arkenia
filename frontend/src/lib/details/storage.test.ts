@@ -37,7 +37,37 @@ beforeEach(() => {
 });
 afterEach(() => void vi.unstubAllGlobals());
 
+/** Writes a record the way the site before CampaignV4 did: into its own database. */
+function saveInOldDatabase(value: object): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("arkenia-details", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("pending", { keyPath: "id" });
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("pending", "readwrite");
+      tx.objectStore("pending").put(value);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => reject(tx.error);
+    };
+  });
+}
+
 describe("browser storage", () => {
+  // Those records are about V3 campaigns. Read here, they would try for days to publish details
+  // for campaigns that the server no longer knows.
+  it("does not read what the site stored before CampaignV4, and deletes it", async () => {
+    await saveInOldDatabase(record("old"));
+
+    expect(await browserStorage().load()).toEqual([]);
+    await vi.waitFor(async () =>
+      expect((await indexedDB.databases()).map((d) => d.name)).not.toContain("arkenia-details")
+    );
+  });
+
   it("gives back in the next visit what was saved in this one, image bytes included", async () => {
     await browserStorage().save(record("a"));
 
@@ -86,7 +116,7 @@ describe("browser storage", () => {
 
     // Another tab with a later version of the app needs this one out of the way.
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.deleteDatabase("arkenia-details");
+      const request = indexedDB.deleteDatabase("arkenia-details-v4");
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
       request.onblocked = () => reject(new Error("this tab did not let go"));

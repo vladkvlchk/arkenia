@@ -9,7 +9,7 @@ import type { CampaignMetadataDto } from "../api/client";
 import { campaignContract } from "../contracts";
 import { coverUrl, findPending, type PendingDetails } from "../details";
 import { useAllPendingDetails, usePendingDetails } from "../details/hooks";
-import { campaignMeta, isDerivedName, seedMeta, type CampaignMeta } from "../metadata";
+import { campaignMeta, isDerivedName, type CampaignMeta } from "../metadata";
 import { useCampaigns, useCampaignSummary, type CampaignSummary } from "./campaign";
 import { useApiCampaign, useApiCampaigns, useApiCampaignMetadata, useApiMetadataOf } from "./api";
 
@@ -36,8 +36,9 @@ function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">, createdAt 
     name: meta.name,
     description: meta.description,
     coverUrl: meta.coverUrl,
-    angel: { address: s.angel },
+    creator: { address: s.creator },
     status,
+    poolClosed: s.poolClosed,
     poolBalance: pool,
     totalDeposited: pool + withdrawn,
     totalWithdrawn: withdrawn,
@@ -52,17 +53,17 @@ function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">, createdAt 
 function fromPending(pending: PendingDetails, createdAt = new Date(pending.createdAt)): Campaign {
   return toCampaign(
     pending.campaign!,
-    { angel: pending.angel, poolTotal: 0n, currentCohort: 0n, totalShares: 0n, rewardReserves: 0n },
+    { creator: pending.creator, poolClosed: false, poolTotal: 0n, currentCohort: 0n, totalShares: 0n, rewardReserves: 0n },
     createdAt
   );
 }
 
-/** What the angel has stored, if the index carries it: a name made from the address is not stored. */
+/** What the creator has stored, if the index carries it: a name made from the address is not stored. */
 function storedInIndex(c: Campaign): CampaignMeta | undefined {
   return isDerivedName(c.address, c.name) ? undefined : c;
 }
 
-/** What the angel has stored. The backend marks a name that it only made up with the year 1970. */
+/** What the creator has stored. The backend marks a name that it only made up with the year 1970. */
 function storedOnServer(m: CampaignMetadataDto | undefined): CampaignMetadataDto | undefined {
   return m && new Date(m.updatedAt).getTime() > 0 ? m : undefined;
 }
@@ -70,9 +71,8 @@ function storedOnServer(m: CampaignMetadataDto | undefined): CampaignMetadataDto
 /**
  * Name, description and cover come from the first source that has them:
  *   1. this browser, if it holds a version that is not published yet: whoever typed it sees it at once;
- *   2. the server, where the angel stored them;
- *   3. the names of the demo campaigns;
- *   4. the address.
+ *   2. the server, where the creator stored them;
+ *   3. the address.
  */
 function withDetails(c: Campaign, stored: CampaignMeta | undefined, pending: PendingDetails | undefined): Campaign {
   const known = stored ?? campaignMeta(c.address);
@@ -101,16 +101,20 @@ function usePatience(waiting: boolean): boolean {
   return waiting && !over;
 }
 
+/** Contract reads per campaign in `useOnchainCampaigns`. */
+const READS = 6;
+
 /** The given campaigns, in the given order, read from the chain. Later ones count as newer. */
 function useOnchainCampaigns(addresses: Addr[]) {
   const contracts = addresses.flatMap((a) => {
     const c = campaignContract(a);
     return [
-      { ...c, functionName: "angel" },
+      { ...c, functionName: "creator" },
       { ...c, functionName: "poolTotal" },
       { ...c, functionName: "currentCohort" },
       { ...c, functionName: "totalShares" },
       { ...c, functionName: "rewardReserves" },
+      { ...c, functionName: "poolClosed" },
     ];
   });
   const { data, isLoading } = useReadContracts({
@@ -124,18 +128,19 @@ function useOnchainCampaigns(addresses: Addr[]) {
   const campaigns: Campaign[] = [];
   if (results) {
     addresses.forEach((a, i) => {
-      const b = i * 5;
-      const angel = results[b]?.result as Addr | undefined;
-      if (!angel) return; // skip entries whose reads didn't resolve (RPC hiccup / non-campaign)
+      const b = i * READS;
+      const creator = results[b]?.result as Addr | undefined;
+      if (!creator) return; // skip entries whose reads didn't resolve (RPC hiccup / non-campaign)
       campaigns.push(
         toCampaign(
           a,
           {
-            angel,
+            creator,
             poolTotal: (results[b + 1]?.result as bigint) ?? 0n,
             currentCohort: (results[b + 2]?.result as bigint) ?? 0n,
             totalShares: (results[b + 3]?.result as bigint) ?? 0n,
             rewardReserves: (results[b + 4]?.result as bigint) ?? 0n,
+            poolClosed: (results[b + 5]?.result as boolean) ?? false,
           },
           // The chain does not say when, only in which order. Sorting by date keeps that order.
           new Date(now + i)
@@ -197,7 +202,7 @@ export function useAllCampaigns() {
  * A single campaign for the detail page, drawing each figure from the source that can actually
  * answer it:
  *
- *   chain   — pool, deployed, cohort count. These change the moment a tx confirms, and this is
+ *   chain   — pool, deployed, cohort count, closed pool. These change the moment a tx confirms, and this is
  *             the page people transact on, so they must not wait on an indexer poll.
  *   indexer — lifetime deposited/returned, believers, createdAt. The chain has no cheap answer:
  *             `rewardReserves` is returned *minus claimed*, so reading it as "returned"
@@ -216,7 +221,7 @@ export function useCampaignView(address?: Addr) {
   const stored = storedOnServer(metaQ.data);
   const pending = usePendingDetails(address, stored);
 
-  const chain = address && summary?.angel ? toCampaign(address, summary) : undefined;
+  const chain = address && summary?.creator ? toCampaign(address, summary) : undefined;
   const indexed = apiQ.data?.campaign;
   const known = stored ?? (indexed && storedInIndex(indexed));
   const waiting = usePatience(API_ENABLED && !pending && !known && metaQ.isLoading);
@@ -230,6 +235,7 @@ export function useCampaignView(address?: Addr) {
       totalWithdrawn: chain.totalWithdrawn,
       cohortCount: chain.cohortCount,
       status: chain.status,
+      poolClosed: chain.poolClosed,
     };
   } else {
     // The node may not have the block yet that this browser has already seen the receipt from.
@@ -243,7 +249,7 @@ export function useCampaignView(address?: Addr) {
     /** What the server holds, for a change to start from. */
     stored,
     /** The server has answered, and nobody has named this campaign. */
-    isUnnamed: metaQ.isSuccess && !stored && !seedMeta(address),
+    isUnnamed: metaQ.isSuccess && !stored,
   };
 }
 

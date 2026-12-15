@@ -12,7 +12,8 @@ import { useAllCampaigns } from "@/lib/hooks/campaign-data";
  */
 export function FeaturedCampaigns() {
   const { campaigns, isLoading } = useAllCampaigns();
-  const open = campaigns.filter((c) => c.status === "open");
+  // A closed pool takes no deposits, so it is not "open now" whatever its status says.
+  const open = campaigns.filter((c) => c.status === "open" && !c.poolClosed);
   const featured = (open.length > 0 ? open : campaigns).slice(0, 3);
 
   if (isLoading && campaigns.length === 0) {

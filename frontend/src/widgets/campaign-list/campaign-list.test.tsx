@@ -15,8 +15,9 @@ function campaign(overrides: Partial<Campaign> & { address: `0x${string}` }): Ca
   return {
     name: "Aurora Compute",
     description: "Distributed GPU cycles.",
-    angel: { address: "0x9999999999999999999999999999999999999999" },
+    creator: { address: "0x9999999999999999999999999999999999999999" },
     status: "returning",
+    poolClosed: false,
     poolBalance: 300,
     totalDeposited: 1200,
     totalWithdrawn: 900,

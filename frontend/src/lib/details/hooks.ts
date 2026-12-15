@@ -34,11 +34,11 @@ export function usePendingDetails(
 /** A transaction without a receipt after this long was dropped, or replaced by one we do not know. */
 const LOST_AFTER_MS = 10 * 60_000;
 
-/** What this angel typed into the create form, of which nobody can tell any more what became. */
-export function useLostDetails(angel: Address | undefined): PendingDetails | undefined {
+/** What this creator typed into the create form, of which nobody can tell any more what became. */
+export function useLostDetails(creator: Address | undefined): PendingDetails | undefined {
   const now = Date.now();
   return useAllPendingDetails()
-    .filter((r) => !r.campaign && r.angel === angel?.toLowerCase() && !detailsStore.isHeld(r.id))
+    .filter((r) => !r.campaign && r.creator === creator?.toLowerCase() && !detailsStore.isHeld(r.id))
     .filter((r) => r.stage === "wallet" || now - r.createdAt > LOST_AFTER_MS)
     .pop();
 }

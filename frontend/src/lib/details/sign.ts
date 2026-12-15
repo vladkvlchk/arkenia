@@ -1,4 +1,4 @@
-/** The one step that needs the wallet: asking the angel to sign the details. */
+/** The one step that needs the wallet: asking the creator to sign the details. */
 
 import type { api, SignedDetails } from "../api/client";
 import { buildDetailsMessage } from "../api/client";
@@ -26,7 +26,7 @@ export async function signDetails({ store, server, signMessage }: Deps, id: stri
   store.note(id, { prompting: true, problem: undefined });
   try {
     const { storedAt, time } = await askServer(server, record.campaign);
-    // Somebody (the same angel, on another device) has published a newer version since this one
+    // Somebody (the same creator, on another device) has published a newer version since this one
     // was started. Signing now would put the older text back.
     if (storedAt > Math.max(record.basedOn, timeOf(record.issuedAt))) {
       store.remove(id);
@@ -41,7 +41,7 @@ export async function signDetails({ store, server, signMessage }: Deps, id: stri
       issuedAt,
     };
     const message = buildDetailsMessage({ chainId: record.chainId, campaign: record.campaign, ...details });
-    const signature = await signMessage(record.angel, message);
+    const signature = await signMessage(record.creator, message);
     // Asked twice, the wallet may answer twice. The first answer has moved the record on.
     if (store.get(id)?.stage === "signing") store.update(id, { stage: "saving", issuedAt, signature });
     return "signed";

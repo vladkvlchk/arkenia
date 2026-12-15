@@ -195,7 +195,7 @@ describe("OrderTicket validation", () => {
   });
 
   /**
-   * A cohort never grows: its supply is fixed when the angel withdraws, and a bid buys
+   * A cohort never grows: its supply is fixed when the creator withdraws, and a bid buys
    * from the other holders only. A bid for 5 000 shares of a 10-share cohort can never
    * fill past 10, it only shows depth that is not there.
    */

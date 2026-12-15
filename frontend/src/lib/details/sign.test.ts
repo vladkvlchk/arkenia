@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDetailsMessage } from "../api/client";
 import { signDetails } from "./sign";
 import { createDetailsStore, type DetailsStore } from "./store";
-import { ANGEL, CAMPAIGN, CHAIN_ID, COVER, DETAILS, fakeDisk, offline } from "./test-helpers";
+import { CREATOR, CAMPAIGN, CHAIN_ID, COVER, DETAILS, fakeDisk, offline } from "./test-helpers";
 
 const NOW = Date.parse("2026-12-02T12:00:00.000Z");
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -35,7 +35,7 @@ describe("signing details", () => {
     expect(await sign()).toBe("signed");
 
     expect(signMessage).toHaveBeenCalledWith(
-      ANGEL,
+      CREATOR,
       buildDetailsMessage({
         chainId: CHAIN_ID,
         campaign: CAMPAIGN,

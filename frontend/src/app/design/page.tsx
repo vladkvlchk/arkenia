@@ -105,8 +105,9 @@ const DEMO_TINY: Campaign = {
   address: "0x1111111111111111111111111111111111111111",
   name: "Vesper Field Notes",
   description: "Brand-new campaign — the ledger page is still almost blank.",
-  angel: { address: "0x71b3e5d9a2c6f0b4d8e1a5c9f3b7d0e4a8c2f6b1" },
+  creator: { address: "0x71b3e5d9a2c6f0b4d8e1a5c9f3b7d0e4a8c2f6b1" },
   status: "open",
+  poolClosed: false,
   poolBalance: 500,
   totalDeposited: 500,
   totalWithdrawn: 0,
@@ -334,7 +335,7 @@ export default function DesignPage() {
           <SearchField
             value={demoQuery}
             onChange={setDemoQuery}
-            placeholder="Search campaigns, angels, addresses…"
+            placeholder="Search campaigns, creators, addresses…"
           />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <span className="t-label">37–48 of 120</span>
@@ -348,13 +349,13 @@ export default function DesignPage() {
           <Tabs defaultValue="believer">
             <TabsList>
               <TabsTrigger value="believer">Believer</TabsTrigger>
-              <TabsTrigger value="angel">Angel console</TabsTrigger>
+              <TabsTrigger value="creator">Creator console</TabsTrigger>
             </TabsList>
             <TabsContent value="believer" className="pt-4 text-[13px] text-ink-muted">
               Underline variant — page-level sections.
             </TabsContent>
-            <TabsContent value="angel" className="pt-4 text-[13px] text-ink-muted">
-              Angel-side controls.
+            <TabsContent value="creator" className="pt-4 text-[13px] text-ink-muted">
+              Creator-side controls.
             </TabsContent>
           </Tabs>
           <Tabs defaultValue="bid">

@@ -50,7 +50,7 @@ vi.mock("@/shared/config", async (importOriginal) => ({
 
 const AURORA = "0xce9ce282137528c916a15ad5542403bff51845ca" as const;
 const UNKNOWN = "0x1234567890abcdef1234567890abcdef12345678" as const;
-const ANGEL = "0x9999999999999999999999999999999999999999" as const;
+const CREATOR = "0x9999999999999999999999999999999999999999" as const;
 const RAY = 10n ** 27n;
 
 /** wagmi returns one entry per call in a flat array — `{ result }` per contract read. */
@@ -71,14 +71,14 @@ beforeEach(() => {
 
 /** Details that this browser has not published yet. */
 function pending(campaign: `0x${string}`, change: Partial<PendingDetails> = {}) {
-  const { id } = detailsStore.add({ ...DETAILS, angel: ANGEL }, { stage: "signing", campaign, basedOn: 0 });
+  const { id } = detailsStore.add({ ...DETAILS, creator: CREATOR }, { stage: "signing", campaign, basedOn: 0 });
   detailsStore.update(id, change);
   return id;
 }
 
 describe("useAllCampaigns on-chain fallback", () => {
   /**
-   * Five reads per campaign land in one flat array. If the stride or the base
+   * Six reads per campaign land in one flat array. If the stride or the base
    * offset is wrong, every campaign after the first renders another campaign's
    * pool — a plausible-looking screen that is entirely false.
    */
@@ -87,8 +87,8 @@ describe("useAllCampaigns on-chain fallback", () => {
     useReadContracts.mockReturnValue({
       isLoading: false,
       ...results(
-        ANGEL, 1_000_000_000n, 0n, 0n, 0n,          // Aurora: 1 000 in pool, no cohorts
-        ANGEL, 500_000_000n, 2n, 250_000_000n, 40_000_000n // Unknown: 500 pool, 2 cohorts
+        CREATOR, 1_000_000_000n, 0n, 0n, 0n, false,          // Aurora: 1 000 in pool, no cohorts
+        CREATOR, 500_000_000n, 2n, 250_000_000n, 40_000_000n, true // Unknown: 500 pool, 2 cohorts, closed
       ),
     });
 
@@ -102,6 +102,7 @@ describe("useAllCampaigns on-chain fallback", () => {
       totalWithdrawn: 0,
       cohortCount: 0,
       status: "open",
+      poolClosed: false,
     });
     expect(unknown).toMatchObject({
       address: UNKNOWN,
@@ -110,6 +111,7 @@ describe("useAllCampaigns on-chain fallback", () => {
       totalReturned: 40,
       cohortCount: 2,
       status: "returning",
+      poolClosed: true,
     });
   });
 
@@ -119,7 +121,7 @@ describe("useAllCampaigns on-chain fallback", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA, UNKNOWN], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(ANGEL, 0n, 0n, 0n, 0n, ANGEL, 0n, 0n, 0n, 0n),
+      ...results(CREATOR, 0n, 0n, 0n, 0n, false, CREATOR, 0n, 0n, 0n, 0n, false),
     });
 
     const { campaigns } = renderHook(() => useAllCampaigns()).result.current;
@@ -129,12 +131,12 @@ describe("useAllCampaigns on-chain fallback", () => {
   });
 
   // Lifetime deposits are not stored on chain; they are the refundable pool plus
-  // everything the angel has already deployed.
+  // everything the creator has already deployed.
   it("derives lifetime deposits from pool plus deployed capital", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(ANGEL, 600_000_000n, 1n, 400_000_000n, 0n),
+      ...results(CREATOR, 600_000_000n, 1n, 400_000_000n, 0n),
     });
 
     const { result } = renderHook(() => useAllCampaigns());
@@ -144,7 +146,7 @@ describe("useAllCampaigns on-chain fallback", () => {
 
   /**
    * A single failed read in a multicall arrives as an entry with no result. The
-   * campaign is dropped rather than rendered with a zero angel and zeroed
+   * campaign is dropped rather than rendered with a zero creator and zeroed
    * figures, which would read as a real but empty campaign.
    */
   it("drops a campaign whose reads did not resolve", () => {
@@ -152,8 +154,8 @@ describe("useAllCampaigns on-chain fallback", () => {
     useReadContracts.mockReturnValue({
       isLoading: false,
       ...results(
-        undefined, undefined, undefined, undefined, undefined,
-        ANGEL, 500_000_000n, 0n, 0n, 0n
+        undefined, undefined, undefined, undefined, undefined, undefined,
+        CREATOR, 500_000_000n, 0n, 0n, 0n, false
       ),
     });
 
@@ -186,7 +188,7 @@ describe("useAllCampaigns source selection", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(ANGEL, 1_000_000_000n, 0n, 0n, 0n),
+      ...results(CREATOR, 1_000_000_000n, 0n, 0n, 0n),
     });
 
     const { result } = renderHook(() => useAllCampaigns());
@@ -200,7 +202,7 @@ describe("useAllCampaigns source selection", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(ANGEL, 1_000_000_000n, 0n, 0n, 0n),
+      ...results(CREATOR, 1_000_000_000n, 0n, 0n, 0n),
     });
 
     const { result } = renderHook(() => useAllCampaigns());
@@ -219,7 +221,7 @@ describe("useAllCampaigns source selection", () => {
   });
 
   // For a campaign that nobody has named, the indexer makes a name out of the address.
-  it("calls a demo campaign by its demo name while nobody has stored one", () => {
+  it("calls a campaign that nobody has named by the name made from its address", () => {
     apiEnabled = true;
     useApiCampaigns.mockReturnValue({
       data: [{ address: AURORA, name: "Campaign 0xce9c…45ca", description: "" }],
@@ -228,7 +230,7 @@ describe("useAllCampaigns source selection", () => {
 
     const { result } = renderHook(() => useAllCampaigns());
 
-    expect(result.current.campaigns[0].name).toBe("Aurora Compute");
+    expect(result.current.campaigns[0].name).toBe("Campaign 0xce9c…45ca");
   });
 
   it("calls it by the stored name from then on", () => {
@@ -253,7 +255,7 @@ describe("useAllCampaigns with campaigns the index does not have yet", () => {
     apiEnabled = true;
     useApiCampaigns.mockReturnValue({ data: [{ address: AURORA, name: "Renamed" }], isError: false });
     useCampaigns.mockReturnValue({ campaigns: [AURORA, UNKNOWN], isLoading: false });
-    useReadContracts.mockReturnValue({ isLoading: false, ...results(ANGEL, 0n, 0n, 0n, 0n) });
+    useReadContracts.mockReturnValue({ isLoading: false, ...results(CREATOR, 0n, 0n, 0n, 0n) });
   });
 
   const list = () => renderHook(() => useAllCampaigns()).result.current.campaigns;
@@ -268,7 +270,7 @@ describe("useAllCampaigns with campaigns the index does not have yet", () => {
   it("reads only those from the chain", () => {
     list();
     const { contracts } = useReadContracts.mock.calls.at(-1)![0];
-    expect(contracts.map((c: { address: string }) => c.address)).toEqual(Array(5).fill(UNKNOWN));
+    expect(contracts.map((c: { address: string }) => c.address)).toEqual(Array(6).fill(UNKNOWN));
   });
 
   it("shows everyone the name that is already stored for them", () => {
@@ -327,12 +329,13 @@ describe("useAllCampaigns with campaigns the index does not have yet", () => {
  */
 describe("waiting for the server to say what a campaign is called", () => {
   const summary = {
-    angel: ANGEL,
-    token: ANGEL,
+    creator: CREATOR,
+    token: CREATOR,
     poolTotal: 0n,
     currentCohort: 0n,
     totalShares: 0n,
     rewardReserves: 0n,
+    poolClosed: false,
   };
 
   beforeEach(() => {
@@ -340,7 +343,7 @@ describe("waiting for the server to say what a campaign is called", () => {
     apiEnabled = true;
     useCampaignSummary.mockReturnValue({ summary, isLoading: false });
     useCampaigns.mockReturnValue({ campaigns: [UNKNOWN], isLoading: false });
-    useReadContracts.mockReturnValue({ isLoading: false, ...results(ANGEL, 0n, 0n, 0n, 0n) });
+    useReadContracts.mockReturnValue({ isLoading: false, ...results(CREATOR, 0n, 0n, 0n, 0n) });
   });
   afterEach(() => void vi.useRealTimers());
 
@@ -447,27 +450,16 @@ describe("useAllCampaigns with details that this browser has not published yet",
 
 describe("useCampaignView metadata precedence", () => {
   const summary = {
-    angel: ANGEL,
-    token: ANGEL,
+    creator: CREATOR,
+    token: CREATOR,
     poolTotal: 1_000_000_000n,
     currentCohort: 0n,
     totalShares: 0n,
     rewardReserves: 0n,
+    poolClosed: false,
   };
 
-  // The demo names used to win over this, so the angel of a demo campaign could not rename it.
-  it("takes the stored name of a demo campaign", () => {
-    useCampaignSummary.mockReturnValue({ summary, isLoading: false });
-    useApiCampaignMetadata.mockReturnValue({
-      data: { name: "Renamed", description: "d", updatedAt: "2026-09-08T00:00:00.000Z" },
-    });
-
-    const { result } = renderHook(() => useCampaignView(AURORA));
-
-    expect(result.current.campaign?.name).toBe("Renamed");
-  });
-
-  it("uses a stored record for a campaign that was never seeded", () => {
+  it("uses the stored record", () => {
     useCampaignSummary.mockReturnValue({ summary, isLoading: false });
     useApiCampaignMetadata.mockReturnValue({
       data: { name: "Stored name", description: "d", updatedAt: "2026-09-08T00:00:00.000Z" },
@@ -533,12 +525,13 @@ describe("useCampaignView metadata precedence", () => {
 
 describe("useCampaignView with details that this browser has not published yet", () => {
   const summary = {
-    angel: ANGEL,
-    token: ANGEL,
+    creator: CREATOR,
+    token: CREATOR,
     poolTotal: 0n,
     currentCohort: 0n,
     totalShares: 0n,
     rewardReserves: 0n,
+    poolClosed: false,
   };
   const onServer = (change: object = {}) =>
     useApiCampaignMetadata.mockReturnValue({
@@ -572,7 +565,7 @@ describe("useCampaignView with details that this browser has not published yet",
     pending(UNKNOWN);
     expect(view()).toMatchObject({
       isLoading: false,
-      campaign: { address: UNKNOWN, name: DETAILS.name, angel: { address: ANGEL }, status: "open", poolBalance: 0 },
+      campaign: { address: UNKNOWN, name: DETAILS.name, creator: { address: CREATOR }, status: "open", poolBalance: 0 },
     });
   });
 
@@ -618,19 +611,20 @@ describe("useCampaignView figure sourcing", () => {
   // Deployed 900 of 1200 deposited; 210 returned and since claimed, so reserves
   // are down to dust and the pool holds the un-deployed 300.
   const claimed = {
-    angel: ANGEL,
-    token: ANGEL,
+    creator: CREATOR,
+    token: CREATOR,
     poolTotal: 300_000_000n,
     currentCohort: 1n,
     totalShares: 900_000_000n,
     rewardReserves: 1n,
+    poolClosed: false,
   };
 
   const indexed = {
     address: UNKNOWN,
     name: "Indexed",
     description: "",
-    angel: { address: ANGEL },
+    creator: { address: CREATOR },
     status: "returning" as const,
     poolBalance: 300,
     totalDeposited: 1200,
@@ -639,6 +633,7 @@ describe("useCampaignView figure sourcing", () => {
     cohortCount: 1,
     believers: 4,
     createdAt: "2026-07-10T18:11:06.000Z",
+    poolClosed: false,
   };
 
   it("takes lifetime returned from the indexer, not the depleted reserve", () => {
@@ -676,6 +671,17 @@ describe("useCampaignView figure sourcing", () => {
     const { result } = renderHook(() => useCampaignView(UNKNOWN));
 
     expect(result.current.campaign?.poolBalance).toBe(800);
+  });
+
+  // Closing is one transaction away on this page, and the indexer may not have seen it yet. A deposit
+  // panel that still took money would lead people into a transaction that must fail.
+  it("takes a closed pool from the chain before the indexer has seen it", () => {
+    useCampaignSummary.mockReturnValue({ summary: { ...claimed, poolClosed: true }, isLoading: false });
+    useApiCampaign.mockReturnValue({ data: { campaign: indexed, cohorts: [] } });
+
+    const { result } = renderHook(() => useCampaignView(UNKNOWN));
+
+    expect(result.current.campaign?.poolClosed).toBe(true);
   });
 
   it("falls back to the on-chain campaign when the indexer is unavailable", () => {
@@ -718,7 +724,7 @@ describe("useCohortsView", () => {
       ),
     });
 
-    const { result } = renderHook(() => useCohortsView(AURORA, ANGEL, 1n));
+    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 1n));
 
     expect(result.current.cohorts).toHaveLength(1);
     expect(result.current.cohorts[0]).toMatchObject({
@@ -755,7 +761,7 @@ describe("useCohortsView", () => {
       },
     });
 
-    const { result } = renderHook(() => useCohortsView(AURORA, ANGEL, 2n));
+    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 2n));
 
     expect(result.current.cohorts.map((c) => c.formedAt)).toEqual([
       "2026-07-10T18:11:10.000Z",
@@ -771,7 +777,7 @@ describe("useCohortsView", () => {
       ...results(0n, 1_000_000_000n, 0n, 0n, 0n),
     });
 
-    const { result } = renderHook(() => useCohortsView(AURORA, ANGEL, 1n));
+    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 1n));
 
     expect(result.current.cohorts[0].formedAt).toBe("");
   });
@@ -788,7 +794,7 @@ describe("useCohortsView", () => {
       ),
     });
 
-    const { result } = renderHook(() => useCohortsView(AURORA, ANGEL, 2n));
+    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 2n));
 
     expect(result.current.cohorts.map((c) => [c.index, c.totalShares])).toEqual([
       [1, 1000],
@@ -796,8 +802,8 @@ describe("useCohortsView", () => {
     ]);
   });
 
-  it("returns no cohorts before the angel has deployed anything", () => {
-    const { result } = renderHook(() => useCohortsView(AURORA, ANGEL, 0n));
+  it("returns no cohorts before the creator has deployed anything", () => {
+    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 0n));
 
     expect(result.current.cohorts).toEqual([]);
   });

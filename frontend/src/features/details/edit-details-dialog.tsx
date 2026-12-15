@@ -47,7 +47,7 @@ function EditForm({ campaign, stored, onOpenChange }: EditDetailsDialogProps) {
   const id = useId();
   const sign = useSignDetails();
   const pending = usePendingDetails(campaign.address, stored);
-  const lost = useLostDetails(campaign.angel.address);
+  const lost = useLostDetails(campaign.creator.address);
 
   // What the form opened with. Fixed, or a poll that arrives meanwhile would count as a change.
   const [{ before, draft }] = useState(() => {
@@ -73,7 +73,7 @@ function EditForm({ campaign, stored, onOpenChange }: EditDetailsDialogProps) {
     const record = changeDetails(
       campaign.address,
       {
-        angel: campaign.angel.address.toLowerCase() as `0x${string}`,
+        creator: campaign.creator.address.toLowerCase() as `0x${string}`,
         name: name.trim(),
         description: description.trim(),
         cover,

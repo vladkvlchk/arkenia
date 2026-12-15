@@ -16,8 +16,9 @@ function campaign(overrides: Partial<Campaign> = {}): Campaign {
     address: ADDRESS,
     name: "Aurora Compute",
     description: "Distributed GPU cycles for open model training.",
-    angel: { address: "0x9999999999999999999999999999999999999999" },
+    creator: { address: "0x9999999999999999999999999999999999999999" },
     status: "open",
+    poolClosed: false,
     poolBalance: 400,
     totalDeposited: 1000,
     totalWithdrawn: 600,
@@ -45,7 +46,7 @@ describe.each(["banner", "split"] as const)("CampaignCard (%s)", (variant) => {
     expect(screen.getByText("Returning")).toBeInTheDocument();
   });
 
-  it("credits the angel behind the campaign", () => {
+  it("credits the creator behind the campaign", () => {
     render(<CampaignCard campaign={campaign()} variant={variant} />);
 
     expect(screen.getByText("0x9999…9999")).toBeInTheDocument();
@@ -80,7 +81,7 @@ describe("CampaignCard realised multiple", () => {
     expect(screen.getByText("1.50×")).toBeInTheDocument();
   });
 
-  // A campaign can close without the angel ever deploying, and the multiple
+  // A campaign can close without the creator ever deploying, and the multiple
   // would be a division by zero.
   it("is withheld when nothing was ever deployed", () => {
     render(

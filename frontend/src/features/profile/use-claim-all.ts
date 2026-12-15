@@ -14,7 +14,7 @@ import { failureToast } from "@/lib/tx/failure";
 type Addr = `0x${string}`;
 
 /**
- * Cross-campaign claim. CampaignV3.claim() is per-campaign, so "claim all" is a
+ * Cross-campaign claim. CampaignV4.claim() is per-campaign, so "claim all" is a
  * sequence of transactions — one wallet signature per campaign, executed in order
  * and reported per step. A failure mid-run keeps everything already claimed.
  *

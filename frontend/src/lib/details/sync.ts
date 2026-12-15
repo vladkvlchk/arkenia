@@ -26,7 +26,7 @@ export type DetailsEvent =
 interface Deps {
   store: DetailsStore;
   server: Pick<typeof api, "saveDetails" | "uploadCover">;
-  findCampaign: (txHash: Hex, angel: Address) => Promise<Address>;
+  findCampaign: (txHash: Hex, creator: Address) => Promise<Address>;
 }
 
 /** Looks again at least this often, in case a timer was lost while the computer slept. */
@@ -76,7 +76,7 @@ export function startSync({ store, server, findCampaign }: Deps, onEvent: (event
   async function step(record: PendingDetails): Promise<Next> {
     switch (record.stage) {
       case "mining":
-        return findCampaign(record.txHash!, record.angel).then(
+        return findCampaign(record.txHash!, record.creator).then(
           (campaign) => afterMining(record, campaign),
           (e) => afterMiningError(record, e)
         );
