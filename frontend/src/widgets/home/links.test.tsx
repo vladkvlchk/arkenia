@@ -34,4 +34,10 @@ describe("the header and the footer of the landing", () => {
     expect(inside.length).toBeGreaterThan(0);
     expect(inside.filter((href) => !leadsToPage(href))).toEqual([]);
   });
+
+  it("lead home from the mark in the header, which has no text of its own", () => {
+    render(<HomeHeader />);
+
+    expect(screen.getByRole("link", { name: "Arkenia" })).toHaveAttribute("href", "/");
+  });
 });
