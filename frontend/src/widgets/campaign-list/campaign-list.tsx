@@ -69,7 +69,7 @@ const COLUMNS: {
   { label: "Multiple", numeric: true },
   { label: "Believers", sort: "believers", numeric: true },
   { label: "Cohorts", numeric: true, className: "hidden lg:table-cell" },
-  { label: "Angel", className: "hidden md:table-cell" },
+  { label: "Creator", className: "hidden md:table-cell" },
   { label: "Created", sort: "new", className: "hidden lg:table-cell" },
 ];
 

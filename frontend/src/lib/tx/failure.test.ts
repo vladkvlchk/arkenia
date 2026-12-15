@@ -13,7 +13,7 @@ import {
 } from "viem";
 import { baseSepolia } from "viem/chains";
 import { describe, expect, it } from "vitest";
-import { campaignV3Abi } from "../abi/campaignV3";
+import { campaignV4Abi } from "../abi/campaignV4";
 import { testUsdcAbi } from "../abi/testUsdc";
 import { ApiError } from "../api/client";
 import { TransactionStopped, TransactionUnconfirmed } from "./confirm";
@@ -32,14 +32,16 @@ const calling = (cause: BaseError, functionName: "faucet" | "approve" = "faucet"
     sender: "0xFF7c902Da93080458B03a12B0f4865c51E4fB640",
   });
 
-const refusedWith = (errorName: "Overfill" | "InsufficientPool" | "AlreadyInitialized") =>
+const refusedWith = (
+  errorName: "Overfill" | "InsufficientPool" | "AlreadyInitialized" | "DepositsClosed" | "NotCreator"
+) =>
   new ContractFunctionExecutionError(
     new ContractFunctionRevertedError({
-      abi: campaignV3Abi,
-      data: encodeErrorResult({ abi: campaignV3Abi, errorName }),
+      abi: campaignV4Abi,
+      data: encodeErrorResult({ abi: campaignV4Abi, errorName }),
       functionName: "claim",
     }),
-    { abi: campaignV3Abi, functionName: "claim", args: [[1n]] }
+    { abi: campaignV4Abi, functionName: "claim", args: [[1n]] }
   );
 
 describe("failureToast", () => {
@@ -122,6 +124,19 @@ describe("failureToast on what the contract refuses", () => {
       "Somebody was faster. This order has fewer shares left."
     );
     expect(failureToast("Deployment", refusedWith("InsufficientPool")).description).toMatch(/pool holds less/);
+  });
+
+  // A closed pool refuses every deposit for good, so the person must learn that waiting will not help.
+  it("says that a closed pool takes no new deposits, and what still works", () => {
+    expect(failureToast("Deposit", refusedWith("DepositsClosed")).description).toBe(
+      "This pool is closed, so it takes no new deposits. Refunds and claims still work."
+    );
+  });
+
+  it("names the creator as the one account that may act", () => {
+    expect(failureToast("Pool closing", refusedWith("NotCreator")).description).toBe(
+      "Only the campaign's creator can do this."
+    );
   });
 
   it("does not show the name of a reason that has no words", () => {

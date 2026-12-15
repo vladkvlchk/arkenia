@@ -7,7 +7,7 @@ import { activeChain } from "../config";
 type Addr = `0x${string}`;
 
 /**
- * V3 on-chain hooks layer. Presentational components (from the design pass) plug their
+ * V4 on-chain hooks layer. Presentational components (from the design pass) plug their
  * `// TODO(onchain)` seams into these. All reads are batched via multicall; all writes return
  * a tx hash promise via wagmi's writeContractAsync so the UI can await + toast.
  *
@@ -24,8 +24,10 @@ export function useCampaigns() {
 }
 
 export interface CampaignSummary {
-  angel: Addr;
+  creator: Addr;
   token: Addr;
+  /** The creator has closed the pool for good: no new deposits. */
+  poolClosed: boolean;
   poolTotal: bigint;
   currentCohort: bigint;
   totalShares: bigint;
@@ -39,22 +41,24 @@ export function useCampaignSummary(campaign?: Addr) {
     query: { enabled: !!campaign },
     contracts: c
       ? [
-          { ...c, functionName: "angel" },
+          { ...c, functionName: "creator" },
           { ...c, functionName: "token" },
           { ...c, functionName: "poolTotal" },
           { ...c, functionName: "currentCohort" },
           { ...c, functionName: "totalShares" },
           { ...c, functionName: "rewardReserves" },
+          { ...c, functionName: "poolClosed" },
         ]
       : [],
   });
   const summary: CampaignSummary | undefined = data && {
-    angel: data[0]?.result as Addr,
+    creator: data[0]?.result as Addr,
     token: data[1]?.result as Addr,
     poolTotal: (data[2]?.result as bigint) ?? 0n,
     currentCohort: (data[3]?.result as bigint) ?? 0n,
     totalShares: (data[4]?.result as bigint) ?? 0n,
     rewardReserves: (data[5]?.result as bigint) ?? 0n,
+    poolClosed: (data[6]?.result as boolean) ?? false,
   };
   return { summary, ...rest };
 }
@@ -112,7 +116,7 @@ export function useToken(user?: Addr, spender?: Addr) {
 
 // ─────────────────────────── writes ───────────────────────────
 
-/** Believer + angel actions against one campaign. Each returns a tx-hash promise. */
+/** Believer + creator actions against one campaign. Each returns a tx-hash promise. */
 export function useCampaignActions(campaign: Addr) {
   const { writeContractAsync, ...rest } = useWriteContract();
   const c = campaignContract(campaign);
@@ -126,12 +130,14 @@ export function useCampaignActions(campaign: Addr) {
     claim: (cohortIds: bigint[]) => writeContractAsync({ ...c, functionName: "claim", args: [cohortIds], chainId }),
     settleTo: (user: Addr, toCohort: bigint) =>
       writeContractAsync({ ...c, functionName: "settleTo", args: [user, toCohort], chainId }),
-    // angel-only (revert for non-angel):
+    // creator-only (revert for anyone else):
     withdraw: (amount: bigint) => writeContractAsync({ ...c, functionName: "withdraw", args: [amount], chainId }),
     returnFunds: (amount: bigint, cohortId: bigint) =>
       writeContractAsync({ ...c, functionName: "returnFunds", args: [amount, cohortId], chainId }),
     returnFundsToAll: (amount: bigint) =>
       writeContractAsync({ ...c, functionName: "returnFundsToAll", args: [amount], chainId }),
+    /** One-way: the pool takes no new deposits, ever again. */
+    closePool: () => writeContractAsync({ ...c, functionName: "closePool", chainId }),
   };
 }
 

@@ -244,7 +244,7 @@ export default function PremarketPage() {
         <div className="mt-6 rounded-lg border border-line bg-surface">
           <EmptyState
             title="No cohorts to trade yet"
-            description="The premarket opens per cohort. Once the angel deploys pooled capital, that cohort's shares become tradeable here."
+            description="The premarket opens per cohort. Once the creator deploys pooled capital, that cohort's shares become tradeable here."
             action={
               <Button variant="secondary" size="sm" asChild>
                 <Link href={`/campaign/${campaign.address}`}>Back to campaign</Link>

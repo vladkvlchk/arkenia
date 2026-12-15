@@ -14,7 +14,7 @@ export interface OrderContext {
   currentCohort: number;
   /**
    * Share supply of the order's cohort, null when the cohort is not indexed. It is fixed when the
-   * angel withdraws, so no order can ever fill for more: a bigger one only shows depth that is not there.
+   * creator withdraws, so no order can ever fill for more: a bigger one only shows depth that is not there.
    */
   cohortShares: bigint | null;
   /** Contract `minValidNonce[maker]` mirror — orders below are bulk-cancelled. */

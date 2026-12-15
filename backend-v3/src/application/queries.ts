@@ -155,6 +155,6 @@ export class Queries {
   }
 
   private async metadataOf(campaign: CampaignState): Promise<CampaignMetadata> {
-    return visibleDetails(campaign.address, await this.metadata.get(campaign.address), campaign.angel);
+    return visibleDetails(campaign.address, await this.metadata.get(campaign.address), campaign.creator);
   }
 }

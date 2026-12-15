@@ -17,7 +17,7 @@ export interface Order {
   deadline: bigint; // unix seconds
 }
 
-// Must match CampaignV3's ORDER_TYPEHASH field order exactly.
+// Must match CampaignV4's ORDER_TYPEHASH field order exactly.
 const ORDER_TYPES = {
   Order: [
     { name: "maker", type: "address" },
@@ -42,7 +42,7 @@ export function usePremarket(campaign: Addr) {
   const c = campaignContract(campaign);
 
   const domain = {
-    name: "CampaignV3",
+    name: "CampaignV4",
     version: "1",
     chainId: activeChain.id,
     verifyingContract: campaign,

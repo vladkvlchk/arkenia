@@ -15,7 +15,7 @@ export function HomeHero() {
         <div>
           <h1 className={HEADING}>Pooled angel investing, refundable until deployed.</h1>
           <p className="mt-6 max-w-[580px] text-lg leading-6 text-ink-muted">
-            Deposit {TOKEN_SYMBOL} into an angel&apos;s pool. Refund 1:1 anytime until it&apos;s sent to work.
+            Deposit {TOKEN_SYMBOL} into a creator&apos;s pool. Refund 1:1 anytime until it&apos;s sent to work.
           </p>
           <div className="mt-[27px] flex flex-wrap gap-3">
             <Button asChild className={ACTION}>

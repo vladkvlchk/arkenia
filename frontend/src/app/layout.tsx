@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     template: "%s — Arkenia",
   },
   description:
-    "Back angel campaigns with a fully refundable pool. Deployed capital becomes cohort shares — claim returns or trade them on the premarket.",
+    "Pooled angel investing: back a campaign with a fully refundable pool. Deployed capital becomes cohort shares — claim returns or trade them on the premarket.",
 };
 
 export const viewport: Viewport = {

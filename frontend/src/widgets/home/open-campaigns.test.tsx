@@ -7,13 +7,14 @@ const list = vi.hoisted(() => ({ campaigns: [] as Campaign[], isLoading: false }
 
 vi.mock("@/lib/hooks/campaign-data", () => ({ useAllCampaigns: () => list }));
 
-function campaign(name: string, status: CampaignStatus): Campaign {
+function campaign(name: string, status: CampaignStatus, poolClosed = false): Campaign {
   return {
     address: `0x${name.toLowerCase()}`,
     name,
     description: "",
-    angel: { address: "0x9999999999999999999999999999999999999999" },
+    creator: { address: "0x9999999999999999999999999999999999999999" },
     status,
+    poolClosed,
     poolBalance: 0,
     totalDeposited: 0,
     totalWithdrawn: 0,
@@ -44,6 +45,14 @@ describe("OpenCampaigns", () => {
     render(<OpenCampaigns />);
 
     expect(shown()).toEqual(["B", "D", "E"]);
+  });
+
+  // A closed pool takes no deposits, even while no cohort has formed and its status is still "open".
+  it("leaves out a pool its creator has closed", () => {
+    list.campaigns = [campaign("A", "open", true), campaign("B", "open"), campaign("C", "open", true)];
+    render(<OpenCampaigns />);
+
+    expect(shown()).toEqual(["B"]);
   });
 
   it("shows the latest ones when none is open", () => {

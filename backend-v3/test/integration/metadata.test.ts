@@ -36,9 +36,9 @@ import { buildServer } from "../../src/presentation/http/server.js";
 import { createTestDb } from "../helpers/db.js";
 import { addr, CHAIN_ID } from "../helpers/fake-chain.js";
 
-const angel = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+const creator = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 const stranger = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const ANGEL = angel.address.toLowerCase() as Address;
+const CREATOR = creator.address.toLowerCase() as Address;
 const STRANGER = stranger.address.toLowerCase() as Address;
 
 const CAMPAIGN = addr(0xc0);
@@ -87,7 +87,7 @@ describe("campaign details", () => {
     await db.delete(tables.campaigns);
     files = new MemoryFileStore();
     logged = [];
-    onchain = new Map([[CAMPAIGN, ANGEL]]);
+    onchain = new Map([[CAMPAIGN, CREATOR]]);
     chainDown = false;
     contractWallets = new Map();
 
@@ -107,7 +107,7 @@ describe("campaign details", () => {
       getOrderBook: new GetOrderBook(campaigns, orders),
       putMetadata: new PutMetadata(
         campaigns,
-        { angelOf: (campaign) => answer(onchain.get(campaign) ?? null) },
+        { creatorOf: (campaign) => answer(onchain.get(campaign) ?? null) },
         metadata,
         new ViemPersonalSignVerifier({
           getCode: ({ address }: { address: string }) =>
@@ -146,7 +146,7 @@ describe("campaign details", () => {
     issuedAt?: string;
   }
 
-  async function signed(fields: Fields = {}, signer = angel) {
+  async function signed(fields: Fields = {}, signer = creator) {
     const body = {
       name: "Aurora Compute",
       description: "GPU cycles.",
@@ -163,7 +163,7 @@ describe("campaign details", () => {
   const send = (payload: object) =>
     app.inject({ method: "PUT", url: `/api/v3/campaigns/${CAMPAIGN}/metadata`, payload });
 
-  const put = async (fields: Fields = {}, signer = angel) => send(await signed(fields, signer));
+  const put = async (fields: Fields = {}, signer = creator) => send(await signed(fields, signer));
 
   const upload = (bytes: Buffer, contentType = "image/png") =>
     app.inject({
@@ -182,11 +182,11 @@ describe("campaign details", () => {
   const code = (res: { json(): { error: { code: string } } }) => res.json().error.code;
 
   /** What the indexer does once it reaches the campaign's block. */
-  const index = (campaignAngel: Address) =>
+  const index = (campaignCreator: Address) =>
     new DrizzleProjectionStore(db).upsertCampaign({
       address: CAMPAIGN,
       chainId: CHAIN_ID,
-      angel: campaignAngel,
+      creator: campaignCreator,
       token: addr(0x70),
       createdAt: new Date(),
       createdBlock: 1n,
@@ -198,11 +198,12 @@ describe("campaign details", () => {
       lifetimeDeposited: 0n,
       lifetimeReturned: 0n,
       believers: 0,
+      poolClosed: false,
     });
 
   // ─────────────────────────── the signed text ───────────────────────────
 
-  describe("the message the angel signs", () => {
+  describe("the message the creator signs", () => {
     /**
      * The frontend builds this text on its own and its test pins the same literal. One character
      * of difference recovers a different signer, and every save is refused.
@@ -241,19 +242,19 @@ describe("campaign details", () => {
         { issuedAt: ago(1000) },
       ]) {
         const res = await send({ ...body, ...change });
-        expect([res.statusCode, code(res)]).toEqual([403, "not_angel"]);
+        expect([res.statusCode, code(res)]).toEqual([403, "not_creator"]);
       }
     });
 
     it("is not interchangeable with the older text that had no cover line", async () => {
       const { cover, ...withoutCover } = await signed();
-      expect(code(await send(withoutCover))).toBe("not_angel");
+      expect(code(await send(withoutCover))).toBe("not_creator");
 
       const fields = { name: "Aurora", description: "", issuedAt: new Date().toISOString() };
-      const signature = await angel.signMessage({
+      const signature = await creator.signMessage({
         message: metadataMessage({ chainId: CHAIN_ID, campaign: CAMPAIGN, ...fields }),
       });
-      expect(code(await send({ ...fields, signature, cover }))).toBe("not_angel");
+      expect(code(await send({ ...fields, signature, cover }))).toBe("not_creator");
     });
 
     // "Aurora\ndescription: x" as a name would sign the same text as "Aurora" with that description.
@@ -284,7 +285,7 @@ describe("campaign details", () => {
 
     it("keeps that name once it is indexed", async () => {
       await put();
-      await index(ANGEL);
+      await index(CREATOR);
 
       const { campaigns } = (await app.inject({ method: "GET", url: "/api/v3/campaigns" })).json();
       expect(campaigns[0].name).toBe("Aurora Compute");
@@ -306,16 +307,16 @@ describe("campaign details", () => {
     });
 
     it("needs no chain at all once it is indexed", async () => {
-      await index(ANGEL);
+      await index(CREATOR);
       chainDown = true;
       expect((await put()).statusCode).toBe(200);
     });
 
     /**
      * The details were accepted before the block was final. If that block is dropped, the next
-     * campaign the factory creates gets the same address, and possibly a different angel.
+     * campaign the factory creates gets the same address, and possibly a different creator.
      */
-    it("loses its details if a re-org gives its address to another angel", async () => {
+    it("loses its details if a re-org gives its address to another creator", async () => {
       await put({ name: "Aurora Compute", issuedAt: new Date(Date.now() + 5 * 60_000).toISOString() });
       onchain.set(CAMPAIGN, STRANGER);
       await index(STRANGER);
@@ -324,7 +325,7 @@ describe("campaign details", () => {
       const { campaigns } = (await app.inject({ method: "GET", url: "/api/v3/campaigns" })).json();
       expect(campaigns[0].name).toMatch(/^Campaign 0x/);
 
-      // …and the new angel is not held back by the timestamp of a version that was never theirs.
+      // …and the new creator is not held back by the timestamp of a version that was never theirs.
       expect((await put({ name: "Meridian" }, stranger)).statusCode).toBe(200);
       expect((await details()).name).toBe("Meridian");
     });
@@ -428,9 +429,9 @@ describe("campaign details", () => {
   // ─────────────────────────── who signed ───────────────────────────
 
   describe("the signer", () => {
-    it("must be the campaign's angel", async () => {
+    it("must be the campaign's creator", async () => {
       const res = await put({}, stranger);
-      expect([res.statusCode, code(res)]).toEqual([403, "not_angel"]);
+      expect([res.statusCode, code(res)]).toEqual([403, "not_creator"]);
     });
 
     it("may be a contract wallet, whose signature only its own code can judge", async () => {
@@ -439,7 +440,7 @@ describe("campaign details", () => {
       contractWallets.set(wallet, "0xc0ffee");
 
       expect((await send({ ...(await signed()), signature: "0xc0ffee" })).statusCode).toBe(200);
-      expect(code(await send({ ...(await signed({ name: "Other" })), signature: "0xbad0" }))).toBe("not_angel");
+      expect(code(await send({ ...(await signed({ name: "Other" })), signature: "0xbad0" }))).toBe("not_creator");
     });
 
     it("is not called wrong while the chain cannot be asked", async () => {
@@ -465,7 +466,7 @@ describe("campaign details", () => {
       expect(await details()).toMatchObject({ name: "Aurora Compute", coverPending: false, coverUrl: expect.any(String) });
     });
 
-    it("must be the image the angel signed", async () => {
+    it("must be the image the creator signed", async () => {
       await put(chosen);
       const res = await upload(OTHER_COVER);
 
@@ -473,7 +474,7 @@ describe("campaign details", () => {
       expect(files.files.size).toBe(0);
     });
 
-    it("is refused when the angel signed none", async () => {
+    it("is refused when the creator signed none", async () => {
       expect(code(await upload(COVER))).toBe("cover_mismatch");
       await put();
       expect(code(await upload(COVER))).toBe("cover_mismatch");
@@ -526,14 +527,14 @@ describe("campaign details", () => {
       expect(after.coverUrl).not.toBe(before);
     });
 
-    it("needs no second upload when the angel signs the same image again", async () => {
+    it("needs no second upload when the creator signs the same image again", async () => {
       await put(chosen);
       await upload(COVER);
       const again = await put({ ...chosen, name: "Renamed" });
       expect(again.json().metadata).toMatchObject({ name: "Renamed", coverPending: false, coverUrl: expect.any(String) });
     });
 
-    it("is kept or removed as the angel signed", async () => {
+    it("is kept or removed as the creator signed", async () => {
       await put(chosen);
       await upload(COVER);
 
@@ -575,7 +576,7 @@ describe("campaign details", () => {
   describe("a client that predates signed covers", () => {
     async function multipart(issuedAt = new Date().toISOString()) {
       const fields = { name: "Aurora Compute", description: "GPU cycles.", issuedAt };
-      const signature = await angel.signMessage({
+      const signature = await creator.signMessage({
         message: metadataMessage({ chainId: CHAIN_ID, campaign: CAMPAIGN, ...fields }),
       });
       const form = new FormData();
@@ -630,7 +631,7 @@ describe("campaign details", () => {
         { changed: ["description"], before: { description: "Old words." }, after: { description: "New words." } },
         { changed: ["name", "description"], before: null, after: { name: "Aurora", description: "Old words." } },
       ]);
-      expect(changes.every((c: { signer: string }) => c.signer === ANGEL)).toBe(true);
+      expect(changes.every((c: { signer: string }) => c.signer === CREATOR)).toBe(true);
     });
 
     it("carries the proof: the very text that was signed, and the signature", async () => {
@@ -641,7 +642,7 @@ describe("campaign details", () => {
       expect(change.proof.message).toBe(
         detailsMessage({ chainId: CHAIN_ID, campaign: CAMPAIGN, ...body })
       );
-      expect(await verifyMessage({ address: ANGEL, ...change.proof })).toBe(true);
+      expect(await verifyMessage({ address: CREATOR, ...change.proof })).toBe(true);
     });
 
     it("shows a text and the cover that followed it as one change", async () => {
@@ -760,12 +761,12 @@ describe("campaign details", () => {
           level: "info",
           message: "campaign details changed",
           campaign: CAMPAIGN,
-          signer: ANGEL,
+          signer: CREATOR,
           changed: ["name", "description"],
           awaitsCover: true,
         },
         { level: "info", message: "campaign cover changed", campaign: CAMPAIGN, digest: sha256(COVER) },
-        { level: "warn", code: "not_angel", method: "PUT" },
+        { level: "warn", code: "not_creator", method: "PUT" },
         { level: "warn", code: "cover_mismatch", method: "PUT" },
       ]);
     });

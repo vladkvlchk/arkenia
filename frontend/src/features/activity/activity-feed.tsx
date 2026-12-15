@@ -1,4 +1,4 @@
-import { ArrowDownLeft, CornerDownLeft, ExternalLink, HandCoins, Layers, Undo2 } from "lucide-react";
+import { ArrowDownLeft, CornerDownLeft, ExternalLink, HandCoins, Layers, Lock, Undo2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AddressChip, Card, CardHeader, CardTitle, EmptyState, TokenAmount } from "@/shared/ui";
 import { fmtDateTime } from "@/shared/lib/format";
@@ -9,6 +9,8 @@ import { Activity } from "lucide-react";
 interface TypeConfig {
   icon: LucideIcon;
   label: (i: ActivityItem) => string;
+  /** False for an event that moves no money, so the row shows no amount. */
+  amount?: false;
 }
 
 /**
@@ -31,6 +33,7 @@ const typeConfig: Record<ActivityType, TypeConfig> = {
       i.cohortIndex === undefined ? "Claim rewards" : `Claim from Cohort #${i.cohortIndex}`,
   },
   refund: { icon: Undo2, label: () => "Pool refund" },
+  close: { icon: Lock, label: () => "Pool closed to new deposits", amount: false },
 };
 
 /**
@@ -58,7 +61,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
       ) : (
         <ul>
           {items.map((item) => {
-            const { icon: Icon, label } = typeConfig[item.type] ?? unknownType;
+            const { icon: Icon, label, amount } = typeConfig[item.type] ?? unknownType;
             return (
               <li
                 key={item.id}
@@ -71,7 +74,12 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
                     have the whole width of the row below. */}
                 <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-[13px]">
                   <div className="font-medium text-ink sm:truncate">{label(item)}</div>
-                  <TokenAmount value={item.amount} className="self-start sm:row-span-2 sm:self-center" />
+                  {amount === false ? (
+                    // Keeps the grid cell, so the address and the date stay on their own line.
+                    <span aria-hidden className="sm:row-span-2" />
+                  ) : (
+                    <TokenAmount value={item.amount} className="self-start sm:row-span-2 sm:self-center" />
+                  )}
                   <div className="col-span-2 mt-0.5 flex flex-wrap items-center gap-x-3 text-ink-subtle sm:col-span-1">
                     <AddressChip address={item.actor} variant="plain" explorer={false} />
                     <time dateTime={item.at} className="whitespace-nowrap">

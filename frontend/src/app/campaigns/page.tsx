@@ -67,10 +67,27 @@ function matches(c: Campaign, query: string): boolean {
   return (
     c.name.toLowerCase().includes(q) ||
     c.description.toLowerCase().includes(q) ||
-    (c.angel.label?.toLowerCase().includes(q) ?? false) ||
+    (c.creator.label?.toLowerCase().includes(q) ?? false) ||
     c.address.toLowerCase().includes(q) ||
-    c.angel.address.toLowerCase().includes(q)
+    c.creator.address.toLowerCase().includes(q)
   );
+}
+
+/**
+ * "Open" promises that a campaign takes deposits, so a closed pool is not open whatever its status
+ * says. It counts as closed instead, and a returning campaign with a closed pool is in both lists.
+ */
+function inFilter(c: Campaign, filter: Filter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "open":
+      return c.status === "open" && !c.poolClosed;
+    case "closed":
+      return c.status === "closed" || c.poolClosed;
+    default:
+      return c.status === filter;
+  }
 }
 
 const isFilter = (v: string | null): v is Filter =>
@@ -117,7 +134,7 @@ function CampaignsIndex() {
 
   const results = useMemo(() => {
     const filtered = allCampaigns.filter(
-      (c) => (filter === "all" || c.status === filter) && matches(c, query)
+      (c) => inFilter(c, filter) && matches(c, query)
     );
     return [...filtered].sort(bySort[sort]);
   }, [allCampaigns, query, filter, sort]);
@@ -203,7 +220,7 @@ function CampaignsIndex() {
           value={query}
           onChange={search}
           hotkey="/"
-          placeholder="Search campaigns, angels, addresses…"
+          placeholder="Search campaigns, creators, addresses…"
           aria-label="Search campaigns"
           className="lg:h-10 lg:min-w-0 lg:flex-1"
         />
@@ -231,7 +248,7 @@ function CampaignsIndex() {
           <EmptyState
             icon={SearchX}
             title={query ? `No matches for “${query.trim()}”` : `No ${filter} campaigns`}
-            description="Try another name, angel or address — or clear the search to see the whole index."
+            description="Try another name, creator or address — or clear the search to see the whole index."
             action={
               <Button
                 variant="secondary"

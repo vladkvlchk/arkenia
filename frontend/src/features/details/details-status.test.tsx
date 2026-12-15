@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { Campaign } from "@/entities/campaign";
 import { detailsStore, type PendingDetails } from "@/lib/details";
-import { ANGEL, CAMPAIGN, DETAILS } from "@/lib/details/test-helpers";
+import { CREATOR, CAMPAIGN, DETAILS } from "@/lib/details/test-helpers";
 import { DetailsStatus } from "./details-status";
 
 /**
@@ -26,13 +26,13 @@ vi.mock("@/shared/config", async (importOriginal) => ({
   },
 }));
 
-const campaign = { address: CAMPAIGN, name: "Aurora Compute", angel: { address: ANGEL } } as unknown as Campaign;
+const campaign = { address: CAMPAIGN, name: "Aurora Compute", creator: { address: CREATOR } } as unknown as Campaign;
 const onEdit = vi.fn();
 
 function show(props: Partial<React.ComponentProps<typeof DetailsStatus>> = {}) {
   return render(
     <ToastProvider>
-      <DetailsStatus campaign={campaign} isAngel isUnnamed={false} onEdit={onEdit} {...props} />
+      <DetailsStatus campaign={campaign} isCreator isUnnamed={false} onEdit={onEdit} {...props} />
     </ToastProvider>
   );
 }
@@ -120,7 +120,7 @@ describe("DetailsStatus", () => {
   });
 
   describe("for a campaign that nobody has named", () => {
-    it("invites its angel to do so", async () => {
+    it("invites its creator to do so", async () => {
       show({ isUnnamed: true });
       expect(screen.getByRole("status")).toHaveTextContent(/has no name yet/);
       await userEvent.click(screen.getByRole("button", { name: "Add details" }));
@@ -135,7 +135,7 @@ describe("DetailsStatus", () => {
     });
 
     it("says nothing to anyone else", () => {
-      show({ isUnnamed: true, isAngel: false });
+      show({ isUnnamed: true, isCreator: false });
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
   });

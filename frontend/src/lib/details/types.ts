@@ -14,7 +14,7 @@ export type Hex = `0x${string}`;
 export type Stage =
   | "wallet" // the creation transaction has not been sent yet
   | "mining" // it has been sent, and is not in a block yet
-  | "signing" // the campaign exists; its angel has not signed these details yet
+  | "signing" // the campaign exists; its creator has not signed these details yet
   | "saving" // signed: name and description are on their way to the server
   | "cover" // name and description are public; the image is on its way
   | "done"; // the server has everything
@@ -23,7 +23,7 @@ export type Stage =
 export type Problem =
   // a person has to act
   | "declined" // the signature request was refused, or the wallet failed
-  | "wrong-wallet" // the connected wallet is not the campaign's angel
+  | "wrong-wallet" // the connected wallet is not the campaign's creator
   | "expired" // the signature got too old before the server took it
   | "text-rejected" // the server will never take this name or description
   | "cover-rejected" // the server will never take this image
@@ -44,7 +44,7 @@ export interface PendingDetails {
   rev: string;
   chainId: number;
   /** The wallet that has to sign: the campaign's creator. */
-  angel: Address;
+  creator: Address;
   name: string;
   description: string;
   cover: CoverChange;
@@ -71,4 +71,4 @@ export interface PendingDetails {
 }
 
 /** What a record is created from. */
-export type NewDetails = Pick<PendingDetails, "angel" | "name" | "description" | "cover">;
+export type NewDetails = Pick<PendingDetails, "creator" | "name" | "description" | "cover">;

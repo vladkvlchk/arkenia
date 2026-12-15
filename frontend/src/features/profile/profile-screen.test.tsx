@@ -300,28 +300,7 @@ describe("ProfileScreen history", () => {
     expect(screen.getByText("No history yet")).toBeInTheDocument();
   });
 
-  /**
-   * A history row names its campaign. The positions list is the best source,
-   * but it only covers campaigns the account still holds — the seed table and
-   * then the address itself cover the rest, so no row is ever nameless.
-   */
-  it("names a campaign the account no longer holds", async () => {
-    positions = [];
-    history = [activity({ id: "1", campaignAddress: AURORA })];
-    renderProfile();
-    await openHistory();
-
-    expect(screen.getByText("Aurora Compute")).toBeInTheDocument();
-  });
-
-  /**
-   * The indexer answers with a derived "Campaign 0xce9c…45ca" label for any
-   * campaign whose metadata was never persisted. That is a non-empty string, so
-   * asking it first satisfied `??` and the seed name was never reached — the
-   * same campaign read "Aurora Compute" on its own page and an address here.
-   */
-  // The other way round, the angel of a demo campaign could rename it everywhere but here.
-  it("prefers the name its angel has stored over the seeded one", () => {
+  it("shows the name the creator has stored", () => {
     positions = [position({ campaignAddress: AURORA, campaignName: "Renamed" })];
     renderProfile();
 
@@ -330,7 +309,7 @@ describe("ProfileScreen history", () => {
 
   it("shows the name this browser is still publishing, as every other page does", () => {
     const { id } = detailsStore.add(
-      { angel: VIEWER, name: "Just typed", description: "", cover: { kind: "keep" } },
+      { creator: VIEWER, name: "Just typed", description: "", cover: { kind: "keep" } },
       { stage: "signing", campaign: AURORA, basedOn: 0 }
     );
     positions = [position({ campaignAddress: AURORA, campaignName: "Renamed" })];
@@ -338,14 +317,6 @@ describe("ProfileScreen history", () => {
 
     expect(screen.getByRole("cell", { name: "Just typed" })).toBeInTheDocument();
     detailsStore.remove(id);
-  });
-
-  it("prefers the seeded name over the indexer's derived label", () => {
-    positions = [position({ campaignAddress: AURORA, campaignName: "Campaign 0xce9c…45ca" })];
-    renderProfile();
-
-    expect(screen.getByText("Aurora Compute")).toBeInTheDocument();
-    expect(screen.queryByText("Campaign 0xce9c…45ca")).not.toBeInTheDocument();
   });
 
   it("falls back to the address for a campaign nothing knows about", async () => {

@@ -39,16 +39,17 @@ import { cn } from "@/shared/lib/cn";
 import { fmtAmount, fmtDate, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { Campaign, Cohort } from "@/entities/campaign";
+import { ClosePool } from "./close-pool";
 
-interface AngelConsoleProps {
+interface CreatorConsoleProps {
   address: `0x${string}`;
   campaign: Campaign;
   cohorts: Cohort[];
-  isAngel: boolean;
+  isCreator: boolean;
 }
 
-/** Angel-side controls: deploy pooled capital (mints a cohort) and return profit. */
-export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConsoleProps) {
+/** Creator-side controls: deploy pooled capital (mints a cohort), return profit, close the pool. */
+export function CreatorConsole({ address, campaign, cohorts, isCreator }: CreatorConsoleProps) {
   const { toast } = useToast();
   const wallet = useWallet();
   const selectId = useId();
@@ -97,7 +98,7 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
     setReturning(true);
     try {
       const amt = parseUnits(returnAmount || "0", 6);
-      // returnFunds pulls tUSDC from the angel — ensure the campaign is approved.
+      // returnFunds pulls tUSDC from the creator — ensure the campaign is approved.
       if (allowance < amt) {
         await confirmTransaction(publicClient, await approve(address, maxUint256), "Approval");
       }
@@ -123,15 +124,18 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
 
   return (
     <div className="space-y-4">
-      {isAngel ? (
+      {isCreator ? (
         <div className="flex items-start gap-2.5 rounded-md border border-info/25 bg-info-soft px-4 py-3 text-[13px] leading-5 text-info">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <p>Angel actions move believer funds and are permanently recorded onchain.</p>
+          <p>Creator actions move believer funds and are permanently recorded onchain.</p>
         </div>
       ) : (
         <div className="flex items-start gap-2.5 rounded-md border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] leading-5 text-warning">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <p>Only the campaign angel can deploy capital or return funds. Connect the angel wallet to act.</p>
+          <p>
+            Only the campaign&apos;s creator can deploy capital, return funds or close the pool. Connect the
+            creator&apos;s wallet to act.
+          </p>
         </div>
       )}
 
@@ -157,7 +161,7 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
             <Dialog open={deployOpen} onOpenChange={setDeployOpen}>
               <Button
                 className="w-full"
-                disabled={parsedDeploy <= 0 || !!deployError || !isAngel}
+                disabled={parsedDeploy <= 0 || !!deployError || !isCreator}
                 onClick={() => setDeployOpen(true)}
               >
                 Review deployment
@@ -223,7 +227,7 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
             <Button
               className="w-full"
               loading={returning}
-              disabled={parsedReturn <= 0 || !isAngel}
+              disabled={parsedReturn <= 0 || !isCreator}
               onClick={submitReturn}
             >
               Return funds
@@ -266,6 +270,8 @@ export function AngelConsole({ address, campaign, cohorts, isAngel }: AngelConso
           </Table>
         </div>
       </Card>
+
+      <ClosePool address={address} closed={campaign.poolClosed} isCreator={isCreator} />
     </div>
   );
 }

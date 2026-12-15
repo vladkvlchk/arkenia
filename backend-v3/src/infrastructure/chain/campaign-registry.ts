@@ -3,8 +3,8 @@
 import type { PublicClient } from "viem";
 import type { CampaignRegistry } from "../../application/ports.js";
 import type { Address } from "../../domain/types.js";
-import { campaignV3Abi } from "../abi/campaignV3.js";
-import { campaignV3FactoryAbi } from "../abi/campaignV3Factory.js";
+import { campaignV4Abi } from "../abi/campaignV4.js";
+import { campaignV4FactoryAbi } from "../abi/campaignV4Factory.js";
 
 /** Short enough not to hide a new campaign for longer than a client waits between two attempts. */
 const LIST_TTL_MS = 1_000;
@@ -17,17 +17,17 @@ export class ViemCampaignRegistry implements CampaignRegistry {
     private readonly factory: Address
   ) {}
 
-  async angelOf(campaign: Address): Promise<Address | null> {
+  async creatorOf(campaign: Address): Promise<Address | null> {
     // The factory's own list is the only proof. Anyone can deploy a copy of the contract and name
-    // themselves its angel, so a campaign's answer about itself is worth nothing on its own.
+    // themselves its creator, so a campaign's answer about itself is worth nothing on its own.
     const created = await this.created();
     if (!created.some((address) => address.toLowerCase() === campaign.toLowerCase())) return null;
-    const angel = await this.client.readContract({
+    const creator = await this.client.readContract({
       address: campaign,
-      abi: campaignV3Abi,
-      functionName: "angel",
+      abi: campaignV4Abi,
+      functionName: "creator",
     });
-    return angel.toLowerCase() as Address;
+    return creator.toLowerCase() as Address;
   }
 
   /**
@@ -40,7 +40,7 @@ export class ViemCampaignRegistry implements CampaignRegistry {
         readAt: Date.now(),
         campaigns: this.client.readContract({
           address: this.factory,
-          abi: campaignV3FactoryAbi,
+          abi: campaignV4FactoryAbi,
           functionName: "getCampaigns",
         }),
       };

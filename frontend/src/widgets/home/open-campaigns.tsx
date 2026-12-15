@@ -34,7 +34,8 @@ export function OpenCampaigns() {
 
 function Campaigns() {
   const { campaigns, isLoading } = useAllCampaigns();
-  const open = campaigns.filter((c) => c.status === "open");
+  // A closed pool takes no deposits, so it is not open whatever its status says.
+  const open = campaigns.filter((c) => c.status === "open" && !c.poolClosed);
   const shown = (open.length > 0 ? open : campaigns).slice(0, 3);
 
   if (isLoading && campaigns.length === 0) {

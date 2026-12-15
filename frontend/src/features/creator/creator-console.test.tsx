@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { Campaign, Cohort } from "@/entities/campaign";
 import type { WalletView } from "@/shared/lib/mock-wallet";
-import { AngelConsole } from "./angel-console";
+import { CreatorConsole } from "./creator-console";
 
 /**
  * The two actions here move other people's money: deploying converts believers'
@@ -29,9 +29,14 @@ let wallet: WalletView;
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => wallet }));
 
 vi.mock("@/lib/hooks/campaign", () => ({
-  useCampaignActions: () => ({ withdraw, returnFunds, returnFundsToAll }),
+  useCampaignActions: () => ({ withdraw, returnFunds, returnFundsToAll, closePool: vi.fn() }),
   useTokenActions: () => ({ approve }),
   useToken: () => ({ allowance }),
+}));
+
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 vi.mock("wagmi", async (importOriginal) => ({
@@ -40,14 +45,15 @@ vi.mock("wagmi", async (importOriginal) => ({
 }));
 
 const ADDRESS = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
-const ANGEL = "0x9999999999999999999999999999999999999999" as const;
+const CREATOR = "0x9999999999999999999999999999999999999999" as const;
 
 const campaign: Campaign = {
   address: ADDRESS,
   name: "Aurora Compute",
   description: "",
-  angel: { address: ANGEL },
+  creator: { address: CREATOR },
   status: "returning",
+  poolClosed: false,
   poolBalance: 1000,
   totalDeposited: 1400,
   totalWithdrawn: 400,
@@ -78,10 +84,10 @@ const cohorts: Cohort[] = [
   },
 ];
 
-function renderConsole(props: Partial<React.ComponentProps<typeof AngelConsole>> = {}) {
+function renderConsole(props: Partial<React.ComponentProps<typeof CreatorConsole>> = {}) {
   return render(
     <ToastProvider>
-      <AngelConsole address={ADDRESS} campaign={campaign} cohorts={cohorts} isAngel {...props} />
+      <CreatorConsole address={ADDRESS} campaign={campaign} cohorts={cohorts} isCreator {...props} />
     </ToastProvider>
   );
 }
@@ -91,7 +97,7 @@ beforeEach(() => {
   allowance = maxUint256;
   wallet = {
     status: "connected",
-    address: ANGEL,
+    address: CREATOR,
     connect: vi.fn(),
     disconnect: vi.fn(),
     switchNetwork: vi.fn(),
@@ -103,15 +109,15 @@ beforeEach(() => {
   waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
-describe("AngelConsole permissions", () => {
+describe("CreatorConsole permissions", () => {
   /**
-   * The contract rejects a non-angel caller, so nothing can actually be stolen
+   * The contract rejects a non-creator caller, so nothing can actually be stolen
    * here — but an enabled button that always reverts costs gas and reads as a
    * bug. The gate belongs in front of the wallet prompt.
    */
-  it("disables both actions for anyone who is not the angel", async () => {
+  it("disables both actions for anyone who is not the creator", async () => {
     const user = userEvent.setup();
-    renderConsole({ isAngel: false });
+    renderConsole({ isCreator: false });
 
     await user.type(screen.getByLabelText("Amount to deploy"), "100");
     await user.type(screen.getByLabelText("Amount to return"), "50");
@@ -120,20 +126,20 @@ describe("AngelConsole permissions", () => {
     expect(screen.getByRole("button", { name: "Return funds" })).toBeDisabled();
   });
 
-  it("explains who may act when the viewer is not the angel", () => {
-    renderConsole({ isAngel: false });
+  it("explains who may act when the viewer is not the creator", () => {
+    renderConsole({ isCreator: false });
 
-    expect(screen.getByText(/Only the campaign angel can deploy capital/)).toBeInTheDocument();
+    expect(screen.getByText(/Only the campaign's creator can deploy capital/)).toBeInTheDocument();
   });
 
-  it("warns the angel that the actions are irreversible", () => {
+  it("warns the creator that the actions are irreversible", () => {
     renderConsole();
 
     expect(screen.getByText(/permanently recorded onchain/)).toBeInTheDocument();
   });
 });
 
-describe("AngelConsole deploying capital", () => {
+describe("CreatorConsole deploying capital", () => {
   // Deploying more than the pool holds reverts on chain; the pool balance is
   // the only bound that exists, and it is known client-side.
   it("refuses to deploy more than the pool holds", async () => {
@@ -182,7 +188,7 @@ describe("AngelConsole deploying capital", () => {
   });
 });
 
-describe("AngelConsole returning funds", () => {
+describe("CreatorConsole returning funds", () => {
   /**
    * The two distribution modes are different contract functions, and picking
    * the wrong one pays the wrong people: returnFundsToAll spreads across every
@@ -211,7 +217,7 @@ describe("AngelConsole returning funds", () => {
     expect(returnFundsToAll).not.toHaveBeenCalled();
   });
 
-  // returnFunds pulls the tokens from the angel's own wallet, so the campaign
+  // returnFunds pulls the tokens from the creator's own wallet, so the campaign
   // needs an allowance exactly as a believer's deposit does.
   it("approves the campaign before returning when the allowance is short", async () => {
     allowance = 0n;
@@ -251,7 +257,7 @@ describe("AngelConsole returning funds", () => {
   });
 });
 
-describe("AngelConsole cohort ledger", () => {
+describe("CreatorConsole cohort ledger", () => {
   it("shows the return multiple per cohort", () => {
     renderConsole();
 

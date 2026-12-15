@@ -7,13 +7,14 @@ import { CampaignStatusPill } from "./campaign-status-badge";
 
 /** A campaign in brief, for somebody who sees it for the first time. The whole card is one link. */
 export function CampaignTeaser({ campaign }: { campaign: Campaign }) {
-  const { address, name, description, coverUrl, angel, status, totalDeposited, totalWithdrawn, believers } = campaign;
+  const { address, name, description, coverUrl, creator, status, poolClosed, totalDeposited, totalWithdrawn, believers } =
+    campaign;
 
   return (
     <article className="group relative rounded-[14px] border border-line-strong bg-surface shadow-[0_8px_16px_hsl(var(--shadow-color)/0.08)] transition-shadow duration-200 hover:shadow-[0_12px_28px_hsl(var(--shadow-color)/0.12)]">
       <CampaignBanner name={name} coverUrl={coverUrl} className="aspect-[2/1] rounded-t-[13px]" />
       <div className="absolute left-5 top-5">
-        <CampaignStatusPill status={status} />
+        <CampaignStatusPill status={status} poolClosed={poolClosed} />
       </div>
 
       <div className="p-5 pt-6">
@@ -39,7 +40,7 @@ export function CampaignTeaser({ campaign }: { campaign: Campaign }) {
           </svg>
         </div>
         <p className="mt-1 truncate text-[13px] leading-5 text-ink-muted">
-          <span className="text-ink-subtle">By</span> {angel.label ?? truncateAddress(angel.address)}
+          <span className="text-ink-subtle">By</span> {creator.label ?? truncateAddress(creator.address)}
         </p>
         {/* The line stays where there is no description: the figures of neighbouring cards are level. */}
         <p className="mt-[7px] h-6 truncate text-base leading-6 text-ink-subtle">{description}</p>

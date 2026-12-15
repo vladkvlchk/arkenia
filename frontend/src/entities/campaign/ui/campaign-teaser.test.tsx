@@ -10,8 +10,9 @@ function campaign(overrides: Partial<Campaign> = {}): Campaign {
     address: ADDRESS,
     name: "Aurora Compute",
     description: "GPU cloud for small AI labs, billed hourly.",
-    angel: { address: "0x9999999999999999999999999999999999999999" },
+    creator: { address: "0x9999999999999999999999999999999999999999" },
     status: "open",
+    poolClosed: false,
     poolBalance: 60_000,
     totalDeposited: 120_000,
     totalWithdrawn: 45_000,
@@ -47,5 +48,20 @@ describe("CampaignTeaser", () => {
     render(<CampaignTeaser campaign={campaign({ believers })} />);
 
     expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  // "Open" on a photo reads as "you can deposit here", which a closed pool no longer allows.
+  it("shows a closed pool as closed, never as open", () => {
+    render(<CampaignTeaser campaign={campaign({ poolClosed: true })} />);
+
+    expect(screen.getByText("Pool closed")).toBeInTheDocument();
+    expect(screen.queryByText("Open")).not.toBeInTheDocument();
+  });
+
+  it("shows a returning campaign with a closed pool as both", () => {
+    render(<CampaignTeaser campaign={campaign({ status: "returning", poolClosed: true })} />);
+
+    expect(screen.getByText("Returning")).toBeInTheDocument();
+    expect(screen.getByText("Pool closed")).toBeInTheDocument();
   });
 });

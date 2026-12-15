@@ -44,7 +44,7 @@ const share = (over: Partial<ShareState> = {}): ShareState => ({
 const campaign = (over: Partial<CampaignState> = {}): CampaignState => ({
   address: CAMPAIGN,
   chainId: 31337,
-  angel: A,
+  creator: A,
   token: A,
   createdAt: new Date(0),
   createdBlock: 1n,
@@ -56,6 +56,7 @@ const campaign = (over: Partial<CampaignState> = {}): CampaignState => ({
   lifetimeDeposited: 0n,
   lifetimeReturned: 0n,
   believers: 0,
+  poolClosed: false,
   ...over,
 });
 

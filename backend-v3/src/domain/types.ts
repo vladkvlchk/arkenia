@@ -18,7 +18,7 @@ export interface ChainEventBase {
 
 export type ChainEvent = ChainEventBase &
   (
-    | { name: "CampaignCreated"; campaign: Address; angel: Address; token: Address }
+    | { name: "CampaignCreated"; campaign: Address; creator: Address; token: Address }
     | { name: "Deposited"; campaign: Address; believer: Address; amount: bigint }
     | { name: "Refunded"; campaign: Address; believer: Address; amount: bigint }
     | { name: "Withdrawn"; campaign: Address; cohortId: bigint; amount: bigint; fractionRay: bigint }
@@ -47,6 +47,7 @@ export type ChainEvent = ChainEventBase &
       }
     | { name: "OrderCancelled"; campaign: Address; orderHash: Hex; maker: Address }
     | { name: "OrdersInvalidated"; campaign: Address; maker: Address; minValidNonce: bigint }
+    | { name: "PoolClosed"; campaign: Address }
   );
 
 export type ChainEventName = ChainEvent["name"];
@@ -55,7 +56,7 @@ export type ChainEventName = ChainEvent["name"];
 export interface CampaignState {
   address: Address;
   chainId: number;
-  angel: Address;
+  creator: Address;
   token: Address;
   createdAt: Date;
   createdBlock: bigint;
@@ -74,6 +75,8 @@ export interface CampaignState {
   lifetimeReturned: bigint;
   /** Accounts currently holding pool balance or cohort shares. */
   believers: number;
+  /** The creator closed the pool (contract `poolClosed`): it takes no new deposits, for good. */
+  poolClosed: boolean;
 }
 
 export interface CohortState {
@@ -113,8 +116,11 @@ export interface ShareState {
   rewardDebt: bigint;
 }
 
-/** Activity types the UI understands (frontend entities/campaign/types.ts). */
-export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund";
+/**
+ * Activity types the UI understands (frontend entities/campaign/types.ts).
+ * `close`: the creator closed the pool; its amount is always 0.
+ */
+export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close";
 
 export interface ActivityEntry {
   /** `${txHash}-${logIndex}` — stable, idempotent id. */
@@ -164,7 +170,7 @@ export interface TradeEntry {
   at: Date;
 }
 
-/** Name, description and cover: what a campaign says about itself. CampaignV3 keeps none of it on-chain. */
+/** Name, description and cover: what a campaign says about itself. The contract keeps none of it on-chain. */
 export interface Details {
   name: string;
   description: string;
@@ -185,7 +191,7 @@ export interface StoredMetadata extends CampaignMetadata {
   signer?: Address;
   /** SHA-256 of the image behind `coverUrl`. */
   coverDigest?: string;
-  /** SHA-256 the angel has signed, whose image has not arrived yet. */
+  /** SHA-256 the creator has signed, whose image has not arrived yet. */
   pendingCoverDigest?: string;
 }
 

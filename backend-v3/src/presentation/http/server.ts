@@ -49,7 +49,7 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   duplicate_order: 409,
   duplicate_nonce: 409,
   invalid_signature: 401,
-  not_angel: 403,
+  not_creator: 403,
   stale_auth: 401,
   superseded: 409,
   too_many_changes: 429,

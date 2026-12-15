@@ -13,11 +13,11 @@ const STEPS = [
   },
   {
     title: "Sent to work",
-    body: "The angel takes the same part of every deposit, and you get shares of that round. This money is at risk. The rest stays refundable.",
+    body: "The creator takes the same part of every deposit, and you get shares of that round. This money is at risk. The rest stays refundable.",
   },
   {
     title: "Profit returned",
-    body: "The angel pays returns to the round. The contract splits them by shares, down to the last unit.",
+    body: "The creator pays returns to the round. The contract splits them by shares, down to the last unit.",
   },
   {
     title: "Claim or sell",

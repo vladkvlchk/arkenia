@@ -9,7 +9,8 @@
  *   (gross lifetime deposits are still tracked server-side, exposed as
  *   `lifetimeDeposited` for future product use);
  * - status: a campaign with no cohorts is "open", after the first deployment it
- *   is "returning" (V3 has no on-chain close);
+ *   is "returning". `poolClosed` says on its own whether the pool still takes
+ *   deposits: closing the pool is not an end state, so it is not a status;
  * - premarket orders include the full signed struct (strings, uint256-safe) so a
  *   taker can call fillOrder without another round-trip.
  */
@@ -35,8 +36,9 @@ export function makeDto(tokenDecimals: number) {
     name: metadata.name,
     description: metadata.description,
     ...(metadata.coverUrl ? { coverUrl: metadata.coverUrl } : {}),
-    angel: { address: c.angel },
+    creator: { address: c.creator },
     status: c.currentCohort === 0 ? ("open" as const) : ("returning" as const),
+    poolClosed: c.poolClosed,
     poolBalance: n(c.poolTotal),
     totalDeposited: n(c.poolTotal + c.totalShares),
     totalWithdrawn: n(c.totalShares),
@@ -81,7 +83,7 @@ export function makeDto(tokenDecimals: number) {
     maker: o.maker,
     placedAt: o.createdAt.toISOString(),
     deadline: new Date(Number(o.deadline) * 1000).toISOString(),
-    /** Everything a taker needs for CampaignV3.fillOrder(order, signature, fillShares). */
+    /** Everything a taker needs for CampaignV4.fillOrder(order, signature, fillShares). */
     fill: {
       order: {
         maker: o.maker,
@@ -133,7 +135,7 @@ export function makeDto(tokenDecimals: number) {
     updatedAt: m.updatedAt.toISOString(),
     // An update has to be signed with a later time than this one.
     ...(m.issuedAt ? { issuedAt: m.issuedAt.toISOString() } : {}),
-    // The angel has signed a cover whose image has not been uploaded yet.
+    // The creator has signed a cover whose image has not been uploaded yet.
     coverPending: Boolean(m.pendingCoverDigest),
   });
 

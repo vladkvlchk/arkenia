@@ -87,7 +87,7 @@ export function afterSavingError(record: PendingDetails, error: unknown): Next {
       return { do: "forget", because: "superseded" };
     case "stale_auth":
       return signAgain("expired");
-    case "not_angel":
+    case "not_creator":
       return signAgain("wrong-wallet");
     case "invalid_metadata":
       return signAgain("text-rejected");

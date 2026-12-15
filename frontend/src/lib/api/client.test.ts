@@ -251,7 +251,7 @@ describe("query parameters", () => {
 
 describe("buildDetailsMessage", () => {
   /**
-   * The angel personal-signs this exact string and backend-v3 rebuilds it to check the signature.
+   * The creator personal-signs this exact string and backend-v3 rebuilds it to check the signature.
    * Any drift — field order, casing, a stray space — and every save is refused. So the whole message
    * is pinned literally here, and the same literal is pinned in backend-v3's metadata.test.ts.
    */

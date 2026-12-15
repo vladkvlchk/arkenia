@@ -21,7 +21,7 @@ export const detailsStore = createDetailsStore(browserStorage(), activeChain.id)
 export const startDetailsSync = (onEvent: (event: DetailsEvent) => void) =>
   startSync({ store: detailsStore, server: api, findCampaign }, onEvent);
 
-/** Opens the wallet and, once the angel has signed, lets the sync publish the details. */
+/** Opens the wallet and, once the creator has signed, lets the sync publish the details. */
 export const requestSignature = (id: string): Promise<SignResult> =>
   signDetails(
     {

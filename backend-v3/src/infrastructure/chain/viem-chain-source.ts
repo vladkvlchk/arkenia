@@ -12,8 +12,8 @@ import {
 } from "viem";
 import type { ChainSource } from "../../application/ports.js";
 import type { Address, ChainEvent, Hex } from "../../domain/types.js";
-import { campaignV3Abi } from "../abi/campaignV3.js";
-import { campaignV3FactoryAbi } from "../abi/campaignV3Factory.js";
+import { campaignV4Abi } from "../abi/campaignV4.js";
+import { campaignV4FactoryAbi } from "../abi/campaignV4Factory.js";
 
 const CAMPAIGN_EVENT_NAMES = [
   "Deposited",
@@ -27,14 +27,15 @@ const CAMPAIGN_EVENT_NAMES = [
   "OrderFilled",
   "OrderCancelled",
   "OrdersInvalidated",
+  "PoolClosed",
 ] as const;
 
-const campaignEvents = campaignV3Abi.filter(
-  (item): item is Extract<(typeof campaignV3Abi)[number], { type: "event" }> =>
+const campaignEvents = campaignV4Abi.filter(
+  (item): item is Extract<(typeof campaignV4Abi)[number], { type: "event" }> =>
     item.type === "event" && (CAMPAIGN_EVENT_NAMES as readonly string[]).includes(item.name)
 ) as unknown as AbiEvent[];
 
-const campaignCreatedEvent = campaignV3FactoryAbi.find(
+const campaignCreatedEvent = campaignV4FactoryAbi.find(
   (item) => item.type === "event" && item.name === "CampaignCreated"
 ) as unknown as AbiEvent;
 
@@ -136,7 +137,7 @@ export class ViemChainSource implements ChainSource {
 
     switch (decoded.eventName) {
       case "CampaignCreated":
-        return { ...base, name: "CampaignCreated", campaign: addr(a.campaign), angel: addr(a.angel), token: addr(a.token) };
+        return { ...base, name: "CampaignCreated", campaign: addr(a.campaign), creator: addr(a.creator), token: addr(a.token) };
       case "Deposited":
         return { ...base, name: "Deposited", campaign: contract, believer: addr(a.believer), amount: big(a.amount) };
       case "Refunded":
@@ -197,6 +198,8 @@ export class ViemChainSource implements ChainSource {
           maker: addr(a.maker),
           minValidNonce: big(a.minValidNonce),
         };
+      case "PoolClosed":
+        return { ...base, name: "PoolClosed", campaign: contract };
       default:
         return null;
     }

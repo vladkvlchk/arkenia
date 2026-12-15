@@ -33,10 +33,12 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 interface DepositPanelProps {
   address: `0x${string}`;
   campaignName: string;
+  /** The creator has closed the pool: it takes no new deposits. */
+  closed?: boolean;
 }
 
 /** Believer entry point. Amount is reviewed in a dialog before anything is signed. */
-export function DepositPanel({ address, campaignName }: DepositPanelProps) {
+export function DepositPanel({ address, campaignName, closed = false }: DepositPanelProps) {
   const wallet = useWallet();
   const { toast } = useToast();
   const { deposit } = useCampaignActions(address);
@@ -76,12 +78,29 @@ export function DepositPanel({ address, campaignName }: DepositPanelProps) {
     }
   }
 
+  if (closed) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Deposit</CardTitle>
+          <CardDescription>The creator closed this pool, so it takes no new deposits.</CardDescription>
+        </CardHeader>
+        <CardBody>
+          <p className="text-[13px] leading-5 text-ink-muted">
+            Money you already have in the pool is still yours. You can take it back under Your position.
+            Claims and the premarket work as before.
+          </p>
+        </CardBody>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Deposit</CardTitle>
         <CardDescription>
-          Funds join the shared pool and stay refundable 1:1 until the angel deploys them.
+          Funds join the shared pool and stay refundable 1:1 until the creator deploys them.
         </CardDescription>
       </CardHeader>
       <CardBody className="space-y-4">
@@ -128,7 +147,7 @@ export function DepositPanel({ address, campaignName }: DepositPanelProps) {
               </DialogContent>
             </Dialog>
             <p className="text-xs leading-5 text-ink-subtle">
-              No lock-ups and no platform fee. When the angel deploys capital, your pool balance
+              No lock-ups and no platform fee. When the creator deploys capital, your pool balance
               converts pro-rata into shares of the next cohort.
             </p>
           </>

@@ -1,7 +1,7 @@
 /**
  * Campaign details (name, description, cover) are the only content that lives off-chain by
- * design: CampaignV3 stores none of it. Only the campaign's angel may write them, so every write
- * carries the angel's signature over exactly what will be published.
+ * design: the contract stores none of it. Only the campaign's creator may write them, so every write
+ * carries the creator's signature over exactly what will be published.
  *
  * Text and cover travel separately. The signature names the cover by its hash, the text is stored
  * at once, and the image may arrive at any time after that: bytes that match the signed hash need
@@ -55,8 +55,8 @@ interface SignedDetails {
 }
 
 /**
- * The exact text the angel signs. `chainId` and `campaign` stop a signature from being used for
- * another network or campaign. `cover` is the hash of the image, `keep` or `none`, so the angel
+ * The exact text the creator signs. `chainId` and `campaign` stop a signature from being used for
+ * another network or campaign. `cover` is the hash of the image, `keep` or `none`, so the creator
  * approves the picture as well as the words. It has its own first line, so a signature over this
  * text can never pass as one over the older text below, or the other way round.
  */
@@ -137,16 +137,16 @@ export class PutMetadata {
     const choice = readCoverChoice(input.cover);
     const issuedAt = readIssuedAt(input.issuedAt);
 
-    const angel = await this.angelOf(input.campaign);
+    const creator = await this.creatorOf(input.campaign);
     const message = this.signedText({ ...input, name, description });
-    if (!(await chainAnswer(this.verifier.verify(angel, message, input.signature)))) {
-      throw new DomainError("not_angel", "the signature is not from the campaign's angel");
+    if (!(await chainAnswer(this.verifier.verify(creator, message, input.signature)))) {
+      throw new DomainError("not_creator", "the signature is not from the campaign's creator");
     }
 
-    // Details signed by someone who is not the angel belong to a campaign that a re-org removed
+    // Details signed by someone who is not the creator belong to a campaign that a re-org removed
     // and another one replaced at the same address. They carry no weight here.
     const found = await this.metadata.get(input.campaign);
-    const stored = found && isSignedBy(found, angel) ? found : null;
+    const stored = found && isSignedBy(found, creator) ? found : null;
 
     if (stored && stored.issuedAt.getTime() >= issuedAt.getTime()) {
       const same =
@@ -171,7 +171,7 @@ export class PutMetadata {
       ...(await this.nextCover(stored, choice, input)),
       updatedAt: new Date(),
       issuedAt,
-      signer: angel,
+      signer: creator,
     };
     if (!(await this.metadata.put(next, { message, signature: input.signature }))) {
       throw new DomainError("superseded", "a newer version of these details is already stored");
@@ -179,7 +179,7 @@ export class PutMetadata {
     this.log.info(
       {
         campaign: next.campaign,
-        signer: angel,
+        signer: creator,
         issuedAt: input.issuedAt,
         changed: changedFields(stored, next),
         awaitsCover: next.pendingCoverDigest !== undefined,
@@ -193,15 +193,15 @@ export class PutMetadata {
    * The index knows most campaigns. A campaign created seconds ago is read from the chain instead,
    * so its name does not have to wait for the indexer.
    */
-  private async angelOf(campaign: Address): Promise<Address> {
+  private async creatorOf(campaign: Address): Promise<Address> {
     const indexed = await this.campaigns.getCampaign(campaign);
-    if (indexed) return indexed.angel;
-    const angel = await chainAnswer(this.registry.angelOf(campaign));
-    if (!angel) throw new DomainError("unknown_campaign", `the factory has no campaign ${campaign}`);
-    return angel;
+    if (indexed) return indexed.creator;
+    const creator = await chainAnswer(this.registry.creatorOf(campaign));
+    if (!creator) throw new DomainError("unknown_campaign", `the factory has no campaign ${campaign}`);
+    return creator;
   }
 
-  /** What the angel must have signed for this request to be theirs. */
+  /** What the creator must have signed for this request to be theirs. */
   private signedText(input: PutMetadataInput): string {
     const signed = { ...input, chainId: this.chainId };
     return input.cover === undefined ? metadataMessage(signed) : detailsMessage({ ...signed, cover: input.cover });
@@ -230,7 +230,7 @@ export class PutMetadata {
 }
 
 /**
- * Takes the image for a hash the angel has already signed. There is nothing else to check: bytes
+ * Takes the image for a hash the creator has already signed. There is nothing else to check: bytes
  * with that hash are exactly what was approved, whoever sends them and however late.
  */
 export class PutCover {
@@ -251,7 +251,7 @@ export class PutCover {
     if (attached) this.log.info({ campaign, digest, coverUrl }, "campaign cover changed");
     const after = await this.metadata.get(campaign);
     if (after && (attached || after.coverDigest === digest)) return after;
-    throw mismatch(); // the angel signed a different cover while this one was uploading
+    throw mismatch(); // the creator signed a different cover while this one was uploading
   }
 }
 
@@ -267,7 +267,7 @@ export class GetMetadata {
       this.metadata.get(campaign),
       this.campaigns.getCampaign(campaign),
     ]);
-    return visibleDetails(campaign, stored, indexed?.angel);
+    return visibleDetails(campaign, stored, indexed?.creator);
   }
 }
 
@@ -285,22 +285,22 @@ export class GetDetailsHistory {
       this.campaigns.getCampaign(campaign),
     ]);
     const complete = lines.length <= limit;
-    const angels = indexed ? lines.filter((line) => isSignedBy(line, indexed.angel)) : lines;
-    return { changes: detailsChanges(angels, complete), complete };
+    const byCreator = indexed ? lines.filter((line) => isSignedBy(line, indexed.creator)) : lines;
+    return { changes: detailsChanges(byCreator, complete), complete };
   }
 }
 
 /**
- * What everyone may see. Stored details count only while their signer is the campaign's angel:
+ * What everyone may see. Stored details count only while their signer is the campaign's creator:
  * details are accepted before the campaign's block is final, and if that block is dropped, another
- * angel's campaign can end up at the same address.
+ * creator's campaign can end up at the same address.
  */
 export function visibleDetails(
   campaign: Address,
   stored: StoredMetadata | null,
-  angel: Address | undefined
+  creator: Address | undefined
 ): CampaignMetadata {
-  if (stored && (!angel || isSignedBy(stored, angel))) return stored;
+  if (stored && (!creator || isSignedBy(stored, creator))) return stored;
   const short = `${campaign.slice(0, 6)}…${campaign.slice(-4)}`;
   return { campaign, name: `Campaign ${short}`, description: "", updatedAt: new Date(0) };
 }
@@ -311,11 +311,11 @@ type CoverState = Pick<StoredMetadata, "coverUrl" | "coverDigest" | "pendingCove
 
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
-const mismatch = () => new DomainError("cover_mismatch", "this image is not the cover the angel signed");
+const mismatch = () => new DomainError("cover_mismatch", "this image is not the cover the creator signed");
 
-function isSignedBy({ signer }: Pick<StoredMetadata, "signer">, angel: Address): boolean {
-  // Rows from before the signer was recorded were only ever accepted from the angel.
-  return !signer || signer.toLowerCase() === angel.toLowerCase();
+function isSignedBy({ signer }: Pick<StoredMetadata, "signer">, creator: Address): boolean {
+  // Rows from before the signer was recorded were only ever accepted from the creator.
+  return !signer || signer.toLowerCase() === creator.toLowerCase();
 }
 
 function coverState(stored: StoredMetadata | null): CoverState {

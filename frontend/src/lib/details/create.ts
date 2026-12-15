@@ -8,7 +8,7 @@ import type { Address, Hex, NewDetails } from "./types";
 interface Deps {
   /** Absent when there is no server to send details to: then only the campaign is created. */
   store?: DetailsStore;
-  findCampaign: (txHash: Hex, angel: Address) => Promise<Address>;
+  findCampaign: (txHash: Hex, creator: Address) => Promise<Address>;
 }
 
 /** The disk gets this long to take the details before the wallet opens without them being safe. */
@@ -43,7 +43,7 @@ export async function createCampaign(
 
     let campaign: Address;
     try {
-      campaign = await findCampaign(txHash, details.angel);
+      campaign = await findCampaign(txHash, details.creator);
     } catch (e) {
       if (!(e instanceof CreationFailed)) throw new StillMining(txHash);
       if (recordId) store!.remove(recordId);

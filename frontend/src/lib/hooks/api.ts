@@ -55,7 +55,7 @@ export function useApiMetadataOf(addresses: Addr[]) {
   return useQueries({ queries: addresses.map(metadataQuery) });
 }
 
-/** What the angel has changed about a campaign's name, description and cover. */
+/** What the creator has changed about a campaign's name, description and cover. */
 export function useApiDetailsHistory(address?: Addr) {
   return useQuery({
     queryKey: ["v3", "details-history", address?.toLowerCase()],

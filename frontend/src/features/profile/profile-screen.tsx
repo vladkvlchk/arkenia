@@ -31,7 +31,6 @@ import { OpenOrders } from "@/features/premarket/open-orders";
 import { useApiAccountActivity, useApiAccountPositions } from "@/lib/hooks/api";
 import { findPending } from "@/lib/details";
 import { useAllPendingDetails } from "@/lib/details/hooks";
-import { isDerivedName, seedMeta } from "@/lib/metadata";
 import { useClaimAll } from "./use-claim-all";
 
 type BadgeConfig = { label: string; variant: "success" | "neutral" | "info" | "accent" };
@@ -42,6 +41,7 @@ const activityBadge: Record<ActivityType, BadgeConfig> = {
   return: { label: "Return", variant: "success" },
   claim: { label: "Claim", variant: "success" },
   refund: { label: "Refund", variant: "neutral" },
+  close: { label: "Close pool", variant: "neutral" },
 };
 
 /**
@@ -67,6 +67,8 @@ function activityDetail(type: ActivityType, cohortIndex?: number): string {
       return "Pool";
     case "refund":
       return "Pool, 1:1";
+    case "close":
+      return "No new deposits";
     case "withdraw":
       return `Cohort #${cohortIndex} minted`;
     default:
@@ -119,18 +121,11 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
 
   /**
    * The same order of sources as on the campaign's own page: what this browser is still publishing,
-   * what the server has, the demo names, the address. The API never leaves a name empty: for a
-   * campaign without one it makes "Campaign 0xce9c…45ca", which must not hide a demo name. Both
-   * tabs resolve through this, so they cannot disagree.
+   * what the server has, the address. Both tabs resolve through this, so they cannot disagree.
    */
   const nameByAddr = new Map(positions.map((p) => [p.campaignAddress.toLowerCase(), p.campaignName]));
-  const campaignLabel = (addr: string) => {
-    const unpublished = findPending(pending, addr)?.name;
-    if (unpublished) return unpublished;
-    const known = nameByAddr.get(addr.toLowerCase());
-    if (known && !isDerivedName(addr, known)) return known;
-    return seedMeta(addr)?.name ?? known ?? `${addr.slice(0, 6)}…${addr.slice(-4)}`;
-  };
+  const campaignLabel = (addr: string) =>
+    findPending(pending, addr)?.name ?? nameByAddr.get(addr.toLowerCase()) ?? `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 
   return (
     <Container className="py-10">
@@ -302,7 +297,8 @@ export function ProfileScreen({ address }: ProfileScreenProps) {
                       <Td className="font-medium text-ink">{campaignLabel(h.campaignAddress)}</Td>
                       <Td className="text-[13px] text-ink-muted">{activityDetail(h.type, h.cohortIndex)}</Td>
                       <Td numeric>
-                        <TokenAmount value={h.amount} />
+                        {/* Closing the pool moves no money. */}
+                        {h.type === "close" ? null : <TokenAmount value={h.amount} />}
                       </Td>
                     </Tr>
                   ))}

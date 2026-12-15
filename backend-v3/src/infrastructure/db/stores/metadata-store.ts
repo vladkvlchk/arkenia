@@ -47,8 +47,8 @@ export class DrizzleMetadataStore implements MetadataStore {
           target: t.campaignMetadata.campaign,
           set: values,
           // Only a newer version may replace a stored one. The exception is a row signed by someone
-          // who is not the campaign's angel (a re-org put another campaign at this address): its
-          // timestamp means nothing to the real angel.
+          // who is not the campaign's creator (a re-org put another campaign at this address): its
+          // timestamp means nothing to the real creator.
           setWhere: sql`${t.campaignMetadata.authIssuedAt} < excluded.auth_issued_at
             OR ${t.campaignMetadata.signer} <> excluded.signer`,
         })

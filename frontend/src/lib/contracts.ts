@@ -1,12 +1,12 @@
-import { campaignV3Abi } from "./abi/campaignV3";
-import { campaignV3FactoryAbi } from "./abi/campaignV3Factory";
+import { campaignV4Abi } from "./abi/campaignV4";
+import { campaignV4FactoryAbi } from "./abi/campaignV4Factory";
 import { testUsdcAbi } from "./abi/testUsdc";
 import { FACTORY_ADDRESS, TOKEN_ADDRESS } from "./config";
 
 /** Factory contract config (address + abi) for wagmi. */
 export const factoryContract = {
   address: FACTORY_ADDRESS,
-  abi: campaignV3FactoryAbi,
+  abi: campaignV4FactoryAbi,
 } as const;
 
 /** Fundraising token (USDC on mainnet, TestUSDC on testnet). */
@@ -15,6 +15,6 @@ export const tokenContract = {
   abi: testUsdcAbi,
 } as const;
 
-/** Build a CampaignV3 contract config for a given campaign clone address. */
+/** Build a CampaignV4 contract config for a given campaign clone address. */
 export const campaignContract = (address: `0x${string}`) =>
-  ({ address, abi: campaignV3Abi }) as const;
+  ({ address, abi: campaignV4Abi }) as const;

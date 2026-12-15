@@ -56,10 +56,10 @@ function connectedWallet(overrides: Partial<WalletView> = {}): WalletView {
   };
 }
 
-function renderPanel() {
+function renderPanel(closed = false) {
   return render(
     <ToastProvider>
-      <DepositPanel address={CAMPAIGN} campaignName="Aurora Compute" />
+      <DepositPanel address={CAMPAIGN} campaignName="Aurora Compute" closed={closed} />
     </ToastProvider>
   );
 }
@@ -116,6 +116,26 @@ describe("DepositPanel gating", () => {
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review deposit" })).toBeEnabled();
+  });
+});
+
+/**
+ * Once the creator closes the pool, every deposit reverts for good. An amount field there would
+ * invite people to approve tokens and pay gas for a transaction that cannot succeed.
+ */
+describe("DepositPanel on a closed pool", () => {
+  it("takes no amount and offers no deposit", () => {
+    renderPanel(true);
+
+    expect(screen.getByText("The creator closed this pool, so it takes no new deposits.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Amount")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /deposit/i })).not.toBeInTheDocument();
+  });
+
+  it("tells people where their money still is", () => {
+    renderPanel(true);
+
+    expect(screen.getByText(/Money you already have in the pool is still yours/)).toBeInTheDocument();
   });
 });
 

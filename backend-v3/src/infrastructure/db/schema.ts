@@ -58,7 +58,7 @@ export const campaigns = pgTable(
   {
     address: addr("address").primaryKey(),
     chainId: integer("chain_id").notNull(),
-    angel: addr("angel").notNull(),
+    creator: addr("creator").notNull(),
     token: addr("token").notNull(),
     createdAt: ts("created_at").notNull(),
     createdBlock: bigint("created_block", { mode: "bigint" }).notNull(),
@@ -70,6 +70,7 @@ export const campaigns = pgTable(
     lifetimeDeposited: u256("lifetime_deposited").notNull(),
     lifetimeReturned: u256("lifetime_returned").notNull(),
     believers: integer("believers").notNull(),
+    poolClosed: boolean("pool_closed").notNull().default(false),
   },
   (t) => [index("campaigns_chain_idx").on(t.chainId, t.createdBlock)]
 );

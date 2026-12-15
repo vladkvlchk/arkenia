@@ -1,5 +1,5 @@
 /**
- * Cover images: what the angel signs about one, and which files are accepted.
+ * Cover images: what the creator signs about one, and which files are accepted.
  */
 
 export type CoverType = "image/png" | "image/jpeg" | "image/webp";
