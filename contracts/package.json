@@ -5,6 +5,7 @@
   "scripts": {
     "compile": "hardhat compile",
     "test": "hardhat test",
+    "abis": "hardhat run scripts/exportAbis.ts",
     "test:invariants": "forge test",
     "deploy:local": "hardhat run scripts/deployV4.ts --network localhost",
     "deploy:testnet": "hardhat run scripts/deployV4.ts --network baseSepolia",
