@@ -34,6 +34,8 @@ const config: Config = {
           soft: "hsl(var(--accent-soft) / <alpha-value>)",
           on: "hsl(var(--accent-on) / <alpha-value>)",
         },
+        // Money that waits in a pool. Set on the landing only, in home.module.css.
+        pool: "hsl(var(--pool) / <alpha-value>)",
         success: {
           DEFAULT: "hsl(var(--success) / <alpha-value>)",
           soft: "hsl(var(--success-soft) / <alpha-value>)",
@@ -63,16 +65,17 @@ const config: Config = {
         DEFAULT: "hsl(var(--line) / 1)",
       },
       fontFamily: {
-        sans: ["var(--font-hanken)", "system-ui", "sans-serif"],
-        serif: ["var(--font-baskervville)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
         // No third face: Tailwind's reset would otherwise set <kbd> and <code> in one.
-        mono: ["var(--font-hanken)", "system-ui", "sans-serif"],
+        mono: ["var(--font-sans)", "system-ui", "sans-serif"],
       },
       fontSize: {
         "2xs": ["11px", { lineHeight: "16px" }],
       },
       // Depth is hairline borders + tonal steps + whitespace — NEVER a drop shadow.
       // Elevated/overlay elements get a 1px hairline ring instead of a glow.
+      // The one exception is the landing: its design has two, and its components set them.
       boxShadow: {
         xs: "none",
         sm: "none",

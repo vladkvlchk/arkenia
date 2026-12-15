@@ -15,7 +15,7 @@ Back angel campaigns in USDC — deposits stay refundable until deployed, deploy
 
 </div>
 
-![Arkenia landing page: the name across the whole page in large capitals, the headline "Pooled angel investing, refundable until deployed", and three columns of text that run round a photo of the Winged Victory of Samothrace](.github/assets/hero.png)
+![Arkenia landing page: the headline "Pooled angel investing, refundable until deployed" beside a chart of dots that shows where the money of a pool is. Grey dots wait in the pool, black ones are at work, hollow ones have been returned](.github/assets/hero.png)
 
 ---
 
