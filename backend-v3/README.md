@@ -27,24 +27,35 @@ npm run dev:api               # API on :3002 (tsx watch)
 npm run dev:indexer           # indexer worker
 ```
 
-Production runs both networks on one machine (pm2, from `backend-v3/`). Each has an env file made
-from its example, `.env.mainnet` and `.env.testnet`, and a database of its own:
+Production runs both networks on one machine, each from its own checkout of the repo: mainnet from
+`main` in `~/arkenia`, testnet from `testnet` in `~/arkenia-testnet`. So testnet can run code that
+main does not have yet, as the two Vercel projects do. Each checkout keeps its env file in
+`backend-v3/` (`.env.mainnet` or `.env.testnet`, made from the examples), has a database of its own,
+and starts only its own two pm2 apps:
 
 ```bash
+# in ~/arkenia/backend-v3 (main)
+npm ci && npm run build
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 start ecosystem.production.config.cjs --only arkenia-v3-api-mainnet,arkenia-v3-indexer-mainnet
+
+# in ~/arkenia-testnet/backend-v3 (testnet)
 npm ci && npm run build
 DOTENV_CONFIG_PATH=.env.testnet npm run migrate
-DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
-pm2 start ecosystem.production.config.cjs && pm2 save
+pm2 start ecosystem.production.config.cjs --only arkenia-v3-api-testnet,arkenia-v3-indexer-testnet
+
+pm2 save
 ```
 
-To update:
+To update one network (testnet shown; for mainnet use `~/arkenia`, `.env.mainnet` and the mainnet
+app names):
 
 ```bash
+cd ~/arkenia-testnet/backend-v3
 git pull && npm ci && npm run build
-pm2 stop all
+pm2 stop arkenia-v3-api-testnet arkenia-v3-indexer-testnet
 DOTENV_CONFIG_PATH=.env.testnet npm run migrate
-DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
-pm2 restart all
+pm2 restart arkenia-v3-api-testnet arkenia-v3-indexer-testnet
 ```
 
 Stop before migrating: a change that the old code saves after that would be missing from the log.
