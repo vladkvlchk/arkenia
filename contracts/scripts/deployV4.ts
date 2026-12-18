@@ -47,11 +47,15 @@ async function main() {
   // 3. Factory
   const factory = await (await ethers.getContractFactory("CampaignV4Factory")).deploy(implAddr);
   await factory.waitForDeployment();
+  const factoryBlock = (await factory.deploymentTransaction()?.wait())?.blockNumber;
   const factoryAddr = await factory.getAddress();
   console.log("CampaignV4Factory:", factoryAddr);
 
-  // 4. Allow the test token
-  await (await factory.setToken(usdcAddr, true)).wait();
+  // 4. Allow the test token.
+  // A fixed gas limit: right after a deploy, a load-balanced RPC (like the public Base one) can
+  // estimate on a node that does not see the factory yet. The estimate is then too low, and the
+  // call runs out of gas. This happened on the first V4 mainnet run.
+  await (await factory.setToken(usdcAddr, true, { gasLimit: 100_000 })).wait();
   console.log("Allowed TestUSDC on the factory");
 
   // 5. Address book: older entries stay, the V4 ones are added
@@ -71,7 +75,7 @@ async function main() {
   writeFileSync(file, JSON.stringify(book, null, 2));
   console.log(`\nAddress book → deployments/${network.name}.json`);
   console.log(JSON.stringify(book.contracts, null, 2));
-  console.log(`\nFactory deploy block: ${await ethers.provider.getBlockNumber()} (START_BLOCK for the server)`);
+  console.log(`\nFactory deploy block: ${factoryBlock} (START_BLOCK for the server)`);
 }
 
 main().catch((error) => {
