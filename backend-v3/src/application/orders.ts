@@ -33,13 +33,16 @@ export class SubmitOrder {
       throw new DomainError("invalid_signature", "signature does not recover to the maker");
     }
 
-    const [minValidNonce, openNonces, duplicate] = await Promise.all([
+    const [minValidNonce, openNonces, duplicate, cohorts] = await Promise.all([
       this.orders.getMinValidNonce(input.campaign, input.order.maker),
       this.orders.listOpenNonces(input.campaign, input.order.maker),
       this.orders.hasOrder(input.campaign, orderHash),
+      this.campaigns.listCohorts(input.campaign),
     ]);
+    const cohort = cohorts.find((c) => BigInt(c.cohortId) === input.order.cohortId);
     assertSubmittable(input.order, orderHash, {
       currentCohort: campaign.currentCohort,
+      cohortShares: cohort?.totalShares ?? null,
       minValidNonce,
       existingOrderHashes: duplicate ? new Set([orderHash.toLowerCase()]) : new Set(),
       openNoncesForMaker: new Set(openNonces),

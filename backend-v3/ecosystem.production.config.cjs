@@ -1,13 +1,18 @@
 /**
- * pm2 — PRODUCTION, both contours on one box. Run from backend-v3/ after `npm run build`.
+ * pm2 — PRODUCTION. Both networks run on one box, each from its own checkout of the repo, so
+ * testnet can run code that main does not have yet (as the two Vercel projects do):
+ *
+ *   mainnet  ~/arkenia          branch main     .env.mainnet  CHAIN_ID=8453,  PORT=3003, DB arkenia
+ *   testnet  ~/arkenia-testnet  branch testnet  .env.testnet  CHAIN_ID=84532, PORT=3005, DB arkenia_testnet
+ *
+ * Each checkout starts only its own two apps, after `npm run build` in its backend-v3/:
+ *
+ *   pm2 start ecosystem.production.config.cjs --only arkenia-v3-api-mainnet,arkenia-v3-indexer-mainnet
+ *   pm2 start ecosystem.production.config.cjs --only arkenia-v3-api-testnet,arkenia-v3-indexer-testnet
+ *   pm2 save
  *
  * Each app selects its env file via DOTENV_CONFIG_PATH, which the app's `import "dotenv/config"`
- * honours (resolved relative to cwd = this dir). Create the files from the .example templates:
- *   .env.mainnet  → CHAIN_ID=8453,  PORT=3003, DB arkenia,         CORS https://arkenia.xyz
- *   .env.testnet  → CHAIN_ID=84532, PORT=3005, DB arkenia_testnet, CORS https://testnet.arkenia.xyz
- *
- *   npm run build
- *   pm2 start ecosystem.production.config.cjs && pm2 save
+ * honours (resolved relative to cwd = this dir). Make the files from the .example templates.
  *
  * The indexer is resumable (block cursor in DB) — safe to restart. There must be NO stray `.env` in
  * this dir (dotenv would load it instead of the DOTENV_CONFIG_PATH target).

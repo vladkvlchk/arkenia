@@ -87,7 +87,7 @@ beforeEach(() => {
     switchNetwork: vi.fn(),
   };
   writeContractAsync.mockResolvedValue("0xtx");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("ProfileScreen access", () => {
@@ -144,7 +144,7 @@ describe("ProfileScreen totals", () => {
     ];
     renderProfile();
 
-    expect(statValue("Pool · refundable")).toContain("350");
+    expect(statValue("Refundable pool")).toContain("350");
     expect(statValue("Claimable now")).toContain("100");
     expect(statValue("Cohort shares")).toContain("700");
   });
@@ -162,13 +162,13 @@ describe("ProfileScreen totals", () => {
     ];
     renderProfile();
 
-    expect(screen.getByText("Across 3 cohorts · 2 campaigns")).toBeInTheDocument();
+    expect(screen.getByText("Across 3 cohorts and 2 campaigns")).toBeInTheDocument();
   });
 
   it("shows zeroes rather than blanks for an account with no positions", () => {
     renderProfile();
 
-    expect(statValue("Pool · refundable")).toContain("0");
+    expect(statValue("Refundable pool")).toContain("0");
     expect(screen.getByRole("button", { name: "Claim all" })).toBeDisabled();
   });
 
@@ -261,8 +261,8 @@ describe("ProfileScreen positions table", () => {
     renderProfile();
 
     const row = screen.getByText("Aurora Compute").closest("tr") as HTMLElement;
-    expect(within(row).getByText(/#1 · 400/)).toBeInTheDocument();
-    expect(within(row).getByText(/#3 · 150/)).toBeInTheDocument();
+    expect(within(row).getByText(/#1: 400/)).toBeInTheDocument();
+    expect(within(row).getByText(/#3: 150/)).toBeInTheDocument();
   });
 
   it("marks a campaign with no cohort shares", () => {
@@ -300,28 +300,7 @@ describe("ProfileScreen history", () => {
     expect(screen.getByText("No history yet")).toBeInTheDocument();
   });
 
-  /**
-   * A history row names its campaign. The positions list is the best source,
-   * but it only covers campaigns the account still holds — the seed table and
-   * then the address itself cover the rest, so no row is ever nameless.
-   */
-  it("names a campaign the account no longer holds", async () => {
-    positions = [];
-    history = [activity({ id: "1", campaignAddress: AURORA })];
-    renderProfile();
-    await openHistory();
-
-    expect(screen.getByText("Aurora Compute")).toBeInTheDocument();
-  });
-
-  /**
-   * The indexer answers with a derived "Campaign 0xce9c…45ca" label for any
-   * campaign whose metadata was never persisted. That is a non-empty string, so
-   * asking it first satisfied `??` and the seed name was never reached — the
-   * same campaign read "Aurora Compute" on its own page and an address here.
-   */
-  // The other way round, the angel of a demo campaign could rename it everywhere but here.
-  it("prefers the name its angel has stored over the seeded one", () => {
+  it("shows the name the creator has stored", () => {
     positions = [position({ campaignAddress: AURORA, campaignName: "Renamed" })];
     renderProfile();
 
@@ -330,7 +309,7 @@ describe("ProfileScreen history", () => {
 
   it("shows the name this browser is still publishing, as every other page does", () => {
     const { id } = detailsStore.add(
-      { angel: VIEWER, name: "Just typed", description: "", cover: { kind: "keep" } },
+      { creator: VIEWER, name: "Just typed", description: "", cover: { kind: "keep" } },
       { stage: "signing", campaign: AURORA, basedOn: 0 }
     );
     positions = [position({ campaignAddress: AURORA, campaignName: "Renamed" })];
@@ -338,14 +317,6 @@ describe("ProfileScreen history", () => {
 
     expect(screen.getByRole("cell", { name: "Just typed" })).toBeInTheDocument();
     detailsStore.remove(id);
-  });
-
-  it("prefers the seeded name over the indexer's derived label", () => {
-    positions = [position({ campaignAddress: AURORA, campaignName: "Campaign 0xce9c…45ca" })];
-    renderProfile();
-
-    expect(screen.getByText("Aurora Compute")).toBeInTheDocument();
-    expect(screen.queryByText("Campaign 0xce9c…45ca")).not.toBeInTheDocument();
   });
 
   it("falls back to the address for a campaign nothing knows about", async () => {
@@ -370,7 +341,7 @@ describe("ProfileScreen history", () => {
 
     expect(screen.getByText("Pool")).toBeInTheDocument();
     expect(screen.getByText("Cohort #3 minted")).toBeInTheDocument();
-    expect(screen.getByText("Pool · 1:1")).toBeInTheDocument();
+    expect(screen.getByText("Pool, 1:1")).toBeInTheDocument();
   });
 
   // `claim` settles every held cohort in one event and `returnFundsToAll` is

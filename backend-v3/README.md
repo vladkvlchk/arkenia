@@ -1,6 +1,7 @@
-# Arkenia V3 backend
+# Arkenia backend
 
-Indexer + API for **CampaignV3** (pool → cohorts → premarket). Three concerns, one service:
+Indexer + API for **CampaignV4** (pool → cohorts → premarket). The `v3` in the folder name, the
+pm2 names and the `/api/v3` paths is the version of this API, not of the contract. Three concerns, one service:
 
 1. **Indexer** (separate worker process) — replays factory + campaign events into Postgres
    projections: campaign aggregates, cohorts, per-account positions, activity log, premarket
@@ -9,7 +10,7 @@ Indexer + API for **CampaignV3** (pool → cohorts → premarket). Three concern
    off-chain here (intents only, never funds) and served as an order book. Fills/cancels
    flow back from chain events.
 3. **Campaign details** — name, description and cover live off-chain. Only the campaign's
-   angel can write them, with a signature, and every change is logged. Covers go to
+   creator can write them, with a signature, and every change is logged. Covers go to
    Cloudflare R2.
 
 Fully env-driven: the same build serves Base Sepolia and Base mainnet, and nothing in the code
@@ -26,24 +27,35 @@ npm run dev:api               # API on :3002 (tsx watch)
 npm run dev:indexer           # indexer worker
 ```
 
-Production runs both networks on one machine (pm2, from `backend-v3/`). Each has an env file made
-from its example, `.env.mainnet` and `.env.testnet`, and a database of its own:
+Production runs both networks on one machine, each from its own checkout of the repo: mainnet from
+`main` in `~/arkenia`, testnet from `testnet` in `~/arkenia-testnet`. So testnet can run code that
+main does not have yet, as the two Vercel projects do. Each checkout keeps its env file in
+`backend-v3/` (`.env.mainnet` or `.env.testnet`, made from the examples), has a database of its own,
+and starts only its own two pm2 apps:
 
 ```bash
+# in ~/arkenia/backend-v3 (main)
+npm ci && npm run build
+DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
+pm2 start ecosystem.production.config.cjs --only arkenia-v3-api-mainnet,arkenia-v3-indexer-mainnet
+
+# in ~/arkenia-testnet/backend-v3 (testnet)
 npm ci && npm run build
 DOTENV_CONFIG_PATH=.env.testnet npm run migrate
-DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
-pm2 start ecosystem.production.config.cjs && pm2 save
+pm2 start ecosystem.production.config.cjs --only arkenia-v3-api-testnet,arkenia-v3-indexer-testnet
+
+pm2 save
 ```
 
-To update:
+To update one network (testnet shown; for mainnet use `~/arkenia`, `.env.mainnet` and the mainnet
+app names):
 
 ```bash
+cd ~/arkenia-testnet/backend-v3
 git pull && npm ci && npm run build
-pm2 stop all
+pm2 stop arkenia-v3-api-testnet arkenia-v3-indexer-testnet
 DOTENV_CONFIG_PATH=.env.testnet npm run migrate
-DOTENV_CONFIG_PATH=.env.mainnet npm run migrate
-pm2 restart all
+pm2 restart arkenia-v3-api-testnet arkenia-v3-indexer-testnet
 ```
 
 Stop before migrating: a change that the old code saves after that would be missing from the log.
@@ -74,7 +86,7 @@ src/
   app/container.ts composition root; entry/{api,indexer,reindex}.ts entrypoints
 ```
 
-**Indexer correctness.** CampaignV3 settles believers lazily — a withdrawal stores one
+**Indexer correctness.** CampaignV4 settles believers lazily — a withdrawal stores one
 fraction and shares materialise per-user on their next touch (`Settled` events). The
 projector replays that math bit-exact in bigint (Solidity-identical flooring), so DB
 positions mirror on-chain state. Idempotency: every event is journaled by
@@ -103,11 +115,15 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | POST | `/api/v3/campaigns/:address/orders` | submit a signed order (below) |
 | GET | `/api/v3/campaigns/:address/metadata` | stored details, or a name made from the address (`updatedAt` is then 1970) |
 | GET | `/api/v3/campaigns/:address/metadata/history?limit=` | what each version of the details changed (below) |
-| PUT | `/api/v3/campaigns/:address/metadata` | angel-signed name and description (below) |
-| PUT | `/api/v3/campaigns/:address/cover` | the image the angel signed (below) |
+| PUT | `/api/v3/campaigns/:address/metadata` | creator-signed name and description (below) |
+| PUT | `/api/v3/campaigns/:address/cover` | the image the creator signed (below) |
 
 Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid_signature`
-401, `duplicate_nonce` 409, `not_angel` 403, `stale_auth` 401.
+401, `duplicate_nonce` 409, `not_creator` 403, `stale_auth` 401.
+
+A campaign carries `creator: { address }` and `poolClosed`. `poolClosed` turns true when the creator
+closes the pool: from then on it takes no deposits, and everything else keeps working. It is not a
+`status`. The activity log shows the close as type `close`, with amount 0.
 
 ### POST an order
 
@@ -122,7 +138,7 @@ Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid
 }
 ```
 
-Domain `{ name: "CampaignV3", version: "1", chainId, verifyingContract: campaign }` —
+Domain `{ name: "CampaignV4", version: "1", chainId, verifyingContract: campaign }` —
 exactly what `frontend/src/lib/hooks/premarket.ts` signs. Rejected: bad/high-s signature,
 expired deadline, unknown cohort, nonce below the maker's on-chain `minValidNonce`,
 duplicate order hash, duplicate open nonce. Each served order carries `fill.order` +
@@ -131,12 +147,12 @@ duplicate order hash, duplicate open nonce. Each served order carries `fill.orde
 ### Campaign details: text first, cover after
 
 ```
-angel's wallet         PUT /metadata                        PUT /cover
+creator's wallet       PUT /metadata                        PUT /cover
 signs text + the  ──►  text is public, the server    ──►    the image is public
 cover's SHA-256        remembers which hash to expect       (any time later, no signature)
 ```
 
-The angel personal-signs (EIP-191) exactly this:
+The creator personal-signs (EIP-191) exactly this:
 
 ```
 Arkenia campaign details
@@ -152,21 +168,21 @@ issuedAt: <ISO-8601, same string as the field>
    description are stored and public at once. `cover` is the hash of the image to come, `keep`,
    or `none`.
 2. `PUT …/cover` with the raw image as the body (PNG, JPEG or WebP, at most `MAX_COVER_BYTES`).
-   The server takes only bytes whose SHA-256 the angel has signed, so this request needs no
+   The server takes only bytes whose SHA-256 the creator has signed, so this request needs no
    signature and can be repeated until it works. The old cover stays up until the new one is in.
 
 What the server guarantees:
 
 - **The text never waits for the cover.** A storage outage delays a cover and nothing else.
 - **It does not wait for the indexer.** A campaign that is not indexed yet is checked on-chain:
-  our factory's list must contain it, and the signer must be its `angel()`.
+  our factory's list must contain it, and the signer must be its `creator()`.
 - **A repeat is not an error.** The same signed request, or the same image, is answered as if it
   were the first.
 - **Newer wins.** An update must have a later `issuedAt` than the stored version, otherwise it is
   refused as `superseded`. Two updates at the same moment cannot end with the older one.
 - **A signature is valid for 24 hours**, and may be stamped at most 10 minutes ahead of the
   server's clock. `GET …/metadata` carries `serverTime`, so a client with a wrong clock can use ours.
-- **Details are shown only while their signer is the campaign's angel.** They are accepted before
+- **Details are shown only while their signer is the campaign's creator.** They are accepted before
   the campaign's block is final; if a re-org gives the address to another campaign, they disappear.
 - **Contract wallets can sign too** (ERC-1271).
 
@@ -175,10 +191,10 @@ What the server guarantees:
 | `unknown_campaign` | 404 | not on-chain yet, as far as the server can see: try again |
 | `chain_unavailable`, `storage_unavailable`, `storage_unconfigured` | 503 | try again later |
 | `stale_auth` | 401 | sign again |
-| `not_angel` | 403 | sign with the wallet that created the campaign |
+| `not_creator` | 403 | sign with the wallet that created the campaign |
 | `superseded` | 409 | a newer version is already stored |
 | `too_many_changes` | 429 | 50 versions within 24 hours: try again later |
-| `cover_mismatch` | 409 | this is not the image the angel signed |
+| `cover_mismatch` | 409 | this is not the image the creator signed |
 | `cover_too_large`, `unsupported_cover_type` | 413, 415 | choose another image |
 | `invalid_metadata` | 400 | the text breaks a rule |
 
@@ -267,7 +283,7 @@ The indexer then goes on from the block at which the dump was made.
   and order rules with real viem-signed typed data.
 - **Integration** — PGlite (in-process Postgres): full indexer batches through a fake
   chain source with idempotent replay assertions, and the whole HTTP surface via
-  `fastify.inject`, including a real signed order round-trip and an angel-signed
+  `fastify.inject`, including a real signed order round-trip and a creator-signed
   metadata update.
 
 `npm test` needs no network and no local Postgres.

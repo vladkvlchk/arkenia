@@ -12,7 +12,7 @@ interface TokenAmountProps extends React.HTMLAttributes<HTMLSpanElement> {
   muted?: boolean;
 }
 
-/** All on-chain quantities render through this: mono, tabular, explicit unit. */
+/** All on-chain quantities render through this: tabular figures, explicit unit. */
 export function TokenAmount({
   value,
   symbol = TOKEN_SYMBOL,
@@ -30,7 +30,6 @@ export function TokenAmount({
   return (
     <span
       className={cn(
-        "font-mono",
         signed && (value < 0 ? "text-danger" : "text-success"),
         muted && "text-ink-muted",
         className

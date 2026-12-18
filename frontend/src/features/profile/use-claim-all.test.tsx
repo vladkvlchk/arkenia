@@ -47,7 +47,7 @@ function renderClaimAll(positions: AccountPosition[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   writeContractAsync.mockResolvedValue("0xtx");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("useClaimAll targets", () => {
@@ -211,13 +211,23 @@ describe("useClaimAll failure reporting", () => {
     await waitFor(() => expect(screen.getByText("Claim stopped after 1 of 2")).toBeInTheDocument());
   });
 
-  it("reports a plain failure when nothing landed", async () => {
+  it("says plainly that it was cancelled when nothing landed", async () => {
     writeContractAsync.mockRejectedValue(new Error("User rejected the request"));
     const { result } = renderClaimAll([position({ campaignAddress: AURORA })]);
 
     await act(() => result.current.claimAll());
 
+    await waitFor(() => expect(screen.getByText("Claim cancelled")).toBeInTheDocument());
+  });
+
+  it("does not count a claim that the contract refused", async () => {
+    waitForTransactionReceipt.mockResolvedValue({ status: "reverted", transactionHash: "0xtx" });
+    const { result } = renderClaimAll([position({ campaignAddress: AURORA, totalClaimable: 100 })]);
+
+    await act(() => result.current.claimAll());
+
     await waitFor(() => expect(screen.getByText("Claim failed")).toBeInTheDocument());
+    expect(result.current.positions[0].totalClaimable).toBe(100);
   });
 
   it("leaves the hook idle again after a failure", async () => {

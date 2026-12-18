@@ -5,9 +5,11 @@
   "scripts": {
     "compile": "hardhat compile",
     "test": "hardhat test",
-    "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
-    "deploy:sepolia": "hardhat run scripts/deploy.ts --network sepolia",
-    "deploy:base": "hardhat run scripts/deploy.ts --network base",
+    "abis": "hardhat run scripts/exportAbis.ts",
+    "test:invariants": "forge test",
+    "deploy:local": "hardhat run scripts/deployV4.ts --network localhost",
+    "deploy:testnet": "hardhat run scripts/deployV4.ts --network baseSepolia",
+    "deploy:mainnet": "hardhat run scripts/deployV4.mainnet.ts --network base",
     "node": "hardhat node"
   },
   "devDependencies": {
@@ -23,6 +25,7 @@
     "@types/node": "^20.0.0",
     "chai": "^4.5.0",
     "ethers": "^6.17.0",
+    "forge-std": "https://github.com/foundry-rs/forge-std/archive/refs/tags/v1.18.0.tar.gz",
     "hardhat": "^2.19.0",
     "hardhat-gas-reporter": "^1.0.10",
     "solidity-coverage": "^0.8.17",

@@ -13,20 +13,20 @@ import { useSignDetails } from "./use-sign-details";
 interface DetailsStatusProps {
   campaign: Campaign;
   stored?: { issuedAt?: string };
-  isAngel: boolean;
+  isCreator: boolean;
   isUnnamed: boolean;
   onEdit: () => void;
 }
 
 /** One line for the creator about details that are not published yet. Everyone else sees nothing. */
-export function DetailsStatus({ campaign, stored, isAngel, isUnnamed, onEdit }: DetailsStatusProps) {
+export function DetailsStatus({ campaign, stored, isCreator, isUnnamed, onEdit }: DetailsStatusProps) {
   const pending = usePendingDetails(campaign.address, stored);
-  const lost = useLostDetails(isAngel ? campaign.angel.address : undefined);
+  const lost = useLostDetails(isCreator ? campaign.creator.address : undefined);
   const sign = useSignDetails();
   if (!API_ENABLED) return null;
 
   if (!pending) {
-    if (!isAngel || !isUnnamed) return null;
+    if (!isCreator || !isUnnamed) return null;
     return (
       <Strip
         tone="warning"

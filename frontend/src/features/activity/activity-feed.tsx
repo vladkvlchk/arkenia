@@ -1,4 +1,4 @@
-import { ArrowDownLeft, CornerDownLeft, ExternalLink, HandCoins, Layers, Undo2 } from "lucide-react";
+import { ArrowDownLeft, CornerDownLeft, ExternalLink, HandCoins, Layers, Lock, Undo2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AddressChip, Card, CardHeader, CardTitle, EmptyState, TokenAmount } from "@/shared/ui";
 import { fmtDateTime } from "@/shared/lib/format";
@@ -9,6 +9,8 @@ import { Activity } from "lucide-react";
 interface TypeConfig {
   icon: LucideIcon;
   label: (i: ActivityItem) => string;
+  /** False for an event that moves no money, so the row shows no amount. */
+  amount?: false;
 }
 
 /**
@@ -31,6 +33,7 @@ const typeConfig: Record<ActivityType, TypeConfig> = {
       i.cohortIndex === undefined ? "Claim rewards" : `Claim from Cohort #${i.cohortIndex}`,
   },
   refund: { icon: Undo2, label: () => "Pool refund" },
+  close: { icon: Lock, label: () => "Pool closed to new deposits", amount: false },
 };
 
 /**
@@ -47,7 +50,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
     <Card>
       <CardHeader>
         <CardTitle>Activity</CardTitle>
-        <span className="t-overline">Onchain events</span>
+        <span className="t-label">Onchain events</span>
       </CardHeader>
       {items.length === 0 ? (
         <EmptyState
@@ -58,7 +61,7 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
       ) : (
         <ul>
           {items.map((item) => {
-            const { icon: Icon, label } = typeConfig[item.type] ?? unknownType;
+            const { icon: Icon, label, amount } = typeConfig[item.type] ?? unknownType;
             return (
               <li
                 key={item.id}
@@ -67,15 +70,23 @@ export function ActivityFeed({ items }: { items: ActivityItem[] }) {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2/70">
                   <Icon className="h-3.5 w-3.5 text-ink-muted" aria-hidden />
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium text-ink">{label(item)}</div>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-subtle">
+                {/* On a phone the amount sits beside the label, so that the address and the date
+                    have the whole width of the row below. */}
+                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-[13px]">
+                  <div className="font-medium text-ink sm:truncate">{label(item)}</div>
+                  {amount === false ? (
+                    // Keeps the grid cell, so the address and the date stay on their own line.
+                    <span aria-hidden className="sm:row-span-2" />
+                  ) : (
+                    <TokenAmount value={item.amount} className="self-start sm:row-span-2 sm:self-center" />
+                  )}
+                  <div className="col-span-2 mt-0.5 flex flex-wrap items-center gap-x-3 text-ink-subtle sm:col-span-1">
                     <AddressChip address={item.actor} variant="plain" explorer={false} />
-                    <span aria-hidden>·</span>
-                    <time dateTime={item.at}>{fmtDateTime(item.at)}</time>
+                    <time dateTime={item.at} className="whitespace-nowrap">
+                      {fmtDateTime(item.at)}
+                    </time>
                   </div>
                 </div>
-                <TokenAmount value={item.amount} className="shrink-0 text-[13px]" />
                 <a
                   href={explorerTxUrl(item.txHash)}
                   target="_blank"

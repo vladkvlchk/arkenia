@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { Campaign } from "@/entities/campaign";
 import { coverUrl, detailsStore } from "@/lib/details";
-import { ANGEL, CAMPAIGN, COVER, DETAILS } from "@/lib/details/test-helpers";
+import { CREATOR, CAMPAIGN, COVER, DETAILS } from "@/lib/details/test-helpers";
 import { EditDetailsDialog } from "./edit-details-dialog";
 
 const { requestSignature } = vi.hoisted(() => ({ requestSignature: vi.fn() }));
@@ -21,7 +21,7 @@ const named = {
   name: "Stored name",
   description: "Stored text.",
   coverUrl: STORED.coverUrl,
-  angel: { address: "0x1234567890ABCDEF1234567890abcdef12345678" },
+  creator: { address: "0x1234567890ABCDEF1234567890abcdef12345678" },
 } as unknown as Campaign;
 const unnamed = { ...named, name: "Campaign 0xce9c…45ca", description: "", coverUrl: undefined };
 
@@ -66,7 +66,7 @@ describe("EditDetailsDialog", () => {
 
     expect(record()).toMatchObject({
       stage: "signing",
-      angel: ANGEL,
+      creator: CREATOR,
       name: "Renamed",
       description: "Stored text.",
       cover: { kind: "keep" },

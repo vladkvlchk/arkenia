@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDetailsStore } from "./store";
-import { ANGEL, CAMPAIGN, CHAIN_ID, DETAILS, fakeDisk, settle, TX } from "./test-helpers";
+import { CREATOR, CAMPAIGN, CHAIN_ID, DETAILS, fakeDisk, settle, TX } from "./test-helpers";
 
 const DAY = 24 * 60 * 60_000;
 
@@ -22,7 +22,7 @@ describe("the store of pending details", () => {
     const tab = openTab();
     const { id, saved } = tab.add(DETAILS, newCampaign);
 
-    expect(tab.get(id)).toMatchObject({ name: "Aurora Compute", stage: "wallet", angel: ANGEL });
+    expect(tab.get(id)).toMatchObject({ name: "Aurora Compute", stage: "wallet", creator: CREATOR });
     await saved;
     expect(disk.files.get(id)).toMatchObject({ name: "Aurora Compute" });
   });

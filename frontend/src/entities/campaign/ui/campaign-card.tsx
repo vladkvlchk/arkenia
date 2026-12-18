@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { AddressChip, Card } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
-import { fmtDate, fmtNum } from "@/shared/lib/format";
+import { fmtCount, fmtDate, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { Campaign } from "../types";
 import { CampaignStatusBadge } from "./campaign-status-badge";
@@ -45,7 +45,7 @@ function BannerCard({ campaign, featured }: { campaign: Campaign; featured: bool
         />
       </Link>
       <div className="absolute right-3 top-3">
-        <CampaignStatusBadge status={campaign.status} />
+        <CampaignStatusBadge status={campaign.status} poolClosed={campaign.poolClosed} />
       </div>
 
       <div className="p-5 pb-4">
@@ -73,7 +73,7 @@ function BannerCard({ campaign, featured }: { campaign: Campaign; featured: bool
       <CardFoot campaign={campaign} />
 
       <span className="sr-only">
-        Amounts denominated in {TOKEN_SYMBOL}. {campaign.cohortCount} cohorts.
+        Amounts denominated in {TOKEN_SYMBOL}. {fmtCount(campaign.cohortCount, "cohort")}.
       </span>
     </Card>
   );
@@ -104,10 +104,9 @@ function SplitCard({ campaign, featured }: { campaign: Campaign; featured: boole
       <div className="flex min-w-0 flex-col">
         <div className="p-6 pb-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <CampaignStatusBadge status={campaign.status} />
+            <CampaignStatusBadge status={campaign.status} poolClosed={campaign.poolClosed} />
             <span className="text-xs text-ink-subtle">
-              {campaign.believers} {campaign.believers === 1 ? "believer" : "believers"} · since{" "}
-              {fmtDate(campaign.createdAt)}
+              {fmtCount(campaign.believers, "believer")} since {fmtDate(campaign.createdAt)}
             </span>
           </div>
           <h3 className="mt-3 font-serif text-2xl leading-tight tracking-[-0.01em] text-ink">
@@ -121,7 +120,7 @@ function SplitCard({ campaign, featured }: { campaign: Campaign; featured: boole
         </div>
 
         <div className="p-6 pt-5">
-          <StatRow campaign={campaign} large />
+          <StatRow campaign={campaign} />
           <LedgerGrid
             raised={campaign.totalDeposited}
             returned={campaign.totalReturned}
@@ -134,13 +133,13 @@ function SplitCard({ campaign, featured }: { campaign: Campaign; featured: boole
       </div>
 
       <span className="sr-only">
-        Amounts denominated in {TOKEN_SYMBOL}. {campaign.cohortCount} cohorts.
+        Amounts denominated in {TOKEN_SYMBOL}. {fmtCount(campaign.cohortCount, "cohort")}.
       </span>
     </Card>
   );
 }
 
-function StatRow({ campaign, large = false }: { campaign: Campaign; large?: boolean }) {
+function StatRow({ campaign }: { campaign: Campaign }) {
   // Realised multiple only once the story is finished — mid-flight it reads as a verdict.
   const multiple =
     campaign.status === "closed" && campaign.totalWithdrawn > 0
@@ -148,33 +147,29 @@ function StatRow({ campaign, large = false }: { campaign: Campaign; large?: bool
       : null;
 
   return (
-    <div className="flex items-end justify-between gap-4">
-      <div className="min-w-0">
-        <div className="t-overline">Raised</div>
-        <div className={cn("mt-1 font-mono leading-none text-ink", large ? "text-xl" : "text-lg")}>
-          {fmtNum(campaign.totalDeposited)}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-end gap-5 text-right">
-        <div>
-          <div className="t-overline">Returned</div>
-          <div
-            className={cn(
-              "mt-1 font-mono text-[13px] leading-none",
-              campaign.totalReturned > 0 ? "text-ink" : "text-ink-faint"
-            )}
-          >
-            {fmtNum(campaign.totalReturned)}
-            {multiple && <span className="ml-1 text-2xs text-ink-subtle">{multiple}×</span>}
-          </div>
-        </div>
-        <div>
-          <div className="t-overline">Believers</div>
-          <div className="mt-1 font-mono text-[13px] leading-none text-ink">
-            {campaign.believers}
-          </div>
-        </div>
-      </div>
+    <dl className="flex gap-6">
+      <Figure label="Raised" className="mr-auto min-w-0">
+        <span className="font-medium">{fmtNum(campaign.totalDeposited)}</span>
+      </Figure>
+      <Figure label="Returned" className="text-right">
+        <span className={cn(campaign.totalReturned === 0 && "text-ink-faint")}>
+          {fmtNum(campaign.totalReturned)}
+        </span>
+        {multiple && <span className="ml-1 text-xs text-ink-subtle">{multiple}×</span>}
+      </Figure>
+      <Figure label="Believers" className="text-right">
+        {fmtNum(campaign.believers)}
+      </Figure>
+    </dl>
+  );
+}
+
+/** One size for all three, so that the labels stand on one line and the figures on another. */
+function Figure({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={className}>
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 text-base text-ink">{children}</dd>
     </div>
   );
 }
@@ -188,10 +183,10 @@ function CardFoot({ campaign, className }: { campaign: Campaign; className?: str
       )}
     >
       <div className="flex min-w-0 items-center gap-2 text-xs text-ink-subtle">
-        <span className="shrink-0">Angel</span>
+        <span className="shrink-0">Creator</span>
         <AddressChip
-          address={campaign.angel.address}
-          label={campaign.angel.label}
+          address={campaign.creator.address}
+          label={campaign.creator.label}
           variant="plain"
           explorer={false}
         />

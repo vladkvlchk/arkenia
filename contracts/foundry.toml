@@ -1,0 +1,32 @@
+# Foundry runs the property tests in forge/: invariants and fuzzing over the same sources that
+# Hardhat compiles, deploys and unit-tests. Run from contracts/:
+#
+#   forge test                       quick pass, the one CI runs
+#   FOUNDRY_PROFILE=deep forge test  long pass, before a deploy or an audit
+
+[profile.default]
+src = "contracts"
+test = "forge"
+out = "forge-out"
+cache_path = "forge-cache"
+libs = ["../node_modules"]
+# remappings.txt lists the two packages the sources import; scanning node_modules is slow.
+auto_detect_remappings = false
+solc_version = "0.8.24"
+# Same bytecode as hardhat.config.ts produces (Hardhat 2 targets paris for 0.8.24).
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200
+
+[profile.default.fuzz]
+runs = 256
+
+[profile.default.invariant]
+runs = 64
+depth = 256
+fail_on_revert = false
+
+[profile.deep.invariant]
+runs = 1000
+depth = 512
+fail_on_revert = false

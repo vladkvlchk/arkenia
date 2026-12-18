@@ -120,14 +120,14 @@ export interface ChainSource {
 
 /** Who owns a campaign, read at the head of the chain: it knows campaigns the indexer does not yet. */
 export interface CampaignRegistry {
-  /** The angel of a campaign our factory created, or null when the factory did not create it. */
-  angelOf(campaign: Address): Promise<Address | null>;
+  /** The creator of a campaign our factory created, or null when the factory did not create it. */
+  creatorOf(campaign: Address): Promise<Address | null>;
 }
 
 // ─────────────────────────── crypto verification ───────────────────────────
 
 export interface OrderSignatureVerifier {
-  /** EIP-712 order hash for the campaign's domain (name CampaignV3, version 1). */
+  /** EIP-712 order hash for the campaign's domain (name CampaignV4, version 1). */
   hashOrder(campaign: Address, order: OrderIntent): Hex;
   /** True when `signature` is the maker's signature over the order. */
   verifyOrder(campaign: Address, order: OrderIntent, signature: Hex): Promise<boolean>;

@@ -1,5 +1,6 @@
 /** Creating a campaign together with its details, from the form to the campaign's address. */
 
+import { isDeclined } from "../tx/declined";
 import type { DetailsStore } from "./store";
 import { CreationFailed } from "./machine";
 import type { Address, Hex, NewDetails } from "./types";
@@ -7,7 +8,7 @@ import type { Address, Hex, NewDetails } from "./types";
 interface Deps {
   /** Absent when there is no server to send details to: then only the campaign is created. */
   store?: DetailsStore;
-  findCampaign: (txHash: Hex, angel: Address) => Promise<Address>;
+  findCampaign: (txHash: Hex, creator: Address) => Promise<Address>;
 }
 
 /** The disk gets this long to take the details before the wallet opens without them being safe. */
@@ -42,7 +43,7 @@ export async function createCampaign(
 
     let campaign: Address;
     try {
-      campaign = await findCampaign(txHash, details.angel);
+      campaign = await findCampaign(txHash, details.creator);
     } catch (e) {
       if (!(e instanceof CreationFailed)) throw new StillMining(txHash);
       if (recordId) store!.remove(recordId);
@@ -63,13 +64,4 @@ async function startRecord(store: DetailsStore, details: NewDetails): Promise<st
   store.hold(id);
   await Promise.race([saved, new Promise((resolve) => setTimeout(resolve, SAVE_FIRST_MS))]);
   return id;
-}
-
-/** EIP-1193: the person said no. wagmi and viem wrap it, so look through the causes. */
-export function isDeclined(error: unknown): boolean {
-  for (let e = error as { code?: number; name?: string; cause?: unknown } | undefined, i = 0; e && i < 10; i++) {
-    if (e.code === 4001 || e.name === "UserRejectedRequestError") return true;
-    e = e.cause as typeof e;
-  }
-  return false;
 }

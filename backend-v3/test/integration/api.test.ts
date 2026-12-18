@@ -1,6 +1,6 @@
 /**
  * The whole HTTP surface over PGlite: indexed lifecycle → DTO parity with the
- * frontend derivations, a real signed order round-trip, and angel-signed
+ * frontend derivations, a real signed order round-trip, and creator-signed
  * metadata (happy + every rejection path).
  */
 
@@ -37,7 +37,7 @@ import { buildServer } from "../../src/presentation/http/server.js";
 import { createTestDb } from "../helpers/db.js";
 import { addr, CHAIN_ID, EventScript, FakeChainSource, USDC } from "../helpers/fake-chain.js";
 
-const angel = privateKeyToAccount(
+const creator = privateKeyToAccount(
   "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 );
 const maker = privateKeyToAccount(
@@ -45,7 +45,7 @@ const maker = privateKeyToAccount(
 );
 
 const CAMPAIGN = addr(0xc0);
-const ANGEL = angel.address.toLowerCase() as `0x${string}`;
+const CREATOR = creator.address.toLowerCase() as `0x${string}`;
 const TOKEN = addr(0x70);
 const A = addr(0xaa);
 const B = addr(0xbb);
@@ -60,9 +60,9 @@ describe("HTTP API", () => {
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
 
-    // index the lifecycle: A 1000 + B 3000 → withdraw 400 (c1) → return 40 → A settles
+    // index the lifecycle: A 1000 + B 3000 → withdraw 400 (c1) → return 40 → A settles → pool closed
     const s = new EventScript();
-    s.nextBlock().emit({ name: "CampaignCreated", campaign: CAMPAIGN, angel: ANGEL, token: TOKEN });
+    s.nextBlock().emit({ name: "CampaignCreated", campaign: CAMPAIGN, creator: CREATOR, token: TOKEN });
     s.nextBlock()
       .emit({ name: "Deposited", campaign: CAMPAIGN, believer: A, amount: 1000n * USDC })
       .emit({ name: "Deposited", campaign: CAMPAIGN, believer: B, amount: 3000n * USDC });
@@ -77,6 +77,7 @@ describe("HTTP API", () => {
     s.nextBlock()
       .emit({ name: "Settled", campaign: CAMPAIGN, user: A, uptoCohort: 1n })
       .emit({ name: "Refunded", campaign: CAMPAIGN, believer: A, amount: 900n * USDC });
+    s.nextBlock().emit({ name: "PoolClosed", campaign: CAMPAIGN });
 
     const sync = new ChainSync(
       new FakeChainSource(s.events, s.headBlock, addr(0xfa)),
@@ -102,7 +103,7 @@ describe("HTTP API", () => {
       getOrderBook: new GetOrderBook(queryStore, orderStore),
       putMetadata: new PutMetadata(
         queryStore,
-        { angelOf: async () => null },
+        { creatorOf: async () => null },
         metadataStore,
         new ViemPersonalSignVerifier({ getCode: async () => undefined, verifyMessage: async () => false }),
         uploads,
@@ -143,7 +144,9 @@ describe("HTTP API", () => {
     expect(c.status).toBe("returning");
     expect(c.cohortCount).toBe(1);
     expect(c.believers).toBe(2);
-    expect(c.angel.address).toBe(ANGEL);
+    expect(c.creator.address).toBe(CREATOR);
+    expect(c).not.toHaveProperty("angel");
+    expect(c.poolClosed).toBe(true); // closing is its own flag: the status stays cohort-based
     expect(c.name).toMatch(/^Campaign 0x/); // metadata fallback
   });
 
@@ -176,8 +179,10 @@ describe("HTTP API", () => {
   it("GET activity endpoints return UI-shaped items", async () => {
     const campaign = await app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}/activity` });
     expect(campaign.json().activity.map((a: { type: string }) => a.type).sort()).toEqual([
-      "deposit", "deposit", "refund", "return", "withdraw",
+      "close", "deposit", "deposit", "refund", "return", "withdraw",
     ]);
+    const closed = campaign.json().activity.find((a: { type: string }) => a.type === "close");
+    expect(closed).toMatchObject({ actor: CREATOR, amount: 0, campaignAddress: CAMPAIGN });
     const account = await app.inject({ method: "GET", url: `/api/v3/accounts/${A}/activity` });
     expect(account.json().activity.map((a: { type: string }) => a.type).sort()).toEqual([
       "deposit", "refund",
@@ -276,12 +281,32 @@ describe("HTTP API", () => {
       });
       expect(unknown.statusCode).toBe(404);
     });
+
+    // Cohort 1 has 400 shares, and that never changes.
+    it("rejects an order for more shares than the cohort has", async () => {
+      const tooBig = { ...order, isSell: false, nonce: "4", shareAmount: "400000001", usdcAmount: "1000000" };
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+        payload: { order: tooBig, signature: await sign(tooBig) },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe("too_many_shares");
+
+      const whole = { ...tooBig, nonce: "5", shareAmount: "400000000" };
+      const ok = await app.inject({
+        method: "POST",
+        url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+        payload: { order: whole, signature: await sign(whole) },
+      });
+      expect(ok.statusCode).toBe(201);
+    });
   });
 
   // The text signed by clients that predate signed covers. The current one, and everything about
   // covers, is in metadata.test.ts.
   describe("metadata", () => {
-    const put = async (fields: { name: string; description: string; issuedAt: string }, signer = angel) => {
+    const put = async (fields: { name: string; description: string; issuedAt: string }, signer = creator) => {
       const signature = await signer.signMessage({
         message: metadataMessage({ chainId: CHAIN_ID, campaign: CAMPAIGN, ...fields }),
       });
@@ -292,7 +317,7 @@ describe("HTTP API", () => {
       });
     };
 
-    it("accepts the angel's signed update and serves it back", async () => {
+    it("accepts the creator's signed update and serves it back", async () => {
       const res = await put({
         name: "Aurora Compute",
         description: "Distributed GPU cycles.",
@@ -308,7 +333,7 @@ describe("HTTP API", () => {
       expect(list.json().campaigns[0].name).toBe("Aurora Compute");
     });
 
-    it("rejects non-angel signers and stale timestamps", async () => {
+    it("rejects non-creator signers and stale timestamps", async () => {
       const impostor = await put(
         { name: "Hostile", description: "", issuedAt: new Date().toISOString() },
         maker
@@ -334,6 +359,6 @@ describe("HTTP API", () => {
 
   it("GET /health reports the cursor", async () => {
     const res = await app.inject({ method: "GET", url: "/api/v3/health" });
-    expect(res.json()).toEqual({ ok: true, chainId: CHAIN_ID, lastIndexedBlock: "5", coverStorage: false });
+    expect(res.json()).toEqual({ ok: true, chainId: CHAIN_ID, lastIndexedBlock: "6", coverStorage: false }); // six scripted blocks
   });
 });

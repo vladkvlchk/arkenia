@@ -4,18 +4,12 @@
  */
 
 import { ApiError } from "../api/client";
+import { TransactionStopped } from "../tx/confirm";
 import type { Address, PendingDetails, Problem } from "./types";
 
 /** The creation transaction is final and made no campaign. */
-export class CreationFailed extends Error {
-  constructor(public readonly reason: "reverted" | "replaced") {
-    super(
-      reason === "reverted"
-        ? "The transaction failed, so no campaign was created."
-        : "The transaction was cancelled or replaced in the wallet, so no campaign was created."
-    );
-    this.name = "CreationFailed";
-  }
+export class CreationFailed extends TransactionStopped {
+  name = "CreationFailed";
 }
 
 export type Next =
@@ -93,7 +87,7 @@ export function afterSavingError(record: PendingDetails, error: unknown): Next {
       return { do: "forget", because: "superseded" };
     case "stale_auth":
       return signAgain("expired");
-    case "not_angel":
+    case "not_creator":
       return signAgain("wrong-wallet");
     case "invalid_metadata":
       return signAgain("text-rejected");

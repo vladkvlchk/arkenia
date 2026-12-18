@@ -61,6 +61,26 @@ jobs:
       - run: npm run --workspace contracts compile
       - run: npm run --workspace contracts test
 
+  # Property tests: thousands of random deposits, withdrawals, trades and claims, with the money
+  # checked after every one (contracts/forge). The quick profile; FOUNDRY_PROFILE=deep runs longer.
+  contracts-invariants:
+    name: "contracts: foundry invariants"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # forge-std and OpenZeppelin come from node_modules (contracts/remappings.txt).
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+      - run: forge test
+        working-directory: contracts
+
   frontend:
     name: frontend · next build
     runs-on: ubuntu-latest

@@ -56,10 +56,10 @@ function connectedWallet(overrides: Partial<WalletView> = {}): WalletView {
   };
 }
 
-function renderPanel() {
+function renderPanel(closed = false) {
   return render(
     <ToastProvider>
-      <DepositPanel address={CAMPAIGN} campaignName="Aurora Compute" />
+      <DepositPanel address={CAMPAIGN} campaignName="Aurora Compute" closed={closed} />
     </ToastProvider>
   );
 }
@@ -74,7 +74,7 @@ beforeEach(() => {
   wallet = connectedWallet();
   deposit.mockResolvedValue(TX_HASH);
   approve.mockResolvedValue("0xapprove");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("DepositPanel gating", () => {
@@ -116,6 +116,26 @@ describe("DepositPanel gating", () => {
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review deposit" })).toBeEnabled();
+  });
+});
+
+/**
+ * Once the creator closes the pool, every deposit reverts for good. An amount field there would
+ * invite people to approve tokens and pay gas for a transaction that cannot succeed.
+ */
+describe("DepositPanel on a closed pool", () => {
+  it("takes no amount and offers no deposit", () => {
+    renderPanel(true);
+
+    expect(screen.getByText("The creator closed this pool, so it takes no new deposits.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Amount")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /deposit/i })).not.toBeInTheDocument();
+  });
+
+  it("tells people where their money still is", () => {
+    renderPanel(true);
+
+    expect(screen.getByText(/Money you already have in the pool is still yours/)).toBeInTheDocument();
   });
 });
 
@@ -177,7 +197,7 @@ describe("DepositPanel submission", () => {
     expect(approve).toHaveBeenCalledWith(CAMPAIGN, maxUint256);
     // The approval has to be mined before the deposit can pull the funds.
     expect(approve.mock.invocationCallOrder[0]).toBeLessThan(deposit.mock.invocationCallOrder[0]);
-    expect(waitForTransactionReceipt).toHaveBeenCalledWith({ hash: "0xapprove" });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xapprove" }));
   });
 
   // An unnecessary approval is a second signature and a second gas payment for
@@ -194,7 +214,7 @@ describe("DepositPanel submission", () => {
     await reviewAndConfirm("250");
 
     await waitFor(() => expect(screen.getByText("Deposit confirmed")).toBeInTheDocument());
-    expect(waitForTransactionReceipt).toHaveBeenCalledWith({ hash: TX_HASH });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: TX_HASH }));
   });
 
   it("clears the field and closes the review once confirmed", async () => {
@@ -211,7 +231,7 @@ describe("DepositPanel failure handling", () => {
    * survive it: clearing the field would make the user retype it, and closing
    * the dialog silently would look like the deposit went through.
    */
-  it("reports a rejected transaction and keeps the amount", async () => {
+  it("says that a declined deposit was cancelled, and keeps the amount", async () => {
     deposit.mockRejectedValue(new Error("User rejected the request"));
     const user = userEvent.setup();
     renderPanel();
@@ -221,13 +241,15 @@ describe("DepositPanel failure handling", () => {
     await screen.findByRole("dialog");
     await user.click(screen.getByRole("button", { name: "Confirm deposit" }));
 
-    expect(await screen.findByText("Deposit failed")).toBeInTheDocument();
-    expect(screen.getByText("User rejected the request")).toBeInTheDocument();
+    expect(await screen.findByText("Deposit cancelled")).toBeInTheDocument();
+    expect(screen.getByText("You declined it in your wallet.")).toBeInTheDocument();
     expect(screen.getByLabelText("Amount")).toHaveValue("250");
   });
 
-  it("does not deposit when the approval fails", async () => {
-    approve.mockRejectedValue(new Error("User rejected the request"));
+  /** A receipt only says that the network is done with it. Money that did not move is no deposit. */
+  it("does not call a refused deposit confirmed", async () => {
+    waitForTransactionReceipt.mockResolvedValue({ status: "reverted", transactionHash: TX_HASH });
+    allowance = maxUint256;
     const user = userEvent.setup();
     renderPanel();
 
@@ -237,6 +259,53 @@ describe("DepositPanel failure handling", () => {
     await user.click(screen.getByRole("button", { name: "Confirm deposit" }));
 
     expect(await screen.findByText("Deposit failed")).toBeInTheDocument();
+    expect(screen.getByText("View transaction")).toHaveAttribute("href", expect.stringContaining(TX_HASH));
+    expect(screen.queryByText("Deposit confirmed")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Amount")).toHaveValue("250");
+  });
+
+  /** Nobody should make the same deposit twice because the first one was slow. */
+  it("does not call a slow deposit failed", async () => {
+    waitForTransactionReceipt.mockRejectedValue(new Error("timed out"));
+    allowance = maxUint256;
+    const user = userEvent.setup();
+    renderPanel();
+
+    await enterAmount(user, "250");
+    await user.click(screen.getByRole("button", { name: "Review deposit" }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Confirm deposit" }));
+
+    expect(await screen.findByText("Deposit not confirmed yet")).toBeInTheDocument();
+    expect(screen.getByText("View transaction")).toHaveAttribute("href", expect.stringContaining(TX_HASH));
+    expect(screen.queryByText("Deposit failed")).not.toBeInTheDocument();
+  });
+
+  it("says when it is the approval that the network is slow with", async () => {
+    waitForTransactionReceipt.mockRejectedValue(new Error("timed out"));
+    const user = userEvent.setup();
+    renderPanel();
+
+    await enterAmount(user, "250");
+    await user.click(screen.getByRole("button", { name: "Review deposit" }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Confirm deposit" }));
+
+    expect(await screen.findByText("Approval not confirmed yet")).toBeInTheDocument();
+    expect(deposit).not.toHaveBeenCalled();
+  });
+
+  it("does not deposit when the approval is declined", async () => {
+    approve.mockRejectedValue(new Error("User rejected the request"));
+    const user = userEvent.setup();
+    renderPanel();
+
+    await enterAmount(user, "250");
+    await user.click(screen.getByRole("button", { name: "Review deposit" }));
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("button", { name: "Confirm deposit" }));
+
+    expect(await screen.findByText("Deposit cancelled")).toBeInTheDocument();
     expect(deposit).not.toHaveBeenCalled();
   });
 });

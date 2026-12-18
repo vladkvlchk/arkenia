@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CreationFailed } from "./machine";
 import { createDetailsStore, type DetailsStore } from "./store";
 import { startSync, type DetailsEvent } from "./sync";
-import { ANGEL, apiError, CAMPAIGN, CHAIN_ID, COVER, DETAILS, fakeDisk, offline, settle, TX } from "./test-helpers";
+import { CREATOR, apiError, CAMPAIGN, CHAIN_ID, COVER, DETAILS, fakeDisk, offline, settle, TX } from "./test-helpers";
 import type { PendingDetails } from "./types";
 
 /**
@@ -168,7 +168,7 @@ describe("the sync", () => {
       const id = given({ txHash: TX });
       await pass(4 * 60_000);
 
-      expect(findCampaign).toHaveBeenCalledWith(TX, ANGEL);
+      expect(findCampaign).toHaveBeenCalledWith(TX, CREATOR);
       expect(store.get(id)).toMatchObject({ stage: "saving", signature: "0xsigned" });
     });
 
@@ -186,7 +186,7 @@ describe("the sync", () => {
   describe("when the server refuses the text", () => {
     it.each([
       ["stale_auth", 401, "expired"],
-      ["not_angel", 403, "wrong-wallet"],
+      ["not_creator", 403, "wrong-wallet"],
       ["invalid_metadata", 400, "text-rejected"],
       ["bad_request", 400, "text-rejected"],
     ])("on %s it stops and asks the person", async (code, status, problem) => {
@@ -294,14 +294,14 @@ describe("the sync", () => {
       const next = openTab();
       await settle();
 
-      expect(findCampaign).toHaveBeenCalledWith(TX, ANGEL);
+      expect(findCampaign).toHaveBeenCalledWith(TX, CREATOR);
       expect(next.store.get(id)).toMatchObject({ stage: "signing", campaign: CAMPAIGN });
       expect(types()).toEqual(["created"]);
       next.close();
     });
 
     it("says so if that transaction failed", async () => {
-      findCampaign.mockRejectedValue(new CreationFailed("reverted"));
+      findCampaign.mockRejectedValue(new CreationFailed("reverted", "0xf00d"));
       const { id } = store.add(DETAILS, { stage: "wallet", basedOn: 0 });
       store.update(id, { stage: "mining", txHash: TX });
       await settle();

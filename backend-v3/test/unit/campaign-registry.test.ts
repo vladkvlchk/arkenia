@@ -5,7 +5,7 @@ import { addr } from "../helpers/fake-chain.js";
 
 const FACTORY = addr(0xfac);
 const CAMPAIGN = addr(0xc0);
-const ANGEL = "0xABCDEF1234567890ABCDEF1234567890ABCDEF12" as Address;
+const CREATOR = "0xABCDEF1234567890ABCDEF1234567890ABCDEF12" as Address;
 
 describe("ViemCampaignRegistry", () => {
   let created: Address[];
@@ -16,7 +16,7 @@ describe("ViemCampaignRegistry", () => {
     readContract: async ({ functionName }: { functionName: string }) => {
       calls.push(functionName);
       if (failure) throw failure;
-      return functionName === "getCampaigns" ? created : ANGEL;
+      return functionName === "getCampaigns" ? created : CREATOR;
     },
   };
 
@@ -30,39 +30,39 @@ describe("ViemCampaignRegistry", () => {
   });
   afterEach(() => void vi.useRealTimers());
 
-  it("names the angel of a campaign our factory created", async () => {
-    expect(await registry().angelOf(CAMPAIGN)).toBe(ANGEL.toLowerCase());
+  it("names the creator of a campaign our factory created", async () => {
+    expect(await registry().creatorOf(CAMPAIGN)).toBe(CREATOR.toLowerCase());
   });
 
-  // A stranger's copy of the contract also answers angel(), with whatever its author likes.
+  // A stranger's copy of the contract also answers creator(), with whatever its author likes.
   it("does not ask a contract our factory did not create", async () => {
-    expect(await registry().angelOf(addr(0xbad))).toBeNull();
+    expect(await registry().creatorOf(addr(0xbad))).toBeNull();
     expect(calls).toEqual(["getCampaigns"]);
   });
 
   it("throws when the chain does not answer, which is not the same as 'no such campaign'", async () => {
     failure = new Error("rpc timeout");
-    await expect(registry().angelOf(CAMPAIGN)).rejects.toThrow("rpc timeout");
+    await expect(registry().creatorOf(CAMPAIGN)).rejects.toThrow("rpc timeout");
   });
 
   it("reads the list once for questions asked in the same second", async () => {
     const r = registry();
-    await Promise.all(Array.from({ length: 50 }, (_, i) => r.angelOf(addr(1000 + i))));
+    await Promise.all(Array.from({ length: 50 }, (_, i) => r.creatorOf(addr(1000 + i))));
     expect(calls).toEqual(["getCampaigns"]);
   });
 
   it("sees a campaign created a moment later, and recovers from a failed read", async () => {
     const r = registry();
     created = [];
-    expect(await r.angelOf(CAMPAIGN)).toBeNull();
+    expect(await r.creatorOf(CAMPAIGN)).toBeNull();
 
     failure = new Error("rpc timeout");
     vi.advanceTimersByTime(1_000);
-    await expect(r.angelOf(CAMPAIGN)).rejects.toThrow();
+    await expect(r.creatorOf(CAMPAIGN)).rejects.toThrow();
 
     failure = null;
     created = [CAMPAIGN];
     vi.advanceTimersByTime(1_000);
-    expect(await r.angelOf(CAMPAIGN)).toBe(ANGEL.toLowerCase());
+    expect(await r.creatorOf(CAMPAIGN)).toBe(CREATOR.toLowerCase());
   });
 });

@@ -42,11 +42,12 @@ import {
   TokenAmount,
   Tr,
   useToast,
+  type ToastOptions,
 } from "@/shared/ui";
 import type { WalletView } from "@/shared/lib/mock-wallet";
 import { CampaignCard, LedgerGrid, MOCK_CAMPAIGNS, type Campaign } from "@/entities/campaign";
 import { fmtNum } from "@/shared/lib/format";
-import { TOKEN_SYMBOL } from "@/shared/config";
+import { CHAIN_NAME, TEST_ETH_URL, TOKEN_SYMBOL } from "@/shared/config";
 
 /** Living reference for the Arkenia design system. Companion to frontend/DESIGN.md. */
 
@@ -104,8 +105,9 @@ const DEMO_TINY: Campaign = {
   address: "0x1111111111111111111111111111111111111111",
   name: "Vesper Field Notes",
   description: "Brand-new campaign — the ledger page is still almost blank.",
-  angel: { address: "0x71b3e5d9a2c6f0b4d8e1a5c9f3b7d0e4a8c2f6b1" },
+  creator: { address: "0x71b3e5d9a2c6f0b4d8e1a5c9f3b7d0e4a8c2f6b1" },
   status: "open",
+  poolClosed: false,
   poolBalance: 500,
   totalDeposited: 500,
   totalWithdrawn: 0,
@@ -116,6 +118,41 @@ const DEMO_TINY: Campaign = {
 };
 
 const demoByName = (name: string) => MOCK_CAMPAIGNS.find((c) => c.name === name)!;
+
+const TX = "0x7d3f2a8c5e1b9d4f6a0c3e7b2d8f5a1c9e4b6d0a3f7c2e8b5d1a9f4c6e0b3d7a";
+
+/** One of each kind. A person's own decision is no error, and an unknown result is no failure. */
+const NOTICES: (ToastOptions & { label: string })[] = [
+  {
+    label: "Done",
+    title: "Deposit confirmed",
+    description: `5 000.00 ${TOKEN_SYMBOL} to Atlas Deep Compute. Refundable until deployed.`,
+    intent: "success",
+    txHash: TX,
+  },
+  { label: "Cancelled", title: "Deposit cancelled", description: "You declined it in your wallet." },
+  {
+    label: "Failed",
+    title: "Deposit failed",
+    description: `Your wallet needs a little ETH on ${CHAIN_NAME} to pay the network fee.`,
+    intent: "danger",
+    link: { label: "Get test ETH", href: TEST_ETH_URL },
+  },
+  {
+    label: "Not confirmed",
+    title: "Deposit not confirmed yet",
+    description: "It was sent, but the network has not confirmed it. Check it before you try again.",
+    intent: "info",
+    txHash: TX,
+  },
+  {
+    label: "Unknown error",
+    title: "Deposit failed",
+    description: "Something went wrong. Check the activity in your wallet before you try again.",
+    intent: "danger",
+    details: "Error: the report that the wallet gave",
+  },
+];
 
 export default function DesignPage() {
   const { toast } = useToast();
@@ -131,11 +168,10 @@ export default function DesignPage() {
   return (
     <Container className="space-y-12 py-12">
       <div>
-        <div className="t-overline">Reference</div>
-        <h1 className="mt-2 text-2xl font-semibold tracking-[-0.01em]">Design system</h1>
-        <p className="mt-1 max-w-[64ch] text-[13px] text-ink-muted">
-          Tokens and components used across Arkenia. Toggle the theme in the header — everything
-          here is theme-aware. Usage notes live in <span className="font-mono">frontend/DESIGN.md</span>.
+        <h1 className="text-3xl">Design system</h1>
+        <p className="mt-1 max-w-[64ch] text-[13px] leading-5 text-ink-muted">
+          Tokens and components used across Arkenia. Switch the theme in the footer: everything here
+          follows it.
         </p>
       </div>
 
@@ -144,7 +180,7 @@ export default function DesignPage() {
           {swatches.map((s) => (
             <div key={s.name}>
               <div className={`h-12 rounded-md ${s.cls}`} />
-              <div className="mt-1.5 font-mono text-2xs text-ink-muted">{s.name}</div>
+              <div className="mt-1.5 text-xs text-ink-muted">{s.name}</div>
             </div>
           ))}
         </div>
@@ -152,15 +188,20 @@ export default function DesignPage() {
 
       <Section title="Type">
         <div className="space-y-4">
-          <div className="font-serif text-3xl tracking-tight">Arkenia — wordmark serif only</div>
-          <div className="text-2xl font-semibold tracking-[-0.01em]">Page title / 24 semibold</div>
+          <div className="font-serif text-3xl tracking-[-0.01em]">Baskervville for the name and for headings, in its one weight</div>
+          <div className="text-sm font-semibold">Hanken Grotesk semibold for the titles of cards</div>
           <div className="text-[15px] leading-7 text-ink-muted">
-            Body / IBM Plex Sans 15 — calm, precise sentences. Numbers in prose stay tabular: 1 024.
+            Hanken Grotesk for calm, precise sentences.
           </div>
-          <div className="font-mono text-sm">
-            Mono for on-chain data: 0xa71a…f2ad · 402 910.00 tUSDC · 1.045
+          <div className="text-sm">
+            <div>Addresses and amounts are in it too, and the figures line up:</div>
+            <div className="mt-1 w-40 text-right">
+              <div>402 910.00</div>
+              <div>1 111.11</div>
+              <div>80 888.80</div>
+            </div>
           </div>
-          <div className="t-overline">Overline label / mono 11 caps</div>
+          <div className="t-label">A label names a figure, a column or a list, and is quieter than it</div>
         </div>
       </Section>
 
@@ -192,7 +233,7 @@ export default function DesignPage() {
 
       <Section title="Stat / TokenAmount / AddressChip / Meter">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="Pool · refundable" value="402 910" unit="tUSDC" size="md" delta={4.2} subtext="Since last cohort" />
+          <Stat label="Refundable pool" value="402 910" unit="tUSDC" size="md" delta={4.2} subtext="Since last cohort" />
           <div className="space-y-2">
             <TokenAmount value={1250} className="block text-xl" />
             <TokenAmount value={-320.5} signed className="block" />
@@ -234,18 +275,18 @@ export default function DesignPage() {
 
         <div className="mt-6 rounded-lg border border-line bg-surface p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <span className="t-overline">Scale playground</span>
-            <span className="font-mono text-sm text-ink">
+            <span className="t-label">Scale playground</span>
+            <span className="text-sm text-ink">
               {fmtNum(playRaised)} {TOKEN_SYMBOL}
               {playReturned > 0 && (
-                <span className="text-ink-subtle"> · {fmtNum(playReturned)} returned</span>
+                <span className="text-ink-subtle">, {fmtNum(playReturned)} returned</span>
               )}
             </span>
           </div>
           <LedgerGrid raised={playRaised} returned={playReturned} height={88} className="mt-4" />
           <div className="mt-5 grid gap-5 sm:grid-cols-2">
             <label className="block">
-              <span className="t-overline">Raised — drag to rescale</span>
+              <span className="t-label">Raised: drag to rescale</span>
               <input
                 type="range"
                 min={0}
@@ -256,7 +297,7 @@ export default function DesignPage() {
               />
             </label>
             <label className="block">
-              <span className="t-overline">Returned share — {returnedPct}%</span>
+              <span className="t-label">Returned share: {returnedPct}%</span>
               <input
                 type="range"
                 min={0}
@@ -294,10 +335,10 @@ export default function DesignPage() {
           <SearchField
             value={demoQuery}
             onChange={setDemoQuery}
-            placeholder="Search campaigns, angels, addresses…"
+            placeholder="Search campaigns, creators, addresses…"
           />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-            <span className="t-overline">37–48 of 120</span>
+            <span className="t-label">37–48 of 120</span>
             <Pagination page={demoPage} pageCount={10} onPageChange={setDemoPage} />
           </div>
         </div>
@@ -308,13 +349,13 @@ export default function DesignPage() {
           <Tabs defaultValue="believer">
             <TabsList>
               <TabsTrigger value="believer">Believer</TabsTrigger>
-              <TabsTrigger value="angel">Angel console</TabsTrigger>
+              <TabsTrigger value="creator">Creator console</TabsTrigger>
             </TabsList>
             <TabsContent value="believer" className="pt-4 text-[13px] text-ink-muted">
               Underline variant — page-level sections.
             </TabsContent>
-            <TabsContent value="angel" className="pt-4 text-[13px] text-ink-muted">
-              Angel-side controls.
+            <TabsContent value="creator" className="pt-4 text-[13px] text-ink-muted">
+              Creator-side controls.
             </TabsContent>
           </Tabs>
           <Tabs defaultValue="bid">
@@ -350,31 +391,11 @@ export default function DesignPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              toast({
-                title: "Deposit submitted",
-                description: "5 000.00 tUSDC to Atlas Deep Compute.",
-                intent: "success",
-                txHash: "0x7d3f2a8c5e1b9d4f6a0c3e7b2d8f5a1c9e4b6d0a3f7c2e8b5d1a9f4c6e0b3d7a",
-              })
-            }
-          >
-            Success toast
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              toast({
-                title: "Transaction failed",
-                description: "Insufficient allowance — approve tUSDC first.",
-                intent: "danger",
-              })
-            }
-          >
-            Error toast
-          </Button>
+          {NOTICES.map(({ label, ...notice }) => (
+            <Button key={label} variant="secondary" onClick={() => toast(notice)}>
+              {label}
+            </Button>
+          ))}
         </div>
       </Section>
 
@@ -383,7 +404,7 @@ export default function DesignPage() {
           {walletStates.map((s) => (
             <Card key={s.title}>
               <CardBody className="flex min-h-[92px] flex-col items-start justify-between gap-3">
-                <span className="t-overline">{s.title}</span>
+                <span className="t-label">{s.title}</span>
                 <ConnectWallet wallet={s.view} />
               </CardBody>
             </Card>
@@ -451,7 +472,7 @@ export default function DesignPage() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="t-overline">{title}</h2>
+      <h2 className="text-xl">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
   );

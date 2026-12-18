@@ -35,14 +35,14 @@ export function Tr({ className, ...props }: React.HTMLAttributes<HTMLTableRowEle
 }
 
 interface CellProps extends React.TdHTMLAttributes<HTMLTableCellElement> {
-  /** Right-aligned; Td additionally switches to mono for figures. */
+  /** Right-aligned, so that figures line up by their last digit. */
   numeric?: boolean;
 }
 
 export function Th({ className, numeric, ...props }: CellProps) {
   return (
     <th
-      className={cn("t-overline h-9 whitespace-nowrap px-4 text-left font-medium", numeric && "text-right", className)}
+      className={cn("t-label h-10 whitespace-nowrap px-4 text-left font-medium", numeric && "text-right", className)}
       {...props}
     />
   );
@@ -51,7 +51,7 @@ export function Th({ className, numeric, ...props }: CellProps) {
 export function Td({ className, numeric, ...props }: CellProps) {
   return (
     <td
-      className={cn("whitespace-nowrap px-4 py-3", numeric && "text-right font-mono", className)}
+      className={cn("whitespace-nowrap px-4 py-3", numeric && "text-right", className)}
       {...props}
     />
   );

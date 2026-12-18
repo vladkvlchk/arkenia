@@ -37,6 +37,11 @@ export function fmtAmount(value: number): string {
   return `${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ")}.${decPart}`;
 }
 
+/** 1, "cohort" → "1 cohort", and 3 → "3 cohorts" */
+export function fmtCount(n: number, noun: string): string {
+  return `${fmtNum(n)} ${noun}${n === 1 ? "" : "s"}`;
+}
+
 /** 0.0521 → "5.21%" */
 export function fmtPct(fraction: number, decimals = 2): string {
   return `${(fraction * 100).toFixed(decimals)}%`;

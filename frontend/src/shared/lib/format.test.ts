@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fmtAmount,
+  fmtCount,
   fmtDate,
   fmtDateTime,
   fmtDateTimeYear,
@@ -99,6 +100,18 @@ describe("sumTokens", () => {
   // non-finite input as zero — so this pins behaviour rather than changing it.
   it("propagates a non-finite amount for the formatters to handle", () => {
     expect(fmtAmount(sumTokens([100, NaN]))).toBe("0.00");
+  });
+});
+
+describe("fmtCount", () => {
+  it("uses the singular for one thing only", () => {
+    expect(fmtCount(1, "cohort")).toBe("1 cohort");
+    expect(fmtCount(0, "cohort")).toBe("0 cohorts");
+    expect(fmtCount(3, "cohort")).toBe("3 cohorts");
+  });
+
+  it("groups thousands like any other figure", () => {
+    expect(fmtCount(1204, "believer")).toBe(`1${NBSP}204 believers`);
   });
 });
 

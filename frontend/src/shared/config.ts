@@ -20,11 +20,14 @@ export const TOKEN_SYMBOL = process.env.NEXT_PUBLIC_TOKEN_SYMBOL || (IS_TESTNET 
 export const TOKEN_ADDRESS =
   process.env.NEXT_PUBLIC_TOKEN_ADDRESS ||
   (IS_TESTNET
-    ? "0xf586Cb41F0A87A2F37FA4acAc4C09Ea6d27fA53e"
+    ? "0xe1124725E81B3af7A06Ca823af5eF3958DaBE79C"
     : "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913");
 
 export const FACTORY_ADDRESS =
-  process.env.NEXT_PUBLIC_FACTORY_ADDRESS || "0x20D5728912f834aD868850cdf6678C1B32692652";
+  process.env.NEXT_PUBLIC_FACTORY_ADDRESS || "0xeA129C45a04716712824c87Cf69896614fcaF807";
+
+/** Base's own list of places that give away ETH for its test network. */
+export const TEST_ETH_URL = "https://docs.base.org/get-started/get-funds";
 
 export function explorerAddressUrl(address: string) {
   return `${EXPLORER_URL}/address/${address}`;

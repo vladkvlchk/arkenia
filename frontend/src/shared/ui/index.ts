@@ -1,5 +1,6 @@
 export { Button, type ButtonProps } from "./button";
 export { Container } from "./container";
+export { LogoMark } from "./logo-mark";
 export { Card, CardHeader, CardTitle, CardDescription, CardBody, CardFooter } from "./card";
 export { Badge, type BadgeProps } from "./badge";
 export { Stat } from "./stat";

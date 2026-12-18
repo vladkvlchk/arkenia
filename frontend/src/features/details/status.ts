@@ -11,7 +11,7 @@ export interface StatusText {
 }
 
 /** What to tell the creator about details that are not published yet. Nothing once they are. */
-export function describe({ stage, problem, prompting, angel }: PendingDetails): StatusText | undefined {
+export function describe({ stage, problem, prompting, creator }: PendingDetails): StatusText | undefined {
   switch (stage) {
     case "signing":
       if (prompting) {
@@ -27,7 +27,7 @@ export function describe({ stage, problem, prompting, angel }: PendingDetails): 
           return {
             tone: "warning",
             title: "This needs the campaign's own wallet.",
-            text: `Connect ${truncateAddress(angel)}, the wallet that created this campaign. Then sign again.`,
+            text: `Connect ${truncateAddress(creator)}, the wallet that created this campaign. Then sign again.`,
             action: "sign",
           };
         case "expired":

@@ -21,7 +21,7 @@ export const detailsStore = createDetailsStore(browserStorage(), activeChain.id)
 export const startDetailsSync = (onEvent: (event: DetailsEvent) => void) =>
   startSync({ store: detailsStore, server: api, findCampaign }, onEvent);
 
-/** Opens the wallet and, once the angel has signed, lets the sync publish the details. */
+/** Opens the wallet and, once the creator has signed, lets the sync publish the details. */
 export const requestSignature = (id: string): Promise<SignResult> =>
   signDetails(
     {
@@ -56,7 +56,7 @@ export function changeDetails(
 export const discardDetails = (id: string) => detailsStore.remove(id);
 
 export { CreationFailed } from "./machine";
-export { isDeclined, StillMining } from "./create";
+export { StillMining } from "./create";
 export { COVER_TYPES, coverUrl, CoverRefused, readCover, type CoverImage } from "./cover";
 export type { DetailsEvent } from "./sync";
 export type { CoverChange, PendingDetails } from "./types";

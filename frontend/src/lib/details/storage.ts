@@ -14,14 +14,31 @@ export interface DetailsStorage {
   onChange(callback: () => void): void;
 }
 
-const NAME = "arkenia-details";
+/**
+ * The site before CampaignV4 kept its records under another name. Every one of them is about a V3
+ * campaign, which this site no longer reads, so they are not read here, and that database is deleted.
+ */
+const NAME = "arkenia-details-v4";
+const OLD_NAMES = ["arkenia-details"];
 const TABLE = "pending";
+
+/** Best effort. A tab that still runs the old site may hold it open: it goes once that tab closes. */
+function deleteOld(): void {
+  for (const name of OLD_NAMES) {
+    try {
+      indexedDB.deleteDatabase(name).onerror = () => {};
+    } catch {
+      // Nothing to clean up, or no way to: either is fine.
+    }
+  }
+}
 
 export function browserStorage(): DetailsStorage {
   let opening: Promise<IDBDatabase> | undefined;
 
   function open(): Promise<IDBDatabase> {
     opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+      deleteOld();
       const request = indexedDB.open(NAME, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(TABLE, { keyPath: "id" });
       request.onerror = () => reject(request.error);

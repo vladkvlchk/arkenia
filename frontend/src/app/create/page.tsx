@@ -26,16 +26,16 @@ import {
   coverUrl,
   CoverRefused,
   createCampaignWithDetails,
-  isDeclined,
   readCover,
   StillMining,
   type CoverImage,
 } from "@/lib/details";
+import { failureToast } from "@/lib/tx/failure";
 import { TOKEN_ADDRESS, TOKEN_SYMBOL } from "@/shared/config";
 
-// V3 creation is deliberately minimal: a campaign is (angel, token) + display metadata.
+// Creation is deliberately minimal: a campaign is (creator, token) + display metadata.
 const WHAT_HAPPENS = [
-  { title: "A campaign contract is deployed", body: "You become its angel — the only account able to deploy pooled capital and post returns." },
+  { title: "A campaign contract is deployed", body: "You become its creator — the only account able to deploy pooled capital, post returns and close the pool." },
   { title: "Believers deposit into a shared pool", body: "Deposits stay refundable 1:1 until you deploy them. You never custody un-deployed funds." },
   { title: "Each deployment mints a cohort", body: "Depositors receive pro-rata shares; every return you post is distributed by the contract." },
 ];
@@ -86,7 +86,7 @@ export default function CreatePage() {
     try {
       const { campaign, txHash, recordId } = await createCampaignWithDetails(
         {
-          angel: wallet.address!.toLowerCase() as `0x${string}`,
+          creator: wallet.address!.toLowerCase() as `0x${string}`,
           name: name.trim(),
           description: description.trim(),
           cover: cover ?? { kind: "none" },
@@ -110,7 +110,8 @@ export default function CreatePage() {
           txHash: e.txHash,
         });
       } else {
-        toast({ title: "Creation failed", description: failureText(e), intent: "danger" });
+        const title = "Campaign not created";
+        toast(failureToast({ stopped: title, failed: title, unknown: "Campaign not confirmed yet" }, e));
       }
     } finally {
       setSubmitting(false);
@@ -159,7 +160,7 @@ export default function CreatePage() {
               hint="Fixed for this deployment — believers deposit and returns settle in this token."
             >
               <div className="flex h-11 items-center justify-between rounded-md border border-line bg-surface-2/60 px-3">
-                <span className="font-mono text-sm text-ink">{TOKEN_SYMBOL}</span>
+                <span className="text-sm text-ink">{TOKEN_SYMBOL}</span>
                 <AddressChip address={TOKEN_ADDRESS} variant="plain" />
               </div>
             </Field>
@@ -220,11 +221,11 @@ export default function CreatePage() {
 
         <aside className="space-y-4 lg:sticky lg:top-20">
           <div>
-            <div className="t-overline">What happens when you create</div>
+            <h2 className="font-sans text-sm font-semibold tracking-normal text-ink">What happens when you create</h2>
             <ol className="mt-4 space-y-4">
               {WHAT_HAPPENS.map((item, i) => (
                 <li key={item.title} className="flex gap-3">
-                  <span className="font-mono text-xs text-ink-faint">0{i + 1}</span>
+                  <span className="w-3 shrink-0 text-[13px] leading-5 text-ink-subtle">{i + 1}</span>
                   <div>
                     <div className="text-[13px] font-medium leading-5 text-ink">{item.title}</div>
                     <p className="mt-0.5 text-xs leading-5 text-ink-muted">{item.body}</p>
@@ -237,11 +238,4 @@ export default function CreatePage() {
       </div>
     </Container>
   );
-}
-
-/** viem's full messages carry the request and its arguments; only the first sentence is for people. */
-function failureText(error: unknown): string {
-  if (isDeclined(error)) return "You declined the transaction in your wallet. Nothing was created.";
-  const short = (error as { shortMessage?: string } | null)?.shortMessage;
-  return short ?? (error instanceof Error ? error.message : "The transaction was rejected.");
 }

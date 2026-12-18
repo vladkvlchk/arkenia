@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import type { OrderBook } from "@/entities/market";
 import { OrderBookPanel } from "./order-book-panel";
 
@@ -71,6 +72,23 @@ describe("OrderBookPanel pricing", () => {
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 
+  /**
+   * Orders here never fill each other, so a bid can rest above an ask. The spread of such a
+   * book is negative: −197.81% for a bid at 200 and an ask at 1.1, a number nobody can use.
+   */
+  it("says that the prices cross instead of quoting a negative spread", () => {
+    render(<OrderBookPanel book={book({ bids: [{ price: 200, size: 0.88 }] })} />);
+
+    expect(screen.getByText("bid above ask")).toBeInTheDocument();
+    expect(screen.queryByText(/spread/)).not.toBeInTheDocument();
+  });
+
+  it("says so when the best bid equals the best ask", () => {
+    render(<OrderBookPanel book={book({ bids: [{ price: 1.3, size: 1 }] })} />);
+
+    expect(screen.getByText("bid equals ask")).toBeInTheDocument();
+  });
+
   it("still lists the resting side of a one-sided book", () => {
     render(<OrderBookPanel book={book({ asks: [] })} />);
 
@@ -100,5 +118,42 @@ describe("OrderBookPanel depth", () => {
     render(<OrderBookPanel book={book()} />);
 
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
+  });
+});
+
+describe("OrderBookPanel picking a price", () => {
+  it("hands the clicked price to the order form", async () => {
+    const user = userEvent.setup();
+    const onPickPrice = vi.fn();
+    render(<OrderBookPanel book={book()} onPickPrice={onPickPrice} />);
+
+    await user.click(screen.getByRole("button", { name: /Use the price 1\.300/ }));
+    expect(onPickPrice).toHaveBeenCalledWith(1.3);
+
+    await user.click(screen.getByRole("button", { name: /Use the price 1\.150/ }));
+    expect(onPickPrice).toHaveBeenLastCalledWith(1.15);
+  });
+
+  it("says what a level holds to a screen reader", () => {
+    render(<OrderBookPanel book={book()} onPickPrice={vi.fn()} />);
+
+    expect(
+      screen.getByRole("button", { name: "Use the price 1.200: a bid for 400 shares" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Use the price 1.300: an ask for 300 shares" })
+    ).toBeInTheDocument();
+  });
+
+  it("counts a single share as one share", () => {
+    render(<OrderBookPanel book={book({ asks: [{ price: 1.3, size: 1 }] })} onPickPrice={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Use the price 1.300: an ask for 1 share" })).toBeInTheDocument();
+  });
+
+  it("offers nothing to click without a form to fill", () => {
+    render(<OrderBookPanel book={book()} />);
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

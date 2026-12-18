@@ -2,10 +2,10 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { detailsStore } from "./index";
 import { useAllPendingDetails, useLostDetails, usePendingDetails } from "./hooks";
-import { ANGEL, CAMPAIGN, DETAILS, TX } from "./test-helpers";
+import { CREATOR, CAMPAIGN, DETAILS, TX } from "./test-helpers";
 
 const CHECKSUMMED = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
-const OTHER_ANGEL = "0x9999999999999999999999999999999999999999" as const;
+const OTHER_CREATOR = "0x9999999999999999999999999999999999999999" as const;
 const MINUTE = 60_000;
 
 const edit = () => detailsStore.add(DETAILS, { stage: "signing", campaign: CAMPAIGN, basedOn: 0 }).id;
@@ -58,38 +58,38 @@ describe("usePendingDetails", () => {
 });
 
 describe("useLostDetails", () => {
-  const read = (angel?: `0x${string}`) => renderHook(() => useLostDetails(angel)).result.current;
+  const read = (creator?: `0x${string}`) => renderHook(() => useLostDetails(creator)).result.current;
 
   it("finds what was typed when the page was closed with the wallet open", () => {
     draft();
-    expect(read(ANGEL)?.name).toBe("Aurora Compute");
-    expect(read(OTHER_ANGEL)).toBeUndefined();
+    expect(read(CREATOR)?.name).toBe("Aurora Compute");
+    expect(read(OTHER_CREATOR)).toBeUndefined();
     expect(read(undefined)).toBeUndefined();
   });
 
   it("leaves alone what a form in this tab is still working on", () => {
     const id = draft();
     detailsStore.hold(id);
-    expect(read(ANGEL)).toBeUndefined();
+    expect(read(CREATOR)).toBeUndefined();
     detailsStore.release(id);
-    expect(read(ANGEL)).toBeDefined();
+    expect(read(CREATOR)).toBeDefined();
   });
 
   // It will find its campaign by itself. Offered for another one, it would end up on both.
   it("leaves alone a transaction that is on its way", () => {
     detailsStore.update(draft(), { stage: "mining", txHash: TX });
-    expect(read(ANGEL)).toBeUndefined();
+    expect(read(CREATOR)).toBeUndefined();
   });
 
   // Sped up in the wallet with the page closed, it has another hash that nobody told us.
   it("gives up on a transaction that has not shown up for ten minutes", () => {
     detailsStore.update(draft(), { stage: "mining", txHash: TX });
     vi.setSystemTime(Date.now() + 11 * MINUTE);
-    expect(read(ANGEL)?.name).toBe("Aurora Compute");
+    expect(read(CREATOR)?.name).toBe("Aurora Compute");
   });
 
   it("has nothing to do with campaigns that are known", () => {
     edit();
-    expect(read(ANGEL)).toBeUndefined();
+    expect(read(CREATOR)).toBeUndefined();
   });
 });

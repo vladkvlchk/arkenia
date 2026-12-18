@@ -51,7 +51,7 @@ export function CampaignMonogram({ name, coverUrl, size = "md", className }: Cam
     <div
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 font-mono font-medium text-ink-subtle",
+        "flex shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 font-medium text-ink-subtle",
         sizes[size],
         className
       )}

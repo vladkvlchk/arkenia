@@ -1,40 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Baskervville, Hanken_Grotesk, IBM_Plex_Mono } from "next/font/google";
+import { Baskervville, Hanken_Grotesk } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { WalletProvider } from "@/shared/lib/mock-wallet";
 import { ToastProvider } from "@/shared/ui";
 import { SiteHeader, SiteFooter, TestnetBanner } from "@/widgets";
+import { SiteFrame } from "./site-frame";
 import { DetailsSync } from "@/features/details/details-sync";
 import "@/globals.css";
 
-// Serif — wordmark and editorial headlines (h1/h2 via globals.css).
+// Serif: wordmark and editorial headlines (h1/h2 via globals.css).
 const baskervville = Baskervville({
   subsets: ["latin"],
   weight: "400",
-  variable: "--font-baskervville",
+  variable: "--font-serif",
 });
 
-// UI / body — a humanist grotesque with character (not Inter/Plex/system).
+// Everything else, figures too: its digits are all of one width, so they line up in columns.
 const hanken = Hanken_Grotesk({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-hanken",
-});
-
-// Trust cue: every address, hash and amount renders in mono.
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-ibm-plex-mono",
+  variable: "--font-sans",
 });
 
 export const metadata: Metadata = {
   title: {
     default: "Arkenia — onchain fundraising",
-    template: "%s · Arkenia",
+    template: "%s — Arkenia",
   },
   description:
-    "Back angel campaigns with a fully refundable pool. Deployed capital becomes cohort shares — claim returns or trade them on the premarket.",
+    "Pooled angel investing: back a campaign with a fully refundable pool. Deployed capital becomes cohort shares — claim returns or trade them on the premarket.",
 };
 
 export const viewport: Viewport = {
@@ -49,11 +43,7 @@ const themeInitScript = `(function(){try{var m=localStorage.getItem("arkenia:the
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${baskervville.variable} ${hanken.variable} ${ibmPlexMono.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning className={`${baskervville.variable} ${hanken.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
@@ -64,9 +54,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <div className="flex min-h-screen flex-col">
                 <TestnetBanner />
                 <DetailsSync />
-                <SiteHeader />
-                <main className="flex-1">{children}</main>
-                <SiteFooter />
+                <SiteFrame header={<SiteHeader />} footer={<SiteFooter />}>
+                  {children}
+                </SiteFrame>
               </div>
             </ToastProvider>
           </WalletProvider>

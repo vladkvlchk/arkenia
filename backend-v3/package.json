@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Arkenia V3 backend: CampaignV3 indexer, premarket order store, metadata API",
+  "description": "Arkenia backend (API v3): CampaignV4 indexer, premarket order store, metadata API",
   "engines": {
     "node": ">=20"
   },

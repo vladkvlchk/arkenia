@@ -18,7 +18,7 @@ import {
   useToast,
 } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
-import { fmtNum } from "@/shared/lib/format";
+import { fmtCount, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import { CampaignMonogram } from "@/entities/campaign";
 import type { OpenOrder, OrderBook } from "@/entities/market";
@@ -26,10 +26,14 @@ import { OrderBookPanel } from "@/features/premarket/order-book-panel";
 import { OrderTicket } from "@/features/premarket/order-ticket";
 import { OpenOrders } from "@/features/premarket/open-orders";
 import { MarketOrders } from "@/features/premarket/market-orders";
+import { FillDialog } from "@/features/premarket/fill-dialog";
 import { RecentTrades } from "@/features/premarket/recent-trades";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 import { useApiOrderBook } from "@/lib/hooks/api";
+import type { ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order as SignedOrder } from "@/lib/hooks/premarket";
+import { confirmTransaction } from "@/lib/tx/confirm";
+import { failureToast } from "@/lib/tx/failure";
 
 type Addr = `0x${string}`;
 
@@ -60,6 +64,11 @@ export default function PremarketPage() {
   const [cancelledIds, setCancelledIds] = useState<ReadonlySet<string>>(new Set());
   const [takenById, setTakenById] = useState<ReadonlyMap<string, number>>(new Map());
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  // A price clicked in the book goes to the order form; an order to take opens the fill dialog,
+  // from the list of resting orders or from the form.
+  const [pick, setPick] = useState<{ price: number }>();
+  const [taking, setTaking] = useState<ApiOrder | null>(null);
 
   const liveOrders = useMemo(() => {
     const serverOrders = bookData?.orders ?? [];
@@ -150,23 +159,17 @@ export default function PremarketPage() {
         nonce: BigInt(o.nonce),
         deadline: BigInt(o.deadline),
       };
-      const txHash = await premarket.cancelOrder(struct);
-      await publicClient?.waitForTransactionReceipt({ hash: txHash });
+      const txHash = await confirmTransaction(publicClient, await premarket.cancelOrder(struct));
       setCancelledIds(new Set([...cancelledIds, order.id]));
       toast({
         title: "Order cancelled",
-        description: `${order.side === "bid" ? "Bid" : "Ask"} for ${fmtNum(order.size - order.filled)} shares of Cohort #${order.cohortIndex} withdrawn on-chain.`,
+        description: `${order.side === "bid" ? "Bid" : "Ask"} for ${fmtCount(order.size - order.filled, "share")} of Cohort #${order.cohortIndex} withdrawn on-chain.`,
         intent: "success",
         txHash,
       });
     } catch (e) {
-      toast({
-        title: "Cancel failed",
-        description:
-          (e as { shortMessage?: string }).shortMessage ??
-          (e instanceof Error ? e.message : "The transaction was rejected."),
-        intent: "danger",
-      });
+      const title = "Order not cancelled";
+      toast(failureToast({ stopped: title, failed: title, unknown: "Cancellation not confirmed yet" }, e));
     } finally {
       setCancellingId(null);
     }
@@ -219,10 +222,8 @@ export default function PremarketPage() {
         <div className="flex items-center gap-3">
           <CampaignMonogram name={campaign.name} coverUrl={campaign.coverUrl} />
           <div>
-            <h1 className="text-xl font-semibold tracking-[-0.01em] text-ink">Premarket</h1>
-            <p className="text-[13px] text-ink-muted">
-              Per-cohort share order book · settles in {TOKEN_SYMBOL}
-            </p>
+            <h1 className="text-2xl leading-7 text-ink">Premarket</h1>
+            <p className="text-[13px] text-ink-muted">Order book for cohort shares. Settles in {TOKEN_SYMBOL}.</p>
           </div>
         </div>
 
@@ -243,7 +244,7 @@ export default function PremarketPage() {
         <div className="mt-6 rounded-lg border border-line bg-surface">
           <EmptyState
             title="No cohorts to trade yet"
-            description="The premarket opens per cohort. Once the angel deploys pooled capital, that cohort's shares become tradeable here."
+            description="The premarket opens per cohort. Once the creator deploys pooled capital, that cohort's shares become tradeable here."
             action={
               <Button variant="secondary" size="sm" asChild>
                 <Link href={`/campaign/${campaign.address}`}>Back to campaign</Link>
@@ -281,17 +282,10 @@ export default function PremarketPage() {
             />
           </Card>
 
-          <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-4">
-              <OrderBookPanel book={book} />
-              <MarketOrders
-                campaign={address}
-                orders={marketOrders}
-                yourShares={cohort?.yourShares ?? 0}
-                onFilled={(orderId, shares) =>
-                  setTakenById(new Map(takenById).set(orderId, (takenById.get(orderId) ?? 0) + shares))
-                }
-              />
+              <OrderBookPanel book={book} onPickPrice={(price) => setPick({ price })} />
+              <MarketOrders orders={marketOrders} onTake={setTaking} />
               <OpenOrders orders={myOrders} onCancel={cancelOrder} cancellingId={cancellingId} />
               <RecentTrades trades={trades} />
             </div>
@@ -301,9 +295,23 @@ export default function PremarketPage() {
                 cohortIndex={cohortIndex}
                 currentCohort={currentCohort}
                 yourShares={cohort?.yourShares ?? 0}
+                cohortShares={cohort?.totalShares}
+                orders={liveOrders}
+                pick={pick}
+                onTake={setTaking}
               />
             </div>
           </div>
+
+          <FillDialog
+            campaign={address}
+            order={taking}
+            yourShares={cohort?.yourShares ?? 0}
+            onClose={() => setTaking(null)}
+            onFilled={(orderId, shares) =>
+              setTakenById((prev) => new Map(prev).set(orderId, (prev.get(orderId) ?? 0) + shares))
+            }
+          />
         </>
       )}
     </Container>

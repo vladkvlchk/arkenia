@@ -41,7 +41,7 @@ vi.mock("@/shared/config", async (importOriginal) => ({
 }));
 
 const NEW_CAMPAIGN = "0xce9ce282137528c916a15ad5542403bff51845ca" as const;
-const ANGEL = "0x1234567890ABCDEF1234567890abcdef12345678" as const;
+const CREATOR = "0x1234567890ABCDEF1234567890abcdef12345678" as const;
 const TX = "0xcreate" as const;
 
 function renderPage() {
@@ -78,7 +78,7 @@ beforeEach(() => {
   apiEnabled = true;
   wallet = {
     status: "connected",
-    address: ANGEL,
+    address: CREATOR,
     connect: vi.fn(),
     disconnect: vi.fn(),
     switchNetwork: vi.fn(),
@@ -89,7 +89,7 @@ beforeEach(() => {
 });
 
 describe("CreatePage validation", () => {
-  // Creation needs an angel wallet, so the primary action becomes the thing
+  // Creation needs a creator wallet, so the primary action becomes the thing
   // that unblocks it rather than a disabled button with no explanation.
   it("offers to connect instead of a dead create button", async () => {
     wallet = { ...wallet, status: "disconnected", address: undefined, connect: vi.fn() };
@@ -213,37 +213,37 @@ describe("CreatePage deployment", () => {
 
     await fillAndSubmit(user);
 
-    expect(await screen.findByText("Creation failed")).toBeInTheDocument();
-    expect(screen.getByText(/You declined the transaction/)).toBeInTheDocument();
+    expect(await screen.findByText("Campaign not created")).toBeInTheDocument();
+    expect(screen.getByText("You declined it in your wallet.")).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     expect(records()).toEqual([]);
     expect(screen.getByLabelText("Campaign name")).toHaveValue("Aurora Compute");
   });
 
-  it("shows only the first sentence of the library's error", async () => {
-    createCampaign.mockRejectedValue(
-      Object.assign(new Error("Insufficient funds.\n\nRequest Arguments: …"), { shortMessage: "Insufficient funds." })
-    );
+  it("keeps the library's report for developers off the screen", async () => {
+    createCampaign.mockRejectedValue(new Error("Something odd.\n\nRequest Arguments: …"));
     const user = userEvent.setup();
     renderPage();
 
     await fillAndSubmit(user);
 
-    expect(await screen.findByText("Insufficient funds.")).toBeInTheDocument();
+    expect(await screen.findByText("Campaign not created")).toBeInTheDocument();
+    expect(screen.queryByText(/Request Arguments/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeInTheDocument();
   });
 
   /** This form used to report success here: it looked for a receipt, not at what was in it. */
   it.each([
-    ["reverted", /transaction failed/],
-    ["replaced", /cancelled or replaced/],
+    ["reverted", /contract refused it/],
+    ["replaced", /You replaced the transaction/],
   ] as const)("does not call a %s transaction a success", async (reason, text) => {
-    findCampaign.mockRejectedValue(new CreationFailed(reason));
+    findCampaign.mockRejectedValue(new CreationFailed(reason, TX));
     const user = userEvent.setup();
     renderPage();
 
     await fillAndSubmit(user);
 
-    expect(await screen.findByText("Creation failed")).toBeInTheDocument();
+    expect(await screen.findByText("Campaign not created")).toBeInTheDocument();
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     expect(requestSignature).not.toHaveBeenCalled();
@@ -257,7 +257,7 @@ describe("CreatePage deployment", () => {
     await fillAndSubmit(user);
 
     expect(await screen.findByText("Still waiting for the network")).toBeInTheDocument();
-    expect(screen.queryByText("Creation failed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Campaign not created")).not.toBeInTheDocument();
     expect(records()).toMatchObject([{ stage: "mining", txHash: TX, name: "Aurora Compute" }]);
   });
 });
@@ -273,7 +273,7 @@ describe("CreatePage details", () => {
     expect(records()[0]).toMatchObject({
       name: "Aurora Compute",
       description: "GPU cycles.",
-      angel: ANGEL.toLowerCase(),
+      creator: CREATOR.toLowerCase(),
       cover: { kind: "none" },
     });
   });

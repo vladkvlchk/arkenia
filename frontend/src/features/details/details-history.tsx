@@ -34,7 +34,7 @@ export function DetailsHistory({ address }: { address: `0x${string}` }) {
         <DialogHeader>
           <DialogTitle>Details history</DialogTitle>
           <DialogDescription>
-            Every name, description and cover this campaign has had. The angel signed each change.
+            Every name, description and cover this campaign has had. The creator signed each change.
           </DialogDescription>
         </DialogHeader>
         <ol className="divide-y divide-line">

@@ -46,7 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   refund.mockResolvedValue("0xrefund");
   claim.mockResolvedValue("0xclaim");
-  waitForTransactionReceipt.mockResolvedValue({ status: "success" });
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
 describe("PositionCard refunding", () => {
@@ -76,7 +76,7 @@ describe("PositionCard refunding", () => {
     await user.click(screen.getByRole("button", { name: "Confirm refund" }));
 
     await waitFor(() => expect(refund).toHaveBeenCalledWith(125_250_000n));
-    expect(waitForTransactionReceipt).toHaveBeenCalledWith({ hash: "0xrefund" });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xrefund" }));
   });
 
   it("clears and closes the dialog once the refund confirms", async () => {
@@ -90,7 +90,7 @@ describe("PositionCard refunding", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("reports a rejected refund", async () => {
+  it("says that a declined refund was cancelled", async () => {
     refund.mockRejectedValue(new Error("User rejected the request"));
     const user = userEvent.setup();
     renderCard();
@@ -99,7 +99,7 @@ describe("PositionCard refunding", () => {
     await user.type(await screen.findByLabelText("Amount"), "125");
     await user.click(screen.getByRole("button", { name: "Confirm refund" }));
 
-    expect(await screen.findByText("Refund failed")).toBeInTheDocument();
+    expect(await screen.findByText("Refund cancelled")).toBeInTheDocument();
   });
 });
 
@@ -130,16 +130,16 @@ describe("PositionCard claiming", () => {
     await user.click(screen.getByRole("button", { name: "Claim all" }));
 
     expect(await screen.findByText("Claim confirmed")).toBeInTheDocument();
-    expect(waitForTransactionReceipt).toHaveBeenCalledWith({ hash: "0xclaim" });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xclaim" }));
   });
 
-  it("reports a rejected claim", async () => {
+  it("says that a declined claim was cancelled", async () => {
     claim.mockRejectedValue(new Error("User rejected the request"));
     const user = userEvent.setup();
     renderCard();
 
     await user.click(screen.getByRole("button", { name: "Claim all" }));
 
-    expect(await screen.findByText("Claim failed")).toBeInTheDocument();
+    expect(await screen.findByText("Claim cancelled")).toBeInTheDocument();
   });
 });
