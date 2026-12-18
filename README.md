@@ -24,8 +24,8 @@ Back angel campaigns in USDC — deposits stay refundable until deployed, deploy
 Arkenia is a full-stack Web3 product that rethinks crowdfunding around a **trust-minimised, refundable pool**:
 
 1. **Believers deposit** USDC into a campaign's shared pool. While capital is idle it is **refundable 1:1** — the campaign never custodies un-deployed funds.
-2. When the **angel deploys** pooled capital to do real work, that deployment **mints a cohort**: depositors receive pro-rata **shares** in it.
-3. As the angel **posts returns**, the contract distributes them across cohorts automatically.
+2. When the **creator deploys** pooled capital to do real work, that deployment **mints a cohort**: depositors receive pro-rata **shares** in it.
+3. As the creator **posts returns**, the contract distributes them across cohorts automatically.
 4. Believers **claim** their returns — or **trade cohort shares** on an off-chain, on-chain-settled **premarket** order book before returns land.
 
 The result is a fundraising primitive where backers keep optionality (refund early, or hold a claim on upside) and the operator can only ever touch capital they've openly deployed.
@@ -42,7 +42,7 @@ Things in here worth a closer look if you're reviewing the engineering:
 
 - **A novel on-chain mechanism, fully implemented** — refundable pool → pro-rata **cohort shares** with lazy-settlement reward accounting (bigint + RAY fixed-point) → distributed returns → a secondary premarket.
 - **A bit-exact indexer** — the backend **replays the contract's settlement math** so every API value matches on-chain reads to the wei; verified against a live network (down to floored dust).
-- **Gasless, custody-free off-chain writes** — campaign metadata and premarket orders are authenticated by **EIP-191 / EIP-712 signatures**, verified server-side (`recover(sig) == author`, angel-gated where needed). No gas, no accounts, no keys.
+- **Gasless, custody-free off-chain writes** — campaign metadata and premarket orders are authenticated by **EIP-191 / EIP-712 signatures**, verified server-side (`recover(sig) == author`, creator-gated where needed). No gas, no accounts, no keys.
 - **API-first with an on-chain fallback** — the UI renders from the indexer, but degrades to **direct chain reads** when the backend is unavailable, so the core app never hard-fails.
 - **One codebase, two contours (12-factor)** — mainnet and testnet are the *same build* selected purely by env; `NEXT_PUBLIC_CHAIN_ID` flips the token, explorer, faucet, and disclosure across the whole app.
 - **A restrained design system** — monochrome, editorial: semantic HSL tokens, light/dark, depth from hairlines + tonal steps (never shadows), one serif for headings and one sans for everything else.
@@ -62,12 +62,12 @@ Things in here worth a closer look if you're reviewing the engineering:
 ### Deployed contracts
 
 **Base mainnet**
-- Factory — [`0x20D5…2652`](https://basescan.org/address/0x20D5728912f834aD868850cdf6678C1B32692652)
-- Campaign impl — [`0x594a…7a5F`](https://basescan.org/address/0x594aD41277A105c329c953C4E2101eA0ba5a7a5F)
+- Factory — [`0xeA12…F807`](https://basescan.org/address/0xeA129C45a04716712824c87Cf69896614fcaF807)
+- Campaign impl — [`0xf247…CE3d`](https://basescan.org/address/0xf24725F0E2536B2976e88Beaf0c0ecb4b1B1CE3d)
 - USDC — [`0x8335…2913`](https://basescan.org/address/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913)
 
 **Base Sepolia**
-- Factory — [`0x3Ee5…9750`](https://sepolia.basescan.org/address/0x3Ee587e2033149d7Dc2793daaE5af292BBe49750)
+- Factory — [`0xFFAC…33E3`](https://sepolia.basescan.org/address/0xFFAC03C3e5278a43D5d34350A1de00F9Ed2533E3)
 - TestUSDC (faucet) — [`0xe112…E79C`](https://sepolia.basescan.org/address/0xe1124725E81B3af7A06Ca823af5eF3958DaBE79C)
 
 ---
@@ -94,15 +94,16 @@ orders, because real ones expire after 7 days.
 flowchart LR
   B(["Believers"]) -->|deposit| POOL["Refundable pool"]
   POOL -->|"refund 1:1 (pre-deploy)"| B
-  POOL ==>|"angel deploys → mints cohort"| COHORT["Cohort shares (pro-rata)"]
-  ANGEL(["Angel"]) -->|"posts returns"| COHORT
+  POOL ==>|"creator deploys → mints cohort"| COHORT["Cohort shares (pro-rata)"]
+  CREATOR(["Creator"]) -->|"posts returns"| COHORT
   COHORT -->|claim| B
   COHORT -->|trade| PM["Premarket order book"]
 ```
 
 - **Deposit / Refund** — deposits sit in a `poolTotal` that is refundable 1:1 until deployed.
-- **Deploy** — the angel withdraws pooled capital to deploy it; this mints a **cohort** and distributes shares pro-rata to that pool's depositors.
-- **Return / Claim** — the angel posts returns; the contract accrues them per cohort (lazy settlement); believers claim.
+- **Deploy** — the creator withdraws pooled capital to deploy it; this mints a **cohort** and distributes shares pro-rata to that pool's depositors.
+- **Return / Claim** — the creator posts returns; the contract accrues them per cohort (lazy settlement); believers claim.
+- **Close the pool** — the creator can close the pool for good: it takes no new deposits, while refunds and claims still work.
 - **Premarket** — cohort shares can be bought/sold via signed **EIP-712 orders** matched off-chain and settled on-chain.
 
 ---
@@ -112,7 +113,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph chain["Base L2"]
-    FAC["CampaignV3 factory"] --> CLONES["Campaign clones"]
+    FAC["CampaignV4 factory"] --> CLONES["Campaign clones"]
   end
 
   subgraph web["Frontend - Vercel"]
@@ -138,9 +139,9 @@ flowchart TB
 
 Three independently-deployable pieces, wired by contract addresses and a shared REST contract:
 
-- **`contracts/`** — `CampaignV3` (Solidity 0.8.24, OpenZeppelin, Hardhat). A factory clones campaigns; 2-step ownership; token whitelist.
+- **`contracts/`** — `CampaignV4` (Solidity 0.8.24, OpenZeppelin, Hardhat). A factory clones campaigns; 2-step ownership; token whitelist.
 - **`frontend/`** — Next.js App Router in **Feature-Sliced Design**. Wallet via Privy + wagmi/viem; server state via TanStack Query; a token-driven design system in Tailwind.
-- **`backend-v3/`** — **Clean Architecture** (domain / application / infrastructure / presentation): a viem **indexer** projects on-chain events into Postgres (Drizzle), a **Fastify** API serves campaigns, activity, positions, premarket, and angel-signed metadata; covers on R2.
+- **`backend-v3/`** — **Clean Architecture** (domain / application / infrastructure / presentation): a viem **indexer** projects on-chain events into Postgres (Drizzle), a **Fastify** API serves campaigns, activity, positions, premarket, and creator-signed metadata; covers on R2.
 
 Both contours (mainnet + testnet) run from **one build**, selected by env (chain id, factory address, RPC, API URL, Privy app).
 
@@ -162,7 +163,7 @@ Both contours (mainnet + testnet) run from **one build**, selected by env (chain
 
 ```
 .
-├── contracts/     # CampaignV3 (Solidity), Hardhat, deploy scripts
+├── contracts/     # CampaignV4 (Solidity), Hardhat, deploy scripts
 ├── frontend/      # Next.js App Router, Feature-Sliced Design
 ├── backend-v3/    # Fastify API + viem indexer, Drizzle/Postgres (standalone package)
 ├── deploy/        # nginx reverse-proxy templates
@@ -246,7 +247,7 @@ to be fixed before the PR can merge — amend it and force-push.
 
 ## 🔒 Security & status
 
-CampaignV3 handles real USDC and passed a **rigorous internal adversarial audit** (all code findings fixed) but is **not externally audited**. The mainnet app carries an explicit "unaudited" disclosure. Trust model: _angel-trusted-with-deployed-capital_ — believers' un-deployed funds are always refundable and never custodied. Use accordingly.
+CampaignV4 handles real USDC. It keeps the core of CampaignV3, which passed a **rigorous internal adversarial audit** (all code findings fixed); the V4 changes are covered by unit, mutation and Foundry invariant tests. It is **not externally audited**. The mainnet app carries an explicit "unaudited" disclosure. Trust model: _creator-trusted-with-deployed-capital_ — believers' un-deployed funds are always refundable and never custodied. Use accordingly.
 
 ---
 
@@ -256,7 +257,7 @@ Active, tracked in [Issues](https://github.com/vladkvlchk/arkenia/issues):
 
 - [#1](https://github.com/vladkvlchk/arkenia/issues/1) — Integrate **x402** (HTTP-402) pay-per-call USDC access to an API endpoint
 - [#2](https://github.com/vladkvlchk/arkenia/issues/2) — **Sankey flow visualization** (deposited → deployed/refunded → returned)
-- [#3](https://github.com/vladkvlchk/arkenia/issues/3) — Per-campaign **community feed** (posts, comments, angel announcements + moderation)
+- [#3](https://github.com/vladkvlchk/arkenia/issues/3) — Per-campaign **community feed** (posts, comments, creator announcements + moderation)
 
 ---
 
