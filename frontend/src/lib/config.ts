@@ -10,9 +10,8 @@ export const isTestnet = activeChain.id === baseSepolia.id;
 
 export const FACTORY_ADDRESS =
   (process.env.NEXT_PUBLIC_FACTORY_ADDRESS as `0x${string}`) ||
-  // The default when the env var is absent: the Base-mainnet factory. It is still the CampaignV3 one,
-  // because V4 is not on mainnet yet; replace it when V4 is deployed there.
-  ("0x20D5728912f834aD868850cdf6678C1B32692652" as `0x${string}`);
+  // The default when the env var is absent: the CampaignV4 factory on Base mainnet.
+  ("0xeA129C45a04716712824c87Cf69896614fcaF807" as `0x${string}`);
 
 // Fundraising token: USDC on mainnet, TestUSDC (faucet) on testnet.
 export const TOKEN_ADDRESS =
