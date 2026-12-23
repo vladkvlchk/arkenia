@@ -37,7 +37,7 @@ function open(props: Partial<React.ComponentProps<typeof EditDetailsDialog>> = {
 
 const name = () => screen.getByLabelText("Campaign name");
 const description = () => screen.getByLabelText("Description");
-const publish = () => screen.getByRole("button", { name: "Sign and publish" });
+const publish = () => screen.getByRole("button", { name: "Save changes" });
 const record = () => detailsStore.all().find((r) => r.campaign === CAMPAIGN);
 
 const png = () =>

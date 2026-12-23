@@ -1,56 +1,49 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { ImagePlus, X } from "lucide-react";
-import {
-  AddressChip,
-  Button,
-  Card,
-  CardBody,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Container,
-  Field,
-  Input,
-  inputClasses,
-  useToast,
-} from "@/shared/ui";
-import { cn } from "@/shared/lib/cn";
-import { useWallet } from "@/shared/lib/mock-wallet";
-import { useSignDetails } from "@/features/details/use-sign-details";
-import { useCreateCampaign } from "@/lib/hooks/campaign";
-import {
-  COVER_TYPES,
-  coverUrl,
-  CoverRefused,
-  createCampaignWithDetails,
-  readCover,
-  StillMining,
-  type CoverImage,
-} from "@/lib/details";
-import { failureToast } from "@/lib/tx/failure";
-import { TOKEN_ADDRESS, TOKEN_SYMBOL } from "@/shared/config";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Page } from "@/shared/ui";
+import { CampaignPreview } from "@/entities/campaign";
+import { TransactionDialog, useTransaction } from "@/entities/transaction";
+import { BasicsStep, isNamed } from "@/features/create/basics-step";
+import { CoverStep } from "@/features/create/cover-step";
+import { Created } from "@/features/create/created";
+import { ReviewStep } from "@/features/create/review-step";
+import { useCreation, type NewCampaign } from "@/features/create/use-creation";
+import { coverUrl, type CoverImage } from "@/lib/details";
 
-// Creation is deliberately minimal: a campaign is (creator, token) + display metadata.
-const WHAT_HAPPENS = [
-  { title: "A campaign contract is deployed", body: "You become its creator — the only account able to deploy pooled capital, post returns and close the pool." },
-  { title: "Believers deposit into a shared pool", body: "Deposits stay refundable 1:1 until you deploy them. You never custody un-deployed funds." },
-  { title: "Each deployment mints a cohort", body: "Depositors receive pro-rata shares; every return you post is distributed by the contract." },
-];
+type StepName = "basics" | "cover" | "review" | "done";
 
 export default function CreatePage() {
-  const wallet = useWallet();
-  const { toast } = useToast();
-  const router = useRouter();
-  const { createCampaign } = useCreateCampaign();
-  const sign = useSignDetails();
+  // The address is not known while the page is being built. Without one it begins at the beginning, as it mostly does.
+  return (
+    <Suspense fallback={<CreateCampaign asked={null} />}>
+      <FromAddress />
+    </Suspense>
+  );
+}
+
+/** The step stands in the address, so that "back" in the browser leads to the step before, and not out of the form. */
+function FromAddress() {
+  return <CreateCampaign asked={useSearchParams().get("step")} />;
+}
+
+function CreateCampaign({ asked }: { asked: string | null }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [cover, setCover] = useState<CoverImage | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [cover, setCover] = useState<CoverImage>();
+  const [created, setCreated] = useState<NewCampaign>();
+
+  // What was typed is gone after a reload, and the address is not. The form then begins at the beginning.
+  const step: StepName =
+    asked === "done" && created ? "done" : (asked === "cover" || asked === "review") && isNamed(name) ? asked : "basics";
+
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current !== step) title.current?.focus();
+    shown.current = step;
+  }, [step]);
 
   // The network may take a while, and nobody who has left for another page wants to be pulled away.
   const stillHere = useRef(false);
@@ -59,183 +52,62 @@ export default function CreatePage() {
     return () => void (stillHere.current = false);
   }, []);
 
-  const connected = wallet.status === "connected";
-  const valid = connected && name.trim().length >= 3;
+  const go = (to: StepName) => window.history.pushState(null, "", to === "basics" ? "/create" : `/create?step=${to}`);
 
-  async function onCoverChange(file?: File) {
-    if (fileRef.current) fileRef.current.value = ""; // so that the same file can be chosen again
-    if (!file) return;
-    try {
-      setCover(await readCover(file));
-    } catch (e) {
-      toast({
-        title: e instanceof CoverRefused ? e.title : "The image could not be read",
-        description: e instanceof CoverRefused ? e.message : "Please pick another one.",
-        intent: "danger",
-      });
-    }
-  }
-
-  /**
-   * The transaction creates the campaign; its name and cover follow in the background. They are in
-   * this browser's storage before the wallet opens, so from here on nothing can lose them: not a
-   * closed tab, not a server that is down. See lib/details.
-   */
-  async function submit() {
-    setSubmitting(true);
-    try {
-      const { campaign, txHash, recordId } = await createCampaignWithDetails(
-        {
-          creator: wallet.address!.toLowerCase() as `0x${string}`,
-          name: name.trim(),
-          description: description.trim(),
-          cover: cover ?? { kind: "none" },
-        },
-        () => createCampaign(TOKEN_ADDRESS as `0x${string}`)
-      );
-      toast({
-        title: "Campaign created",
-        description: recordId ? "One free signature publishes its details." : "Your campaign is live on-chain.",
-        intent: "success",
-        txHash,
-      });
-      if (stillHere.current) router.push(`/campaign/${campaign}`);
-      if (recordId) void sign(recordId);
-    } catch (e) {
-      if (e instanceof StillMining) {
-        toast({
-          title: "Still waiting for the network",
-          description: "The details are safe in this browser. We will go on as soon as the transaction is confirmed.",
-          intent: "info",
-          txHash: e.txHash,
-        });
-      } else {
-        const title = "Campaign not created";
-        toast(failureToast({ stopped: title, failed: title, unknown: "Campaign not confirmed yet" }, e));
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  }
+  const tx = useTransaction();
+  const creation = useCreation((campaign) => {
+    if (!stillHere.current) return;
+    setCreated(campaign);
+    // The next campaign is another one.
+    setName("");
+    setDescription("");
+    setCover(undefined);
+    window.history.replaceState(null, "", "/create?step=done");
+  });
 
   return (
-    <Container className="py-10">
-      <div className="mx-auto grid max-w-4xl items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Create a campaign</CardTitle>
-            <CardDescription>
-              Three fields. Everything else — cohorts, shares, returns — is handled by the contract.
-            </CardDescription>
-          </CardHeader>
-          <CardBody className="space-y-5">
-            <Field label="Campaign name" htmlFor="campaign-name" hint="Public. Shown on cards, your profile and the explorer metadata.">
-              <Input
-                id="campaign-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Atlas Deep Compute"
-                maxLength={64}
-              />
-            </Field>
-
-            <Field
-              label="Description"
-              htmlFor="campaign-desc"
-              hint="Public. One sentence on what believers are backing."
-            >
-              <textarea
-                id="campaign-desc"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                maxLength={280}
-                placeholder="e.g. Distributed GPU cycles for open model training."
-                className={cn(inputClasses, "h-auto resize-none py-2 leading-5")}
-              />
-            </Field>
-
-            <Field
-              label="Fundraising token"
-              hint="Fixed for this deployment — believers deposit and returns settle in this token."
-            >
-              <div className="flex h-11 items-center justify-between rounded-md border border-line bg-surface-2/60 px-3">
-                <span className="text-sm text-ink">{TOKEN_SYMBOL}</span>
-                <AddressChip address={TOKEN_ADDRESS} variant="plain" />
-              </div>
-            </Field>
-
-            <Field label="Cover image" hint="Optional. 3:1 works best; campaigns without one get a monogram tile.">
-              {cover ? (
-                <div className="relative overflow-hidden rounded-md border border-line">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={coverUrl(cover)} alt="Cover preview" className="aspect-[3/1] w-full object-cover" />
-                  <button
-                    type="button"
-                    aria-label="Remove cover image"
-                    onClick={() => setCover(null)}
-                    className="absolute right-2 top-2 rounded-md border border-line bg-surface/95 p-1.5 text-ink-muted transition-colors duration-150 hover:text-ink"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  className="flex aspect-[3/1] w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line-strong text-ink-subtle transition-colors duration-150 hover:border-ink-faint hover:text-ink-muted"
-                >
-                  <ImagePlus className="h-5 w-5" aria-hidden />
-                  <span className="text-[13px]">Upload cover</span>
-                </button>
-              )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept={COVER_TYPES}
-                className="sr-only"
-                onChange={(e) => onCoverChange(e.target.files?.[0])}
-              />
-            </Field>
-
-            {connected ? (
-              <Button className="w-full" size="lg" disabled={!valid} loading={submitting} onClick={submit}>
-                Create campaign
-              </Button>
-            ) : (
-              <Button
-                className="w-full"
-                size="lg"
-                onClick={wallet.connect}
-                loading={wallet.status === "connecting"}
-              >
-                Connect wallet to create
-              </Button>
-            )}
-            <p className="text-xs leading-5 text-ink-subtle">
-              Creating a campaign costs only gas. Arkenia takes no fee and holds no admin keys over
-              your campaign.
-            </p>
-          </CardBody>
-        </Card>
-
-        <aside className="space-y-4 lg:sticky lg:top-20">
-          <div>
-            <h2 className="font-sans text-sm font-semibold tracking-normal text-ink">What happens when you create</h2>
-            <ol className="mt-4 space-y-4">
-              {WHAT_HAPPENS.map((item, i) => (
-                <li key={item.title} className="flex gap-3">
-                  <span className="w-3 shrink-0 text-[13px] leading-5 text-ink-subtle">{i + 1}</span>
-                  <div>
-                    <div className="text-[13px] font-medium leading-5 text-ink">{item.title}</div>
-                    <p className="mt-0.5 text-xs leading-5 text-ink-muted">{item.body}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </aside>
-      </div>
-    </Container>
+    <Page>
+      {step === "done" && created ? (
+        <Created ref={title} campaign={created} />
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_378px] xl:gap-[81px]">
+          {step === "review" ? (
+            <ReviewStep
+              ref={title}
+              name={name.trim()}
+              description={description.trim()}
+              cover={cover}
+              onEditBasics={() => go("basics")}
+              onEditCover={() => go("cover")}
+              onCreate={() => tx.start(creation(name.trim(), description.trim(), cover))}
+            />
+          ) : step === "cover" ? (
+            <CoverStep
+              ref={title}
+              cover={cover}
+              onCoverChange={setCover}
+              onBack={() => go("basics")}
+              onNext={() => go("review")}
+            />
+          ) : (
+            <BasicsStep
+              ref={title}
+              name={name}
+              onNameChange={setName}
+              description={description}
+              onDescriptionChange={setDescription}
+              onNext={() => go("cover")}
+            />
+          )}
+          <section className="w-full max-w-[378px]">
+            <h2 className="font-sans text-base font-normal leading-6 text-ink-subtle">Preview</h2>
+            <div className="mt-[13px]">
+              <CampaignPreview name={name.trim()} description={description.trim()} coverUrl={cover && coverUrl(cover)} />
+            </div>
+          </section>
+        </div>
+      )}
+      <TransactionDialog tx={tx} title="Create campaign" steps={[]} />
+    </Page>
   );
 }
