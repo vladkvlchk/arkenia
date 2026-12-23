@@ -1,23 +1,29 @@
-import Link from "next/link";
+"use client";
+
+import { Container } from "@/shared/ui";
 import { CHAIN_NAME, IS_TESTNET, TOKEN_SYMBOL } from "@/shared/config";
+import { TestUsdcDialog, useTestUsdc } from "@/features/test-usdc/test-usdc";
 
 /**
  * Persistent, honest testnet notice. Rendered only when the app targets a testnet.
  */
 export function TestnetBanner() {
-  if (!IS_TESTNET) return null;
+  return IS_TESTNET ? <Banner /> : null;
+}
 
+function Banner() {
+  const testUsdc = useTestUsdc();
   return (
-    <div className="border-b border-warning/15 bg-warning-soft">
-      <div className="mx-auto flex h-8 max-w-6xl items-center justify-center gap-3 px-4 text-xs text-warning">
+    <div className="bg-warning-soft">
+      <Container className="flex h-8 items-center justify-center gap-3 text-xs text-warning">
         <span className="truncate">
-          <span className="font-medium">Testnet</span>
-          <span className="max-sm:hidden"> on {CHAIN_NAME}</span>. Funds here have no value.
+          Testnet<span className="max-sm:hidden"> on {CHAIN_NAME}</span>. Funds here have no value.
         </span>
-        <Link href="/faucet" className="shrink-0 font-medium underline underline-offset-2 hover:opacity-80">
+        <button type="button" onClick={testUsdc.tx.open} className="shrink-0 underline underline-offset-2 hover:opacity-80">
           Get {TOKEN_SYMBOL}
-        </Link>
-      </div>
+        </button>
+      </Container>
+      <TestUsdcDialog {...testUsdc} />
     </div>
   );
 }
