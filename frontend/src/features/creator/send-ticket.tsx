@@ -7,8 +7,12 @@ import { Lock } from "@/shared/ui/icons";
 import { TransactionDialog, useTransaction } from "@/entities/transaction";
 import type { Campaign } from "@/entities/campaign";
 import { useCampaignActions } from "@/lib/hooks/campaign";
+import { toAmountString } from "@/shared/lib/amount";
 import { fmtMoney } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
+
+/** The contract takes no less than 1/10 000 of the pool: rounds of dust would make everybody's next step dearer. */
+const isDust = (amount: bigint, pool: bigint) => amount > 0n && amount * 10_000n < pool;
 
 /** Money leaves the pool for the creator's wallet, and investors get shares of a new round for it. */
 export function SendTicket({ campaign }: { campaign: Campaign }) {
@@ -20,8 +24,16 @@ export function SendTicket({ campaign }: { campaign: Campaign }) {
 
   const round = cohortCount + 1;
   const parsed = parseFloat(amount) || 0;
+  const base = parseUnits(amount || "0", 6);
   const available = `${fmtMoney(poolBalance)} ${TOKEN_SYMBOL}`;
-  const error = parsed > poolBalance ? `The pool holds ${available}` : undefined;
+
+  let error: string | undefined;
+  if (parsed > poolBalance) {
+    error = `The pool holds ${available}`;
+  } else if (isDust(base, parseUnits(toAmountString(poolBalance), 6))) {
+    // Up to a whole cent, so that the amount in the message is enough.
+    error = `The least is ${fmtMoney(Math.ceil(poolBalance / 100) / 100)} ${TOKEN_SYMBOL}, 0.01% of the pool`;
+  }
   const field = { value: amount, onChange: setAmount, error };
 
   return (
@@ -54,7 +66,7 @@ export function SendTicket({ campaign }: { campaign: Campaign }) {
             noun: "Sending to work",
             about: `${amount} ${TOKEN_SYMBOL} from ${name}`,
             result: `${amount} ${TOKEN_SYMBOL} is in your wallet, and investors have shares of round ${round}.`,
-            send: () => withdraw(parseUnits(amount || "0", 6)),
+            send: () => withdraw(base),
             onDone: () => setAmount(""),
           },
         ]}

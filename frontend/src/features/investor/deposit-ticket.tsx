@@ -26,18 +26,6 @@ export function DepositTicket({ address, campaignName, refundable, closed }: Dep
   const tx = useTransaction();
   const [amount, setAmount] = useState("");
 
-  if (closed) {
-    return (
-      <Card className="p-5">
-        <h2 className="font-sans text-base text-ink">This campaign is closed</h2>
-        <p className="mt-1 text-sm text-ink-subtle">
-          The creator closed its pool, so it takes no new deposits. Money you already have there is still yours: take
-          it back under Refund. Claims and the premarket work as before.
-        </p>
-      </Card>
-    );
-  }
-
   const parsed = parseFloat(amount) || 0;
   const base = parseUnits(amount || "0", 6);
   const error =
@@ -46,23 +34,36 @@ export function DepositTicket({ address, campaignName, refundable, closed }: Dep
       : undefined;
 
   return (
-    <Card className="space-y-4 p-5">
-      <NumberInput
-        label={`Deposit ${TOKEN_SYMBOL}`}
-        value={amount}
-        onChange={setAmount}
-        max={tokenBalance}
-        note={tokenBalance !== undefined && `Balance: ${fmtMoney(tokenBalance)} ${TOKEN_SYMBOL}`}
-        error={error}
-      />
-      <Button size="lg" className="w-full" disabled={parsed <= 0 || !!error} onClick={tx.open}>
-        Deposit
-      </Button>
+    <>
+      {closed ? (
+        <Card className="p-5">
+          <h2 className="font-sans text-base text-ink">This campaign is closed</h2>
+          <p className="mt-1 text-sm text-ink-subtle">
+            The creator closed its pool, so it takes no new deposits. Money you already have there is still yours: take
+            it back under Refund. Claims and the premarket work as before.
+          </p>
+        </Card>
+      ) : (
+        <Card className="space-y-4 p-5">
+          <NumberInput
+            label={`Deposit ${TOKEN_SYMBOL}`}
+            value={amount}
+            onChange={setAmount}
+            max={tokenBalance}
+            note={tokenBalance !== undefined && `Balance: ${fmtMoney(tokenBalance)} ${TOKEN_SYMBOL}`}
+            error={error}
+          />
+          <Button size="lg" className="w-full" disabled={parsed <= 0 || !!error} onClick={tx.open}>
+            Deposit
+          </Button>
+        </Card>
+      )}
 
+      {/* Outside of the choice above: the pool may be closed while a deposit is on its way. */}
       <TransactionDialog
         tx={tx}
         title="Deposit"
-        disabled={parsed <= 0 || !!error}
+        disabled={closed || parsed <= 0 || !!error}
         steps={[
           ...approval(base),
           {
@@ -75,9 +76,15 @@ export function DepositTicket({ address, campaignName, refundable, closed }: Dep
           },
         ]}
         notice={
-          <Notice title="Refundable until sent to work">
-            You can take it back 1:1 until the creator sends it to work.
-          </Notice>
+          closed ? (
+            <Notice tone="warning" title="This campaign is closed">
+              The creator has just closed its pool, so it takes no new deposits. Your money is still in your wallet.
+            </Notice>
+          ) : (
+            <Notice title="Refundable until sent to work">
+              You can take it back 1:1 until the creator sends it to work.
+            </Notice>
+          )
         }
       >
         <Summary>
@@ -90,6 +97,6 @@ export function DepositTicket({ address, campaignName, refundable, closed }: Dep
           </SummaryRow>
         </Summary>
       </TransactionDialog>
-    </Card>
+    </>
   );
 }

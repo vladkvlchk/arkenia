@@ -56,9 +56,9 @@ const campaign: Campaign = {
 
 const dialog = () => within(screen.getByRole("dialog"));
 
-async function openPanel(tab?: string, cohortCount = 2) {
+async function openPanel(tab?: string, change: Partial<Campaign> = {}) {
   const user = userEvent.setup();
-  render(<ManagePanel campaign={{ ...campaign, cohortCount }} />, { wrapper: ToastProvider });
+  render(<ManagePanel campaign={{ ...campaign, ...change }} />, { wrapper: ToastProvider });
   if (tab) await user.click(screen.getByRole("tab", { name: tab }));
   return user;
 }
@@ -82,6 +82,23 @@ describe("ManagePanel, sending to work", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(`The pool holds 1 000 ${TOKEN_SYMBOL}`);
     expect(screen.getByRole("button", { name: "Send to work" })).toBeDisabled();
+  });
+
+  // The contract refuses less than 0.01% of the pool, after the fee is paid.
+  it.each([
+    [1000, "0.09", "0.10", "0.1"],
+    // 4.500055, and an amount that is shown has to be one that works.
+    [45_000.55, "4.5", "4.51", "4.51"],
+  ])("sends no dust out of a pool of %s", async (poolBalance, tooLittle, least, enough) => {
+    const user = await openPanel(undefined, { poolBalance });
+    await user.type(field(), tooLittle);
+    expect(screen.getByRole("alert")).toHaveTextContent(`The least is ${least} ${TOKEN_SYMBOL}, 0.01% of the pool`);
+    expect(screen.getByRole("button", { name: "Send to work" })).toBeDisabled();
+
+    await user.clear(field());
+    await user.type(field(), enough);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send to work" })).toBeEnabled();
   });
 
   it("asks to understand what investors lose, each time anew", async () => {
@@ -121,7 +138,7 @@ describe("ManagePanel, returning profit", () => {
     user.click(screen.getByRole("button", { name: "Return funds" }));
 
   it("has nobody to pay before money was sent to work", async () => {
-    await openPanel("Return funds", 0);
+    await openPanel("Return funds", { cohortCount: 0 });
 
     expect(screen.getByText(/There is none yet: send money to work first/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();

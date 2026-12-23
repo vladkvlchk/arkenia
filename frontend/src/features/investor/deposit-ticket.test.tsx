@@ -44,11 +44,10 @@ const field = () => screen.getByLabelText(`Deposit ${TOKEN_SYMBOL}`);
 const dialog = () => within(screen.getByRole("dialog"));
 
 /** Fills in the amount and opens the review. */
-async function review(amount: string) {
+async function review(amount: string, view = render(ticket(), { wrapper: ToastProvider })) {
   const user = userEvent.setup();
-  render(ticket(), { wrapper: ToastProvider });
   await user.type(field(), amount);
-  await user.click(screen.getByRole("button", { name: "Deposit" }));
+  await user.click(within(view.container).getByRole("button", { name: "Deposit" }));
   return user;
 }
 
@@ -170,5 +169,32 @@ describe("DepositTicket review", () => {
     expect(deposit).toHaveBeenCalledTimes(what === "approval" ? 0 : 1);
     await user.click(dialog().getByRole("button", { name: "Cancel" }));
     expect(field()).toHaveValue("250");
+  });
+});
+
+/** The creator can do that at any moment, and the page hears of it within seconds. */
+describe("DepositTicket while the pool is being closed", () => {
+  it("does not let the deposit through any more", async () => {
+    const view = render(ticket(), { wrapper: ToastProvider });
+    await review("250", view);
+
+    view.rerender(ticket(true));
+
+    expect(screen.getByRole("dialog", { name: "Deposit" })).toHaveTextContent("Your money is still in your wallet.");
+    expect(dialog().getByRole("button", { name: "Confirm deposit" })).toBeDisabled();
+  });
+
+  it("still tells what became of a deposit that was sent before", async () => {
+    let mined = (_: unknown) => {};
+    waitForTransactionReceipt.mockReturnValue(new Promise((resolve) => (mined = resolve)));
+    const view = render(ticket(), { wrapper: ToastProvider });
+    const user = await review("250", view);
+    await user.click(dialog().getByRole("button", { name: "Confirm deposit" }));
+
+    view.rerender(ticket(true));
+    expect(screen.getByRole("dialog", { name: "Transaction pending" })).toBeInTheDocument();
+    mined({ status: "reverted", transactionHash: "0xdeposit" });
+
+    expect(await screen.findByRole("dialog", { name: "Transaction failed" })).toBeInTheDocument();
   });
 });
