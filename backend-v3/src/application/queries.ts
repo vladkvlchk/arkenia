@@ -6,18 +6,25 @@
 import { DomainError } from "../domain/errors.js";
 import { cohortSharesOf, pendingRewardOf, refundableOf } from "../domain/projection.js";
 import type {
+  AccountActivityEntry,
   ActivityEntry,
   Address,
   CampaignMetadata,
   CampaignState,
   CohortState,
+  TradeEntry,
 } from "../domain/types.js";
 import { visibleDetails } from "./metadata.js";
-import type { CampaignQueryStore, MetadataStore } from "./ports.js";
+import type { CampaignQueryStore, MetadataStore, OrderStore } from "./ports.js";
 
 export interface CampaignView {
   campaign: CampaignState;
   metadata: CampaignMetadata;
+}
+
+export interface ListedCampaign extends CampaignView {
+  /** Σ Deposited during the last so many days (gross, includes later-refunded capital). */
+  depositedWithin: Record<7 | 30 | 90, bigint>;
 }
 
 export interface CohortView {
@@ -38,19 +45,45 @@ export interface AccountCampaignPosition {
   totalClaimable: bigint;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A trade as its parties see it: one bought, the other sold. */
+function tradeActivity(trade: TradeEntry, account: Address): AccountActivityEntry[] {
+  const { id, campaign, cohortId, maker, taker, usdc, makerIsSeller, txHash, at } = trade;
+  const parties = [
+    { actor: makerIsSeller ? taker : maker, type: "buy" as const },
+    { actor: makerIsSeller ? maker : taker, type: "sell" as const },
+  ];
+  return parties
+    .filter((p) => p.actor === account)
+    .map(({ actor, type }) => ({ id: `${id}-${type}`, campaign, type, actor, amount: usdc, cohortId, txHash, at }));
+}
+
 export class Queries {
   constructor(
     private readonly store: CampaignQueryStore,
     private readonly metadata: MetadataStore,
+    private readonly orders: OrderStore,
     private readonly chainId: number
   ) {}
 
-  async listCampaigns(): Promise<CampaignView[]> {
-    const campaigns = await this.store.listCampaigns(this.chainId);
+  async listCampaigns(now = new Date()): Promise<ListedCampaign[]> {
+    const deposited = (days: number) => this.store.sumDepositsSince(new Date(now.getTime() - days * DAY_MS));
+    const [campaigns, week, month, quarter] = await Promise.all([
+      this.store.listCampaigns(this.chainId),
+      deposited(7),
+      deposited(30),
+      deposited(90),
+    ]);
     return Promise.all(
       campaigns.map(async (campaign) => ({
         campaign,
         metadata: await this.metadataOf(campaign),
+        depositedWithin: {
+          7: week.get(campaign.address) ?? 0n,
+          30: month.get(campaign.address) ?? 0n,
+          90: quarter.get(campaign.address) ?? 0n,
+        },
       }))
     );
   }
@@ -101,8 +134,19 @@ export class Queries {
     return this.store.listActivityForCampaign(address, limit);
   }
 
-  async accountActivity(account: Address, limit: number): Promise<ActivityEntry[]> {
-    return this.store.listActivityForAccount(account, limit);
+  /** Newest first. Somebody who traded with themselves has bought and sold, so that trade is there twice. */
+  async accountActivity(account: Address, limit: number): Promise<AccountActivityEntry[]> {
+    const [activity, trades] = await Promise.all([
+      this.store.listActivityForAccount(account, limit),
+      this.orders.listTradesOf(account, limit),
+    ]);
+    return [...activity, ...trades.flatMap((t) => tradeActivity(t, account))]
+      .sort((a, b) => b.at.getTime() - a.at.getTime())
+      .slice(0, limit);
+  }
+
+  async accountClaimed(account: Address): Promise<bigint> {
+    return this.store.sumClaimed(account);
   }
 
   async accountPositions(account: Address): Promise<AccountCampaignPosition[]> {
