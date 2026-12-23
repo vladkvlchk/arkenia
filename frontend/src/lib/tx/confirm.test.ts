@@ -24,9 +24,9 @@ describe("confirmTransaction", () => {
   });
 
   it("does not take a refusal for success", async () => {
-    const error = await confirmTransaction(network("reverted"), HASH, "Approval").catch((e) => e);
+    const error = await confirmTransaction(network("reverted"), HASH).catch((e) => e);
     expect(error).toBeInstanceOf(TransactionStopped);
-    expect(error).toMatchObject({ reason: "reverted", txHash: HASH, step: "Approval" });
+    expect(error).toMatchObject({ reason: "reverted", txHash: HASH });
   });
 
   it.each(["cancelled", "replaced"] as const)("does not take a %s transaction for success", async (reason) => {
@@ -40,9 +40,9 @@ describe("confirmTransaction", () => {
   it("does not call it a failure when nobody could say what became of it", async () => {
     const cause = new Error("timed out");
     const client = { waitForTransactionReceipt: vi.fn().mockRejectedValue(cause) };
-    const error = await confirmTransaction(client as never, HASH, "Settlement").catch((e) => e);
+    const error = await confirmTransaction(client as never, HASH).catch((e) => e);
     expect(error).toBeInstanceOf(TransactionUnconfirmed);
-    expect(error).toMatchObject({ txHash: HASH, step: "Settlement", cause });
+    expect(error).toMatchObject({ txHash: HASH, cause });
   });
 
   it("does not claim success without a network to ask", async () => {

@@ -12,7 +12,7 @@ import { ApiError } from "../api/client";
 import { TransactionStopped, TransactionUnconfirmed } from "./confirm";
 import { causes, isDeclined, type Cause } from "./declined";
 
-interface Explanation {
+export interface Explanation {
   /**
    * - `stopped`: the person's own decision, so nothing is wrong.
    * - `failed`: it did not happen.
@@ -25,27 +25,24 @@ interface Explanation {
   details?: string;
 }
 
-/** A noun, as in "Deposit cancelled" and "Deposit failed". Or the titles themselves. */
-export type What = string | Record<Explanation["outcome"], string>;
-
-export function failureToast(what: What, error: unknown): ToastOptions {
+/** With a noun for what it was, as in "Deposit cancelled" and "Deposit failed". */
+export function failureToast(noun: string, error: unknown): ToastOptions {
   const { outcome, text, ...rest } = explain(error);
-  const step = error instanceof TransactionStopped || error instanceof TransactionUnconfirmed ? error.step : undefined;
-  return { title: titles(step ?? what)[outcome], description: text, intent: INTENT[outcome], ...rest };
+  const { is, intent } = OUTCOME[outcome];
+  return { title: `${noun} ${is}`, description: text, intent, ...rest };
 }
 
-const titles = (what: What) =>
-  typeof what === "string"
-    ? { stopped: `${what} cancelled`, failed: `${what} failed`, unknown: `${what} not confirmed yet` }
-    : what;
-
-const INTENT = { stopped: "default", failed: "danger", unknown: "info" } as const;
+const OUTCOME = {
+  stopped: { is: "cancelled", intent: "default" },
+  failed: { is: "failed", intent: "danger" },
+  unknown: { is: "not confirmed yet", intent: "info" },
+} as const;
 
 export function explain(error: unknown): Explanation {
   if (error instanceof TransactionUnconfirmed) {
     return {
       outcome: "unknown",
-      text: "It was sent, but the network has not confirmed it. Check it before you try again.",
+      text: `It was sent, but the network has not confirmed it. ${error.advice}`,
       txHash: error.txHash,
     };
   }
@@ -120,9 +117,9 @@ const WALLET: { is: (e: Cause) => boolean; text: string; link?: ToastOptions["li
 
 /** The contract's own reasons, those a person can meet from a page of this site. */
 const CONTRACT: Record<string, string> = {
-  InsufficientRefund: "You have less than that in the pool now. The creator may have deployed a part of it.",
+  InsufficientRefund: "You have less than that in the pool now. The creator may have sent a part of it to work.",
   InsufficientPool: "The pool holds less than that now. Somebody may have taken a refund.",
-  DustWithdraw: "That is too little to deploy. The least is 0.01% of the pool.",
+  DustWithdraw: "That is too little to send to work. The least is 0.01% of the pool.",
   NotCreator: "Only the campaign's creator can do this.",
   DepositsClosed: "This pool is closed, so it takes no new deposits. Refunds and claims still work.",
   EmptyCohort: "Nobody holds shares yet, so there is nobody to pay.",
@@ -150,8 +147,8 @@ function fromServer(error: ApiError): Explanation {
 
 const SERVER: Record<string, string> = {
   unknown_campaign: "Our server has not seen this campaign yet. Try again in a minute.",
-  unknown_cohort: "Our server has not seen this cohort yet. Try again in a minute.",
-  too_many_shares: "This cohort has fewer shares than the order.",
+  unknown_cohort: "Our server has not seen this round yet. Try again in a minute.",
+  too_many_shares: "This round has fewer shares than the order.",
   order_expired: "It expired before it arrived. Check the clock of this device.",
   duplicate_order: "You have already placed this order.",
   duplicate_nonce: "You have already placed this order.",

@@ -6,9 +6,7 @@ export class TransactionStopped extends Error {
 
   constructor(
     public readonly reason: "reverted" | "replaced",
-    public readonly txHash: Hash,
-    /** What it was for, when it was only a step of something larger. */
-    public readonly step?: string
+    public readonly txHash: Hash
   ) {
     super(reason === "reverted" ? "The contract refused the transaction." : "Another transaction took its place.");
   }
@@ -17,10 +15,11 @@ export class TransactionStopped extends Error {
 /** The transaction is out, and nobody could say what became of it. */
 export class TransactionUnconfirmed extends Error {
   name = "TransactionUnconfirmed";
+  /** For the person who waits. */
+  advice = "Check it before you try again.";
 
   constructor(
     public readonly txHash: Hash,
-    public readonly step?: string,
     cause?: unknown
   ) {
     super("The network has not confirmed the transaction yet.", { cause });
@@ -36,8 +35,7 @@ export class TransactionUnconfirmed extends Error {
  */
 export async function confirmTransaction(
   client: Pick<PublicClient, "waitForTransactionReceipt"> | undefined,
-  hash: Hash,
-  step?: string
+  hash: Hash
 ): Promise<Hash> {
   let replaced = false;
   let receipt;
@@ -47,9 +45,9 @@ export async function confirmTransaction(
       onReplaced: ({ reason }) => (replaced = reason !== "repriced"),
     });
   } catch (cause) {
-    throw new TransactionUnconfirmed(hash, step, cause);
+    throw new TransactionUnconfirmed(hash, cause);
   }
-  if (replaced) throw new TransactionStopped("replaced", receipt.transactionHash, step);
-  if (receipt.status === "reverted") throw new TransactionStopped("reverted", receipt.transactionHash, step);
+  if (replaced) throw new TransactionStopped("replaced", receipt.transactionHash);
+  if (receipt.status === "reverted") throw new TransactionStopped("reverted", receipt.transactionHash);
   return receipt.transactionHash;
 }

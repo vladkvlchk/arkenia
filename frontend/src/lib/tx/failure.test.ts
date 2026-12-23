@@ -83,17 +83,6 @@ describe("failureToast", () => {
       txHash: TX,
     });
   });
-
-  it("names the step that it stopped at", () => {
-    expect(failureToast("Deposit", new TransactionUnconfirmed(TX, "Approval")).title).toBe("Approval not confirmed yet");
-    expect(failureToast("Deposit", new TransactionStopped("reverted", TX, "Approval")).title).toBe("Approval failed");
-  });
-
-  it("takes whole titles where a noun does not do", () => {
-    const what = { stopped: "Order not placed", failed: "Order not placed", unknown: "The order may not be placed" };
-    expect(failureToast(what, new Error("odd")).title).toBe("Order not placed");
-    expect(failureToast(what, new ApiError("timeout", "…", 0)).title).toBe("The order may not be placed");
-  });
 });
 
 describe("failureToast on what a wallet cannot do", () => {
@@ -123,7 +112,7 @@ describe("failureToast on what the contract refuses", () => {
     expect(failureToast("Purchase", refusedWith("Overfill")).description).toBe(
       "Somebody was faster. This order has fewer shares left."
     );
-    expect(failureToast("Deployment", refusedWith("InsufficientPool")).description).toMatch(/pool holds less/);
+    expect(failureToast("Sending to work", refusedWith("InsufficientPool")).description).toMatch(/pool holds less/);
   });
 
   // A closed pool refuses every deposit for good, so the person must learn that waiting will not help.
