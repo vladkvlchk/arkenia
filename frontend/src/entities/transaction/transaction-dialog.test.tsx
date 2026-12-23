@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { WalletStatus } from "@/shared/lib/mock-wallet";
 import { TransactionDialog } from "./transaction-dialog";
@@ -80,6 +80,7 @@ beforeEach(() => {
   approve.mockResolvedValue("0xapproval");
   waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
+afterEach(() => void vi.useRealTimers());
 
 describe("TransactionDialog", () => {
   it("asks for nothing until its button is pressed", async () => {
@@ -140,7 +141,9 @@ describe("TransactionDialog", () => {
     waitForTransactionReceipt.mockRejectedValue(new Error("timed out"));
     const { user } = await openPage();
 
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await press(user, "Confirm deposit");
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
 
     const dialog = await screen.findByRole("dialog", { name: "Not confirmed yet" });
     expect(within(dialog).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();

@@ -1,5 +1,5 @@
 import type { WaitForTransactionReceiptParameters } from "viem";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { confirmTransaction, TransactionStopped, TransactionUnconfirmed } from "./confirm";
 
 const HASH = "0xaaa";
@@ -15,6 +15,8 @@ function network(status: "success" | "reverted", replaced?: "repriced" | "cancel
 }
 
 describe("confirmTransaction", () => {
+  afterEach(() => void vi.useRealTimers());
+
   it("returns the hash once the network has done it", async () => {
     await expect(confirmTransaction(network("success"), HASH)).resolves.toBe(HASH);
   });
@@ -38,11 +40,26 @@ describe("confirmTransaction", () => {
   });
 
   it("does not call it a failure when nobody could say what became of it", async () => {
+    vi.useFakeTimers();
     const cause = new Error("timed out");
     const client = { waitForTransactionReceipt: vi.fn().mockRejectedValue(cause) };
-    const error = await confirmTransaction(client as never, HASH).catch((e) => e);
+    const answer = confirmTransaction(client as never, HASH).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(61_000);
+    const error = await answer;
     expect(error).toBeInstanceOf(TransactionUnconfirmed);
     expect(error).toMatchObject({ txHash: HASH, cause });
+  });
+
+  // A phone that comes back from the wallet app has lost the request it had open.
+  it("asks again when a request is lost on the way", async () => {
+    vi.useFakeTimers();
+    const waitForTransactionReceipt = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Load failed"))
+      .mockResolvedValue({ status: "success", transactionHash: HASH });
+    const answer = confirmTransaction({ waitForTransactionReceipt }, HASH);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(answer).resolves.toBe(HASH);
   });
 
   it("does not claim success without a network to ask", async () => {

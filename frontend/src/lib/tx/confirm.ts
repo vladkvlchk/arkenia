@@ -1,4 +1,4 @@
-import type { Hash, PublicClient } from "viem";
+import type { Hash, PublicClient, WaitForTransactionReceiptParameters } from "viem";
 
 /** The transaction is final, and it did not do what it was sent for. */
 export class TransactionStopped extends Error {
@@ -26,6 +26,30 @@ export class TransactionUnconfirmed extends Error {
   }
 }
 
+type Network = Pick<PublicClient, "waitForTransactionReceipt">;
+
+/** For this long, a question that got no answer is asked again. */
+const PATIENCE_MS = 60_000;
+const PAUSE_MS = 2_000;
+
+/**
+ * Waits for the receipt of a transaction that is out.
+ *
+ * viem gives up at the first request that fails. That happens on a phone that comes back from the wallet app, and
+ * when one machine of the network is a few blocks behind another. It says nothing about the transaction.
+ */
+export async function waitForReceipt(client: Network, parameters: WaitForTransactionReceiptParameters) {
+  const until = Date.now() + PATIENCE_MS;
+  for (;;) {
+    try {
+      return await client.waitForTransactionReceipt(parameters);
+    } catch (error) {
+      if (Date.now() >= until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    }
+  }
+}
+
 /**
  * Waits until the network has done it, and returns the hash under which it did.
  *
@@ -33,14 +57,12 @@ export class TransactionUnconfirmed extends Error {
  * transaction in their wallet, which puts another one in its place. One that was only sped up is
  * the same transaction under another hash.
  */
-export async function confirmTransaction(
-  client: Pick<PublicClient, "waitForTransactionReceipt"> | undefined,
-  hash: Hash
-): Promise<Hash> {
+export async function confirmTransaction(client: Network | undefined, hash: Hash): Promise<Hash> {
+  if (!client) throw new TransactionUnconfirmed(hash);
   let replaced = false;
   let receipt;
   try {
-    receipt = await client!.waitForTransactionReceipt({
+    receipt = await waitForReceipt(client, {
       hash,
       onReplaced: ({ reason }) => (replaced = reason !== "repriced"),
     });
