@@ -1,4 +1,4 @@
-import type { WaitForTransactionReceiptParameters } from "viem";
+import { WaitForTransactionReceiptTimeoutError, type WaitForTransactionReceiptParameters } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { confirmTransaction, TransactionStopped, TransactionUnconfirmed } from "./confirm";
 
@@ -60,6 +60,24 @@ describe("confirmTransaction", () => {
     const answer = confirmTransaction({ waitForTransactionReceipt }, HASH);
     await vi.advanceTimersByTimeAsync(3_000);
     await expect(answer).resolves.toBe(HASH);
+  });
+
+  // The minute is for a silence, and not for the transaction, which may take longer than that.
+  it("asks again when a request is lost after minutes of waiting, too", async () => {
+    vi.useFakeTimers();
+    const waitForTransactionReceipt = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((_, lose) => setTimeout(() => lose(new Error("Load failed")), 120_000)))
+      .mockResolvedValue({ status: "success", transactionHash: HASH });
+    const answer = confirmTransaction({ waitForTransactionReceipt }, HASH);
+    await vi.advanceTimersByTimeAsync(123_000);
+    await expect(answer).resolves.toBe(HASH);
+  });
+
+  it("does not wait once more when the network has been asked for minutes", async () => {
+    const waitForTransactionReceipt = vi.fn().mockRejectedValue(new WaitForTransactionReceiptTimeoutError({ hash: HASH }));
+    await expect(confirmTransaction({ waitForTransactionReceipt }, HASH)).rejects.toBeInstanceOf(TransactionUnconfirmed);
+    expect(waitForTransactionReceipt).toHaveBeenCalledTimes(1);
   });
 
   it("does not claim success without a network to ask", async () => {

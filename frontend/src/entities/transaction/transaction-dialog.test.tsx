@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
@@ -31,7 +31,7 @@ vi.mock("wagmi", async (original) => ({
   usePublicClient: () => ({ waitForTransactionReceipt }),
 }));
 
-const approval: Step = { label: "Approve USDC", noun: "Approval", send: approve };
+const approval: Step = { label: "Approve USDC", noun: "Approval", approval: true, send: approve };
 const deposit: Step = {
   label: "Confirm deposit",
   noun: "Deposit",
@@ -222,6 +222,22 @@ describe("TransactionDialog with several steps", () => {
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Claim" })).toBeEnabled();
   });
 
+  /** Wallets let the person approve less than they were asked for. The step after it then fails, each time. */
+  it.each([
+    ["fails", () => send.mockRejectedValue(new Error("execution reverted")), "Try again"],
+    ["is declined", () => send.mockRejectedValue(new Error("User rejected the request")), undefined],
+  ])("offers a too small approval once more when the step after it %s", async (_, goesWrong, back) => {
+    const { user } = await openPage([approval, deposit]);
+    await press(user, "Approve USDC");
+    await screen.findByRole("button", { name: "Confirm deposit" });
+
+    goesWrong();
+    await press(user, "Confirm deposit");
+    if (back) await user.click(await screen.findByRole("button", { name: back }));
+
+    expect(await screen.findByRole("button", { name: "Approve USDC" })).toBeEnabled();
+  });
+
   it("starts from the first step when it is opened anew", async () => {
     const { user } = await openPage([approval, deposit]);
     await press(user, "Approve USDC");
@@ -278,6 +294,27 @@ describe("TransactionDialog that was closed too early", () => {
     await user.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(await screen.findByRole("dialog", { name: "Deposit" })).toBeInTheDocument();
+  });
+
+  /** The notice of the first try is still there, and its button was made when nothing was under way. */
+  it("does not let an old notice put a review over what is under way", async () => {
+    const wallet = later<string>();
+    send.mockReturnValueOnce(wallet.promise);
+    const { user } = await openPage();
+    await press(user, "Confirm deposit");
+    await press(user, "Cancel");
+    await act(async () => wallet.reject(new Error("insufficient funds for gas")));
+    const retry = await screen.findByRole("button", { name: "Retry" });
+
+    waitForTransactionReceipt.mockReturnValue(new Promise(() => {}));
+    await user.click(screen.getByRole("button", { name: "Deposit" }));
+    await press(user, "Confirm deposit");
+    await screen.findByRole("dialog", { name: "Transaction pending" });
+    // The window covers the page, and not the notices.
+    fireEvent.click(retry);
+
+    expect(screen.getByRole("dialog", { name: "Transaction pending" })).toBeInTheDocument();
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   /** A row of a list, for example, that is gone as soon as what it was about is done. */
@@ -363,6 +400,20 @@ describe("TransactionDialog without a review", () => {
 
     expect(await screen.findByText("Creating cancelled")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // There is no review that it could lead back to. The button that starts it is on the page.
+  it("offers no retry on a notice", async () => {
+    const wallet = later<string>();
+    send.mockReturnValue(wallet.promise);
+    const user = userEvent.setup();
+    render(<PageThatSaidIt step={create} />, { wrapper: ToastProvider });
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await press(user, "Cancel");
+    await act(async () => wallet.reject(new Error("insufficient funds for gas")));
+
+    expect(await screen.findByText("Creating failed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
   it("does not offer to go on after the only step there is", async () => {

@@ -29,6 +29,8 @@ export interface Step {
   confirm?: (hash: Hash) => Promise<Hash>;
   /** Free, and it moves no money. */
   signature?: boolean;
+  /** Lets a contract take the token. The person may allow less in their wallet than they were asked for. */
+  approval?: boolean;
   onDone?: () => void;
 }
 
@@ -69,6 +71,9 @@ export function useTransaction() {
   const isHere = useRef(false);
   /** The same that the window shows now, for a notice. */
   const news = useRef<ToastOptions>();
+  /** For a button of a notice. That may be pressed much later, when something else is under way. */
+  const reopen = useRef(open);
+  useEffect(() => void (reopen.current = open));
 
   useEffect(() => {
     isHere.current = true;
@@ -109,10 +114,16 @@ export function useTransaction() {
     if (stage.name === "pending" && news.current) toast(news.current);
   }
 
-  /** On a notice, unless the page with the window is gone. */
-  const again = (label: string) => (isHere.current ? { label, onClick: open } : undefined);
+  /** Back, with nothing done. An approval may have been for too little, so what the chain says of it counts again. */
+  function review() {
+    show({ name: "review" });
+    setDone((prev) => prev.filter((step) => !step.approval));
+  }
 
-  async function run(step: Step, isAll = step.result !== undefined) {
+  /** On a notice, unless the page with the window is gone. */
+  const again = (label: string) => (isHere.current ? { label, onClick: () => reopen.current() } : undefined);
+
+  async function run(step: Step, isFromPage = false) {
     const about = { id, description: step.about };
     show({ name: "wallet", step });
     try {
@@ -132,19 +143,21 @@ export function useTransaction() {
       if (step.result) show({ name: "done", result: step.result, txHash }, notice);
       else show({ name: "review" });
       // There may be more to do, and the window that would say so is closed.
-      if (!seen.current) toast({ ...notice, action: isAll ? undefined : again("Continue") });
+      if (!seen.current) toast({ ...notice, action: isFromPage || step.result ? undefined : again("Continue") });
     } catch (error) {
       const failure = explain(error);
       const notice: ToastOptions = { id, ...failureToast(step.noun, error) };
       if (failure.outcome === "stopped") {
-        show({ name: "review" });
+        review();
         toast(notice);
       } else {
         show({ name: "failed", step, failure }, notice);
-        if (!seen.current) toast({ ...notice, action: failure.outcome === "failed" ? again("Retry") : undefined });
+        // What starts on the page starts there again: the window has no review to lead back to.
+        const canRetry = failure.outcome === "failed" && !isFromPage;
+        if (!seen.current) toast({ ...notice, action: canRetry ? again("Retry") : undefined });
       }
     }
   }
 
-  return { isOpen, open, start, close, stage, done, run: (step: Step) => run(step), review: () => show({ name: "review" }) };
+  return { isOpen, open, start, close, stage, done, run: (step: Step) => run(step), review };
 }

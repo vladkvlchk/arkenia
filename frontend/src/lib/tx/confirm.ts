@@ -1,4 +1,9 @@
-import type { Hash, PublicClient, WaitForTransactionReceiptParameters } from "viem";
+import {
+  WaitForTransactionReceiptTimeoutError,
+  type Hash,
+  type PublicClient,
+  type WaitForTransactionReceiptParameters,
+} from "viem";
 
 /** The transaction is final, and it did not do what it was sent for. */
 export class TransactionStopped extends Error {
@@ -28,7 +33,7 @@ export class TransactionUnconfirmed extends Error {
 
 type Network = Pick<PublicClient, "waitForTransactionReceipt">;
 
-/** For this long, a question that got no answer is asked again. */
+/** From the first question that got no answer, it is asked again for this long. */
 const PATIENCE_MS = 60_000;
 const PAUSE_MS = 2_000;
 
@@ -39,11 +44,14 @@ const PAUSE_MS = 2_000;
  * when one machine of the network is a few blocks behind another. It says nothing about the transaction.
  */
 export async function waitForReceipt(client: Network, parameters: WaitForTransactionReceiptParameters) {
-  const until = Date.now() + PATIENCE_MS;
+  let until: number | undefined;
   for (;;) {
     try {
       return await client.waitForTransactionReceipt(parameters);
     } catch (error) {
+      // Here the network did answer, for minutes: the transaction is not in a block.
+      if (error instanceof WaitForTransactionReceiptTimeoutError) throw error;
+      until ??= Date.now() + PATIENCE_MS;
       if (Date.now() >= until) throw error;
       await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
     }

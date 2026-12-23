@@ -15,5 +15,12 @@ export function useApproval(spender: `0x${string}`) {
   return (amount: bigint): Step[] =>
     allowance >= amount
       ? []
-      : [{ label: `Approve ${TOKEN_SYMBOL}`, noun: "Approval", send: () => approve(spender, maxUint256) }];
+      : [
+          {
+            label: `Approve ${TOKEN_SYMBOL}`,
+            noun: "Approval",
+            approval: true,
+            send: () => approve(spender, maxUint256),
+          },
+        ];
 }
