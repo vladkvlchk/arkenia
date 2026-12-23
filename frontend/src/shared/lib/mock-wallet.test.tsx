@@ -97,6 +97,21 @@ describe("WalletProvider status", () => {
 
     expect(renderWallet().result.current.address).toBe(ADDRESS);
   });
+
+  // wagmi remembers the last wallet and gives its address at the very first render. The server has rendered the
+  // page without it, so React would find a page that does not match and complain.
+  it.each([
+    ["the session has not resolved", { ready: false, authenticated: false }],
+    ["nobody is signed in", { ready: true, authenticated: false }],
+  ])("says no address as long as %s", (_, session) => {
+    usePrivy.mockReturnValue({ ...session, login, logout });
+    useReadContract.mockReturnValue({ data: 5_000_000n });
+
+    const { address, tokenBalance } = renderWallet().result.current;
+
+    expect(address).toBeUndefined();
+    expect(tokenBalance).toBeUndefined();
+  });
 });
 
 describe("WalletProvider balance", () => {
