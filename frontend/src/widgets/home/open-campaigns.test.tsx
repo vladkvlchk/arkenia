@@ -44,10 +44,10 @@ describe("OpenCampaigns", () => {
     ];
     render(<OpenCampaigns />);
 
-    expect(shown()).toEqual(["B", "D", "E"]);
+    expect(shown()).toEqual(["B", "C", "D"]);
   });
 
-  // A closed pool takes no deposits, even while no cohort has formed and its status is still "open".
+  // A closed pool takes no deposits, even while no round has been sent to work and its status is still "open".
   it("leaves out a pool its creator has closed", () => {
     list.campaigns = [campaign("A", "open", true), campaign("B", "open"), campaign("C", "open", true)];
     render(<OpenCampaigns />);
@@ -56,7 +56,7 @@ describe("OpenCampaigns", () => {
   });
 
   it("shows the latest ones when none is open", () => {
-    list.campaigns = [campaign("A", "closed"), campaign("B", "returning")];
+    list.campaigns = [campaign("A", "closed"), campaign("B", "returning", true)];
     render(<OpenCampaigns />);
 
     expect(shown()).toEqual(["A", "B"]);

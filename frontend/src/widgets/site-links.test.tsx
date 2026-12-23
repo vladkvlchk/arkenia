@@ -2,30 +2,32 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { HomeFooter } from "./home-footer";
-import { HomeHeader } from "./home-header";
+import { SiteFooter } from "./site-footer/site-footer";
+import { SiteHeader } from "./site-header/site-header";
 
+const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn(() => "/") }));
+vi.mock("next/navigation", () => ({ usePathname }));
 vi.mock("@/shared/lib/mock-wallet", () => ({
   useWallet: () => ({ status: "disconnected", connect() {}, disconnect() {}, switchNetwork() {} }),
 }));
 
 /** The addresses of the app, read from its folders: "/campaign/[address]" for one with a parameter. */
-const PAGES = readdirSync(join(__dirname, "../../app"), { recursive: true, encoding: "utf8" })
+const PAGES = readdirSync(join(__dirname, "../app"), { recursive: true, encoding: "utf8" })
   .filter((path) => /(^|\/)page\.tsx$/.test(path))
   .map((path) => `/${path.replace(/\(\w+\)\/|\/?page\.tsx$/g, "")}`);
 
 const leadsToPage = (href: string) =>
   PAGES.some((page) => new RegExp(`^${page.replace(/\[\w+\]/g, "[^/]+")}$`).test(href.split("#")[0]));
 
-describe("the header and the footer of the landing", () => {
+describe("the header and the footer of the site", () => {
   it("know the pages of the app", () => {
     expect(PAGES).toEqual(expect.arrayContaining(["/", "/campaigns", "/create"]));
     expect(leadsToPage("/about")).toBe(false);
   });
 
   it.each([
-    ["header", <HomeHeader key="header" />],
-    ["footer", <HomeFooter key="footer" />],
+    ["header", <SiteHeader key="header" />],
+    ["footer", <SiteFooter key="footer" />],
   ])("lead only to pages that exist (%s)", (_, part) => {
     render(part);
     const links = screen.getAllByRole("link").map((link) => link.getAttribute("href")!);
@@ -36,8 +38,16 @@ describe("the header and the footer of the landing", () => {
   });
 
   it("lead home from the mark in the header, which has no text of its own", () => {
-    render(<HomeHeader />);
+    render(<SiteHeader />);
 
     expect(screen.getByRole("link", { name: "Arkenia" })).toHaveAttribute("href", "/");
+  });
+
+  it("say on which page somebody is", () => {
+    usePathname.mockReturnValue("/campaigns");
+    render(<SiteHeader />);
+
+    const current = screen.getAllByRole("link").filter((link) => link.hasAttribute("aria-current"));
+    expect(current.map((link) => link.textContent)).toEqual(["Campaigns"]);
   });
 });
