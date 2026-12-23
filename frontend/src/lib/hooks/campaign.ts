@@ -92,9 +92,9 @@ export function useNeedsSettling(campaign: Addr, user: Addr | undefined, round: 
         ]
       : []
   );
-  if (!data) return undefined;
+  if (!data || rounds.some((r) => r.yourShares === undefined)) return undefined;
   const settledUpTo = Number(data[0]);
-  const hasRest = (data[1] as bigint) > 0n || rounds.some((r) => r.index > settledUpTo && r.yourShares > 0);
+  const hasRest = (data[1] as bigint) > 0n || rounds.some((r) => r.index > settledUpTo && r.yourShares);
   return settledUpTo < round && hasRest;
 }
 

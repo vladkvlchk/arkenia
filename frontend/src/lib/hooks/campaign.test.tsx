@@ -100,6 +100,8 @@ describe("useNeedsSettling", () => {
     useReadContracts.mockReturnValue({ data: undefined });
 
     expect(renderHook(() => useNeedsSettling(CAMPAIGN, ME, 1, rounds(7))).result.current).toBeUndefined();
+    // The one question is answered, the one about the shares is not.
+    expect(needs(2, 1n, 0n, [{ index: 2, yourShares: undefined }] as Cohort[])).toBeUndefined();
   });
 });
 

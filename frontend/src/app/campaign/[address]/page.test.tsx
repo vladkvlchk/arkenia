@@ -104,6 +104,18 @@ describe("CampaignPage", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  // The rounds are known before the shares of whoever has just connected a wallet.
+  it("does not say that there is nothing to sell before it knows", async () => {
+    const unread = { yourShares: undefined, yourClaimable: undefined };
+    useCohortsView.mockReturnValue({ cohorts: [{ ...round(1), ...unread }], accrued: 0, isError: false, refetch });
+    page();
+    await userEvent.click(screen.getByRole("tab", { name: "Sell" }));
+
+    expect(mine("Shares")).toHaveTextContent("—");
+    expect(screen.queryByText("No shares to sell")).not.toBeInTheDocument();
+    expect(within(section("Funding rounds")).getByRole("table")).toBeInTheDocument();
+  });
+
   it("does not call it quiet when the server is silent", () => {
     useApiCampaignActivity.mockReturnValue({ data: undefined, isLoading: false, refetch });
     page();

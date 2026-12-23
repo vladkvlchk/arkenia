@@ -24,9 +24,18 @@ export function fmtNum(value: number, decimals?: number): string {
  * `1319.9999990000001`, and `fmtNum` with no `decimals` renders a float verbatim, which put
  * thirteen digits of IEEE noise in a headline claimable balance. Scaling to integers first
  * removes the error and nothing else: no real amount has more than six decimals.
+ *
+ * If one part of the sum is unknown, so is the sum.
  */
-export function sumTokens(values: number[]): number {
-  return values.reduce((micro, v) => micro + Math.round(v * 1e6), 0) / 1e6;
+export function sumTokens(values: number[]): number;
+export function sumTokens(values: (number | undefined)[]): number | undefined;
+export function sumTokens(values: (number | undefined)[]): number | undefined {
+  let micro = 0;
+  for (const v of values) {
+    if (v === undefined) return undefined;
+    micro += Math.round(v * 1e6);
+  }
+  return micro / 1e6;
 }
 
 /** Money-style: always two decimals — "1 250.00". */

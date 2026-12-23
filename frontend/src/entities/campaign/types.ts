@@ -50,10 +50,10 @@ export interface Cohort {
   totalShares: number;
   /** Total returned to this cohort so far. */
   returned: number;
-  /** Viewer's holdings; 0 when not a member. */
-  yourShares: number;
+  /** Viewer's holdings; 0 when not a member. Without a wallet it is undefined, and until the network has said it. */
+  yourShares?: number;
   /** Viewer's unclaimed rewards in this cohort, without what belongs to none (see `accrued` of useCohortsView). */
-  yourClaimable: number;
+  yourClaimable?: number;
 }
 
 /**

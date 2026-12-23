@@ -105,7 +105,7 @@ export default function PremarketPage() {
               <Stat label="Last price" value={price(market?.lastPrice)} />
               <Stat label="Best bid" value={price(market?.book.bids[0]?.price)} />
               <Stat label="Best ask" value={price(market?.book.asks[0]?.price)} />
-              <Stat label="Your shares" value={round && wallet.address ? fmtMoney(round.yourShares) : unknown} />
+              <Stat label="Your shares" value={round?.yourShares === undefined ? unknown : fmtMoney(round.yourShares)} />
             </>
           )
         }

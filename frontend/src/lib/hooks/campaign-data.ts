@@ -265,19 +265,21 @@ export function useCohortsView(address?: Addr, user?: Addr, currentCohort = 0n) 
         ]
       : []
   );
-  // One cohort more is a new question. The others stay as they are known until it is answered: somebody may be
-  // about to sign something in one of them.
-  const known = useLast(`${address} ${viewer}`, data) as readonly bigint[] | undefined;
+  // One cohort more is a new question, and so is another viewer. The cohorts stay as they are known until it is
+  // answered: somebody may be writing an order for one of them. What the viewer before had in them does not stay.
+  const known = useLast(`${address}`, data && { viewer, answers: data as readonly bigint[] });
 
   const apiQ = useApiCampaign(address);
   const formedAt = new Map((apiQ.data?.cohorts ?? []).map((c) => [c.index, c.formedAt]));
 
   if (!known || !address) return { cohorts: n === 0 ? [] : undefined, accrued: 0, isError, refetch };
 
-  const [globalAcc, accrued] = known;
-  const cohorts = Array.from({ length: (known.length - COMMON_READS) / READS_PER_COHORT }, (_, k): Cohort => {
+  const { answers } = known;
+  const isTheirs = known.viewer === user;
+  const [globalAcc, accrued] = answers;
+  const cohorts = Array.from({ length: (answers.length - COMMON_READS) / READS_PER_COHORT }, (_, k): Cohort => {
     const from = COMMON_READS + k * READS_PER_COHORT;
-    const [totalShares, cohortAcc, globalAccAtBirth, yourShares, withAccrued] = known.slice(from, from + READS_PER_COHORT);
+    const [totalShares, cohortAcc, globalAccAtBirth, yourShares, withAccrued] = answers.slice(from, from + READS_PER_COHORT);
     // Per share. What all cohorts got before this one was there is not its own.
     const returned = cohortAcc + globalAcc - globalAccAtBirth;
     return {
@@ -288,9 +290,9 @@ export function useCohortsView(address?: Addr, user?: Addr, currentCohort = 0n) 
       totalShares: toNum(totalShares),
       // The contract keeps profit per share, rounded down. Rounding up gives back the amount that was sent.
       returned: toNum((totalShares * returned + RAY - 1n) / RAY),
-      yourShares: toNum(yourShares),
-      yourClaimable: toNum(withAccrued > accrued ? withAccrued - accrued : 0n),
+      yourShares: isTheirs ? toNum(yourShares) : undefined,
+      yourClaimable: isTheirs ? toNum(withAccrued > accrued ? withAccrued - accrued : 0n) : undefined,
     };
   });
-  return { cohorts, accrued: toNum(accrued), isError, refetch };
+  return { cohorts, accrued: isTheirs ? toNum(accrued) : 0, isError, refetch };
 }

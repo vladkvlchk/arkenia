@@ -20,8 +20,8 @@ export interface OrderDraft {
 export interface OrderLimits {
   /** Undefined without a wallet. Nothing is known then about what it could buy or sell. */
   maker?: string;
-  /** Shares of the round that the maker holds. */
-  held: number;
+  /** Shares of the round that the maker holds. Undefined until it is read. */
+  held?: number;
   /**
    * Every share the round will ever have, fixed when the money was sent to work. The part that the maker does not
    * hold is the most a bid can ever buy.
@@ -48,15 +48,16 @@ export function checkOrder(draft: OrderDraft, { maker, held, supply, balance, or
 
   // An ask sells what the maker holds. A bid buys from everyone else, so it can never get more than they hold
   // together: a round never grows. A bid must also be paid for when it is filled.
-  const own = toBase(held);
+  const own = toBase(held ?? 0);
   const everything = toBase(supply);
   const others = everything > own ? everything - own : 0n;
   const affordable = balance !== undefined && priceBase > 0n ? (balance * 1_000_000n) / priceBase : undefined;
   const buyable = affordable !== undefined && affordable < others ? affordable : others;
-  const most = side === "ask" ? own : buyable;
+  const sellable = held === undefined ? undefined : own;
+  const most = side === "ask" ? sellable : buyable;
 
   let sharesError: string | undefined;
-  if (maker && side === "ask" && shareAmount > own) {
+  if (maker && held !== undefined && side === "ask" && shareAmount > own) {
     sharesError = `You hold ${fmtCount(held, "share")} in this round`;
   }
   if (maker && side === "bid" && shareAmount > others) {
@@ -99,7 +100,7 @@ export function checkOrder(draft: OrderDraft, { maker, held, supply, balance, or
     shareAmount,
     usdcAmount,
     /** For the button that fills in the most. */
-    max: fromBase(most),
+    max: most === undefined ? undefined : fromBase(most),
     priceError,
     sharesError,
     totalError,

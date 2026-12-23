@@ -19,8 +19,8 @@ interface ClaimDialogProps {
 
 export function ClaimDialog({ tx, address, campaignName, accrued, ...props }: ClaimDialogProps) {
   const claim = useClaim();
-  const rounds = props.rounds.filter((r) => r.yourClaimable > 0);
-  const fromRounds = sumTokens(rounds.map((r) => r.yourClaimable));
+  const rounds = props.rounds.filter((r) => r.yourClaimable);
+  const fromRounds = sumTokens(rounds.map((r) => r.yourClaimable ?? 0));
   const total = sumTokens([fromRounds, accrued]);
   const amount = `${fmtMoney(total)} ${TOKEN_SYMBOL}`;
 
@@ -45,7 +45,7 @@ export function ClaimDialog({ tx, address, campaignName, accrued, ...props }: Cl
             <SummaryRow label={rounds.length === 1 ? "Round" : "Rounds"}>
               {rounds.length === 1 ? `Round ${rounds[0].index}` : fmtCount(rounds.length, "round")}
             </SummaryRow>
-            <SummaryRow label="Your shares">{fmtMoney(sumTokens(rounds.map((r) => r.yourShares)))}</SummaryRow>
+            <SummaryRow label="Your shares">{fmtMoney(sumTokens(rounds.map((r) => r.yourShares ?? 0)))}</SummaryRow>
             <SummaryRow label="Claimable">
               <TokenAmount value={fromRounds} />
             </SummaryRow>

@@ -58,6 +58,10 @@ describe("checkOrder to sell", () => {
     });
   });
 
+  it("does not hold an ask to shares that have not been read yet", () => {
+    expect(check("ask", "1", "600", { held: undefined })).toMatchObject({ valid: true, max: undefined });
+  });
+
   it("needs no money", () => {
     expect(check("ask", "1", "60", { balance: 0n })).toMatchObject({ totalError: undefined, valid: true });
   });
@@ -100,7 +104,7 @@ describe("checkOrder to buy", () => {
 
   // Without a wallet nobody knows what they have. The button asks for one.
   it("claims nothing about somebody without a wallet", () => {
-    const nobody = { maker: undefined, held: 0, balance: undefined };
+    const nobody = { maker: undefined, held: undefined, balance: undefined };
     expect(check("ask", "1", "60", nobody).valid).toBe(true);
     expect(check("bid", "1", "60", { ...nobody, supply: 10 }).sharesError).toBeUndefined();
   });

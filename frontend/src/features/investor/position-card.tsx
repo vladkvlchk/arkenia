@@ -21,6 +21,7 @@ interface PositionCardProps {
 export function PositionCard({ address, campaignName, refundable, rounds, accrued }: PositionCardProps) {
   const wallet = useWallet();
   const tx = useTransaction();
+  const shares = rounds && sumTokens(rounds.map((r) => r.yourShares));
   const claimable = rounds && sumTokens([accrued, ...rounds.map((r) => r.yourClaimable)]);
   const unknown = <Figure zero>—</Figure>;
 
@@ -42,9 +43,7 @@ export function PositionCard({ address, campaignName, refundable, rounds, accrue
             <SummaryRow label="Refundable">
               {refundable === undefined ? unknown : <TokenAmount value={refundable} />}
             </SummaryRow>
-            <SummaryRow label="Shares">
-              {rounds ? fmtMoney(sumTokens(rounds.map((r) => r.yourShares))) : unknown}
-            </SummaryRow>
+            <SummaryRow label="Shares">{shares === undefined ? unknown : fmtMoney(shares)}</SummaryRow>
             <SummaryRow label="Claimable">
               {claimable === undefined ? unknown : <TokenAmount value={claimable} />}
             </SummaryRow>

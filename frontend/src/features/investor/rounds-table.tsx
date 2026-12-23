@@ -20,7 +20,6 @@ import {
 } from "@/shared/ui";
 import { useTransaction } from "@/entities/transaction";
 import type { ActivityItem, Cohort } from "@/entities/campaign";
-import { useWallet } from "@/shared/lib/mock-wallet";
 import { fmtDate, fmtMoney } from "@/shared/lib/format";
 import { explorerTxUrl } from "@/shared/config";
 import { ClaimDialog } from "./claim-dialog";
@@ -46,9 +45,10 @@ const COLUMNS = [
   { key: "yourClaimable", label: "Claimable" },
 ] as const;
 
+const figure = (value?: number) => (value === undefined ? "—" : fmtMoney(value));
+
 /** Every time money was sent to work: how much, what it has brought, and what of it belongs to the viewer. */
 export function RoundsTable({ address, campaignName, rounds, accrued, activity, step }: RoundsTableProps) {
-  const connected = useWallet().status !== "disconnected";
   const [sorting, setSorting] = useState<Sorting<(typeof COLUMNS)[number]["key"]>>({ by: "index", descending: true });
   const rows = sortRows(rounds, sorting);
   const { shown, more } = useMore(rows, step);
@@ -90,10 +90,10 @@ export function RoundsTable({ address, campaignName, rounds, accrued, activity, 
                   <Figure zero={r.returned === 0}>{fmtMoney(r.returned)}</Figure>
                 </Td>
                 <Td>
-                  <Figure zero={r.yourShares === 0}>{connected ? fmtMoney(r.yourShares) : "—"}</Figure>
+                  <Figure zero={!r.yourShares}>{figure(r.yourShares)}</Figure>
                 </Td>
                 <Td>
-                  <Figure zero={r.yourClaimable === 0}>{connected ? fmtMoney(r.yourClaimable) : "—"}</Figure>
+                  <Figure zero={!r.yourClaimable}>{figure(r.yourClaimable)}</Figure>
                   <Claim address={address} campaignName={campaignName} round={r} accrued={accrued} />
                 </Td>
                 <TdLink
@@ -119,7 +119,7 @@ function Claim({ round, ...props }: ClaimProps) {
   const tx = useTransaction();
   return (
     <>
-      {round.yourClaimable > 0 && (
+      {!!round.yourClaimable && (
         <Button
           variant="secondary"
           size="xs"

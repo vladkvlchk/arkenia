@@ -93,6 +93,14 @@ describe("PositionCard", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("does not take a part of it for all of it", () => {
+    render(card([round(1, 250, 40), { ...round(2, 0, 0), yourShares: undefined, yourClaimable: undefined }]), {
+      wrapper: ToastProvider,
+    });
+
+    for (const label of ["Shares", "Claimable"]) expect(row(label)).toHaveTextContent(`${label}—`);
+  });
+
   it("offers no claim when there is nothing to take", () => {
     render(card([round(1, 250, 0)]), { wrapper: ToastProvider });
 

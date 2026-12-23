@@ -27,7 +27,7 @@ export function ClaimBanner({ holdings }: { holdings: Holding[] }) {
       noun: "Claim",
       about: `${amount} from ${h.name}`,
       result: isOnly ? `${amount} is in your wallet.` : isLast ? "All of your profit is in your wallet." : undefined,
-      send: () => claim(h.address, h.rounds.filter((r) => r.yourClaimable > 0).map((r) => r.index)),
+      send: () => claim(h.address, h.rounds.filter((r) => r.yourClaimable).map((r) => r.index)),
     };
   });
 

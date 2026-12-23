@@ -141,6 +141,10 @@ describe("sumTokens", () => {
     expect(sumTokens([])).toBe(0);
   });
 
+  it("does not know a sum that has an unknown part", () => {
+    expect(sumTokens([1, undefined])).toBeUndefined();
+  });
+
   // A position read mid-reconnect resolves to undefined and arrives as NaN.
   // The old reduce propagated it too, and both fmtNum and fmtAmount render
   // non-finite input as zero — so this pins behaviour rather than changing it.

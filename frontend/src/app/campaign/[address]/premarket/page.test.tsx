@@ -3,20 +3,23 @@ import userEvent from "@testing-library/user-event";
 import { maxUint256 } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
+import { TOKEN_SYMBOL } from "@/shared/config";
 import type { Cohort } from "@/entities/campaign";
 import { CAMPAIGN, ME, order, round } from "@/features/premarket/test-helpers";
 import PremarketPage from "./page";
 
 /** The parts are tested on their own. Here it is about what changes, or does not come, while somebody is on the page. */
-const { useApiOrderBook, useCohortsView, signOrder } = vi.hoisted(() => ({
+const { connect, useApiOrderBook, useCohortsView, signOrder } = vi.hoisted(() => ({
+  connect: vi.fn(),
   useApiOrderBook: vi.fn(),
   useCohortsView: vi.fn(),
   signOrder: vi.fn(),
 }));
 let count: number;
+let me: typeof ME | undefined;
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ address: CAMPAIGN }) }));
-vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: "connected", address: ME }) }));
+vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: me ? "connected" : "disconnected", address: me, connect }) }));
 vi.mock("@/lib/hooks/api", () => ({ useApiOrderBook }));
 vi.mock("@/lib/hooks/campaign-data", () => ({
   useCampaignView: () => ({ campaign: { address: CAMPAIGN, name: "Aurora Compute", cohortCount: count } }),
@@ -53,6 +56,7 @@ const stat = (label: string) => screen.getByText(label).parentElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  me = ME;
   useApiOrderBook.mockReturnValue(answer);
   signOrder.mockResolvedValue("0xsignature");
   has(round(1, 40), round(2, 5));
@@ -88,6 +92,29 @@ describe("PremarketPage", () => {
 
     await screen.findByRole("dialog", { name: "Done" });
     expect(signOrder).toHaveBeenCalledWith(expect.objectContaining({ cohortId: 2n }));
+  });
+
+  // The button asks for a wallet at the very end, when all is written. To write it again would be a poor welcome.
+  it("keeps an order that was written before the wallet was connected", async () => {
+    const user = userEvent.setup();
+    const unread = { yourShares: undefined, yourClaimable: undefined };
+    me = undefined;
+    has({ ...round(1), ...unread });
+    const { rerender } = render(<PremarketPage />, { wrapper: ToastProvider });
+    await user.type(screen.getByLabelText("Price per share"), "1.2");
+    await user.type(screen.getByLabelText("Shares"), "100");
+    await user.click(screen.getByRole("button", { name: "Sign order" }));
+    expect(connect).toHaveBeenCalledTimes(1);
+
+    me = ME;
+    rerender(<PremarketPage />);
+    expect(stat("Your shares")).toHaveTextContent("—");
+    has(round(1, 40));
+    rerender(<PremarketPage />);
+    expect(stat("Your shares")).toHaveTextContent("40");
+    await user.click(screen.getByRole("button", { name: "Sign order" }));
+
+    expect(screen.getByRole("dialog")).toHaveTextContent(`You pay120 ${TOKEN_SYMBOL}`);
   });
 });
 

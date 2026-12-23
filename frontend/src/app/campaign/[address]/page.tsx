@@ -59,7 +59,9 @@ export default function CampaignPage() {
   const { name, description } = campaign;
   const refundable = inPool === undefined ? undefined : Number(formatUnits(inPool, 6));
   const isCreator = wallet.address?.toLowerCase() === campaign.creator.address.toLowerCase();
-  const hasPosition = !!refundable || accrued > 0 || !!rounds?.some((r) => r.yourShares > 0);
+  const hasPosition = !!refundable || accrued > 0 || !!rounds?.some((r) => r.yourShares);
+  /** What the viewer has in the rounds. Without a wallet there is nothing to know. */
+  const isPositionKnown = rounds && (!wallet.address || rounds.every((r) => r.yourShares !== undefined));
   // The server keeps the sum. Without it, the rounds themselves say what each of them got.
   const returned = campaign.totalReturned ?? (rounds && sumTokens(rounds.map((r) => r.returned)));
 
@@ -163,7 +165,7 @@ export default function CampaignPage() {
               campaignName={name}
               refundable={refundable}
               closed={campaign.poolClosed}
-              sell={rounds ? <SellTicket campaign={address} rounds={rounds} /> : noRounds}
+              sell={isPositionKnown ? <SellTicket campaign={address} rounds={rounds} /> : noRounds}
             />
             {(!isCreator || hasPosition) && (
               <PositionCard

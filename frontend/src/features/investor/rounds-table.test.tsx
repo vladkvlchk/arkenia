@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { ActivityItem, Cohort } from "@/entities/campaign";
-import type { WalletStatus } from "@/shared/lib/mock-wallet";
 import { RoundsTable } from "./rounds-table";
 
 /**
@@ -14,9 +13,8 @@ const { claim, waitForTransactionReceipt } = vi.hoisted(() => ({
   claim: vi.fn(),
   waitForTransactionReceipt: vi.fn(),
 }));
-let status: WalletStatus;
 
-vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status, connect() {} }) }));
+vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: "connected" }) }));
 vi.mock("@/lib/hooks/campaign", () => ({ useClaim: () => claim }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
@@ -59,7 +57,6 @@ const order = () => screen.getAllByRole("row").slice(1).map((tr) => within(tr).g
 
 beforeEach(() => {
   vi.clearAllMocks();
-  status = "connected";
   claim.mockResolvedValue("0xclaim");
   waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
@@ -81,9 +78,8 @@ describe("RoundsTable", () => {
     expect(order()).toEqual(["Round 1", "Round 3", "Round 2"]);
   });
 
-  it("knows nothing of anybody's shares without a wallet", () => {
-    status = "disconnected";
-    table([round(1, { yourShares: 0, yourClaimable: 0 })]);
+  it("leaves open what the viewer has in it until somebody has said it", () => {
+    table([round(1, { yourShares: undefined, yourClaimable: undefined })]);
 
     expect(row(1).getAllByText("—")).toHaveLength(2);
   });

@@ -927,13 +927,26 @@ describe("useCohortsView", () => {
     expect(result.current.cohorts?.map((c) => c.yourShares)).toEqual([7]);
   });
 
-  it("does not show one viewer what another one has", () => {
-    chain({}, { yours: usdc(7) });
+  /**
+   * Whoever connects a wallet has often written an order before, and looks at the page meanwhile. The cohorts are the
+   * same for everybody, so they stay. What the viewer before had in them does not.
+   */
+  it("keeps the cohorts when somebody else looks at them, and nothing of what the first one has", () => {
+    chain({ accrued: usdc(1) }, { shares: usdc(1000), yours: usdc(7), pending: usdc(3) });
     const { result, rerender } = view();
+    expect(result.current).toMatchObject({ cohorts: [{ yourShares: 7, yourClaimable: 2 }], accrued: 1 });
 
     silence();
     rerender({ count: 1n, user: UNKNOWN });
 
-    expect(result.current.cohorts).toBeUndefined();
+    expect(result.current.cohorts?.[0].totalShares).toBe(1000);
+    expect(result.current).toMatchObject({ cohorts: [{ yourShares: undefined, yourClaimable: undefined }], accrued: 0 });
+  });
+
+  it("knows the cohorts without a wallet, and of no shares in them", () => {
+    chain({}, { shares: usdc(1000) });
+    const { result } = renderHook(() => useCohortsView(AURORA, undefined, 1n));
+
+    expect(result.current.cohorts).toEqual([expect.objectContaining({ totalShares: 1000, yourShares: undefined })]);
   });
 });
