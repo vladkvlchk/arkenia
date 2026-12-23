@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useAccount, useChainId, useReadContract, useSwitchChain } from "wagmi";
+import { useAccount, useReadContract, useSwitchChain } from "wagmi";
 import { formatUnits } from "viem";
 import { activeChain } from "@/lib/config";
 import { tokenContract } from "@/lib/contracts";
@@ -28,8 +28,8 @@ const WalletContext = createContext<WalletView | null>(null);
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const { ready, authenticated, login, logout } = usePrivy();
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  // The chain of the wallet itself. useChainId stays on ours when the wallet is on one we have not configured.
+  const { address, isConnected, chainId } = useAccount();
   const { switchChain } = useSwitchChain();
 
   const { data: balance } = useReadContract({
@@ -43,7 +43,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     let status: WalletStatus;
     if (!ready) status = "connecting";
     else if (!authenticated || !isConnected || !address) status = "disconnected";
-    else if (chainId !== activeChain.id) status = "wrong-network";
+    else if (chainId !== undefined && chainId !== activeChain.id) status = "wrong-network";
     else status = "connected";
 
     return {
