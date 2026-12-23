@@ -35,14 +35,14 @@ const position = (campaignAddress: `0x${string}`, cohorts: AccountPosition["coho
 const server = (positions: AccountPosition[], claimed?: number) =>
   useApiAccountPositions.mockReturnValue({ data: { positions, claimed }, isLoading: false, refetch: vi.fn() });
 
-const chain = (...answers: (bigint | undefined)[]) =>
-  useReadContracts.mockReturnValue({ data: answers.map((result) => ({ result })) });
+const chain = (...answers: bigint[]) => useReadContracts.mockReturnValue({ data: answers });
+const silence = () => useReadContracts.mockReturnValue({ data: undefined });
 
 const account = () => renderHook(() => useAccountPositions(ME)).result.current;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  chain();
+  silence();
 });
 
 describe("useAccountPositions", () => {
@@ -79,11 +79,10 @@ describe("useAccountPositions", () => {
     expect(aurora).toMatchObject({ accrued: 5, totalClaimable: 25 });
   });
 
-  it("keeps the server's figures for a campaign that the chain has not told all about", () => {
+  it("keeps the server's figures for as long as the chain is silent", () => {
     server([position(AURORA, [{ index: 1, shares: 1, claimable: 3 }]), position(QUARRY, [{ index: 1, shares: 1, claimable: 4 }])]);
-    chain(0n, undefined, 0n, 1_000_000n);
 
-    expect(account().positions?.map((p) => p.totalClaimable)).toEqual([3, 1]);
+    expect(account().positions?.map((p) => p.totalClaimable)).toEqual([3, 4]);
   });
 
   it("does not say that an account has nothing before the server has answered", () => {

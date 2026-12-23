@@ -1,11 +1,11 @@
 "use client";
 
-import { useReadContracts } from "wagmi";
 import { formatUnits } from "viem";
 import { sumTokens } from "@/shared/lib/format";
 import type { AccountPosition } from "../api/client";
 import { campaignContract } from "../contracts";
 import { useApiAccountPositions } from "./api";
+import { useReads } from "./reads";
 
 type Addr = `0x${string}`;
 const toNum = (x: bigint) => Number(formatUnits(x, 6));
@@ -20,25 +20,20 @@ export function useAccountPositions(account?: Addr) {
   const listed = server?.positions ?? [];
 
   // For each campaign: what belongs to no cohort, and then every cohort, which the contract adds that to.
-  const contracts = listed.flatMap((p) =>
-    [[], ...p.cohorts.map((c) => [BigInt(c.index)])].map((cohortIds) => ({
-      ...campaignContract(p.campaignAddress),
-      functionName: "pendingRewardOf",
-      args: [account, cohortIds],
-    }))
+  const { data } = useReads(
+    listed.flatMap((p) =>
+      [[], ...p.cohorts.map((c) => [BigInt(c.index)])].map((cohortIds) => ({
+        ...campaignContract(p.campaignAddress),
+        functionName: "pendingRewardOf",
+        args: [account, cohortIds],
+      }))
+    )
   );
-  const { data } = useReadContracts({
-    query: { enabled: contracts.length > 0 },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    contracts: contracts as any,
-  });
-  const answers = (data as ({ result?: unknown } | undefined)[] | undefined) ?? [];
 
   let next = 0;
   const positions = listed.map((p): AccountPosition => {
-    const own = answers.slice(next, (next += 1 + p.cohorts.length)).map((a) => a?.result as bigint | undefined);
-    if (own.length === 0 || own.includes(undefined)) return p;
-    const [accrued, ...withAccrued] = own as bigint[];
+    if (!data) return p;
+    const [accrued, ...withAccrued] = data.slice(next, (next += 1 + p.cohorts.length)) as bigint[];
     const cohorts = p.cohorts.map((c, i) => ({
       ...c,
       claimable: toNum(withAccrued[i] > accrued ? withAccrued[i] - accrued : 0n),

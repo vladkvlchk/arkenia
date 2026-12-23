@@ -29,8 +29,8 @@ export interface Campaign {
   totalDeposited: number;
   /** Capital deployed by the creator = sum of cohort share supplies. */
   totalWithdrawn: number;
-  /** Profit returned to cohorts so far. */
-  totalReturned: number;
+  /** Profit returned to cohorts so far. Undefined where the server does not know the campaign, as for the next one. */
+  totalReturned?: number;
   cohortCount: number;
   /** Accounts that have money here now. Only the server counts them: undefined until it knows the campaign. */
   believers?: number;

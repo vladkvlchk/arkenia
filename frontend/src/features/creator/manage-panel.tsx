@@ -1,20 +1,19 @@
 "use client";
 
 import { Section, Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui";
-import type { Campaign, Cohort } from "@/entities/campaign";
+import type { Campaign } from "@/entities/campaign";
 import { CloseDeposits } from "./close-deposits";
 import { ReturnTicket } from "./return-ticket";
 import { SendTicket } from "./send-ticket";
 
 interface ManagePanelProps {
   campaign: Campaign;
-  rounds: Cohort[];
   /** Beside the title, for what is not about money. */
   edit?: React.ReactNode;
 }
 
 /** What only the creator of a campaign can do. The contract refuses it to everybody else. */
-export function ManagePanel({ campaign, rounds, edit }: ManagePanelProps) {
+export function ManagePanel({ campaign, edit }: ManagePanelProps) {
   return (
     <Section title="Manage campaign" end={edit}>
       <Tabs defaultValue="send">
@@ -30,7 +29,7 @@ export function ManagePanel({ campaign, rounds, edit }: ManagePanelProps) {
           <SendTicket campaign={campaign} />
         </TabsContent>
         <TabsContent value="return" className="mt-4">
-          <ReturnTicket campaign={campaign} rounds={rounds} />
+          <ReturnTicket campaign={campaign} />
         </TabsContent>
       </Tabs>
       <CloseDeposits address={campaign.address} campaignName={campaign.name} closed={campaign.poolClosed} />

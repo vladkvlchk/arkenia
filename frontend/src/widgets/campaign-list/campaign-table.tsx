@@ -78,7 +78,9 @@ export function CampaignTable({ campaigns, sorting, onSortingChange, action, sho
                 <Figure zero={c.totalWithdrawn === 0}>{fmtMoney(c.totalWithdrawn)}</Figure>
               </Td>
               <Td className="max-sm:hidden">
-                <Figure zero={c.totalReturned === 0}>{fmtMoney(c.totalReturned)}</Figure>
+                <Figure zero={!c.totalReturned}>
+                  {c.totalReturned === undefined ? "—" : fmtMoney(c.totalReturned)}
+                </Figure>
               </Td>
               <Td className="max-sm:hidden">
                 <Figure zero={!c.believers}>{c.believers === undefined ? "—" : fmtNum(c.believers)}</Figure>

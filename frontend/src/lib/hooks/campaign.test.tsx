@@ -29,7 +29,7 @@ beforeEach(() => vi.clearAllMocks());
 describe("useCampaignSummary", () => {
   /** What wagmi gives back when a call to `creator()` went wrong. */
   const isMissing = (error: unknown) => {
-    useReadContracts.mockReturnValue({ data: Array(7).fill({ status: "failure", error }) });
+    useReadContracts.mockReturnValue({ data: undefined, error });
     return renderHook(() => useCampaignSummary(CAMPAIGN)).result.current.isMissing;
   };
   const call = { ...campaignContract(CAMPAIGN), functionName: "creator", args: [] } as const;

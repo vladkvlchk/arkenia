@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { parseUnits } from "viem";
-import { Button, Card, Notice, NumberInput, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
+import { Button, Card, Figure, Notice, NumberInput, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
 import { TransactionDialog, useTransaction } from "@/entities/transaction";
-import { useWallet } from "@/shared/lib/mock-wallet";
 import { useCampaignActions } from "@/lib/hooks/campaign";
 import { fmtMoney } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
@@ -12,20 +11,19 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 interface RefundTicketProps {
   address: `0x${string}`;
   campaignName: string;
-  refundable: number;
+  /** Undefined until the network has said it, and without a wallet. */
+  refundable?: number;
 }
 
 /** Money that still waits in the pool goes back to the wallet, 1:1. */
 export function RefundTicket({ address, campaignName, refundable }: RefundTicketProps) {
-  const connected = useWallet().status !== "disconnected";
   const { refund } = useCampaignActions(address);
   const tx = useTransaction();
   const [amount, setAmount] = useState("");
 
   const parsed = parseFloat(amount) || 0;
-  // Without a wallet nothing is known yet, and the button asks for one.
   const error =
-    connected && parsed > refundable
+    refundable !== undefined && parsed > refundable
       ? `Your refundable balance is ${fmtMoney(refundable)} ${TOKEN_SYMBOL}`
       : undefined;
   const field = { value: amount, onChange: setAmount, error };
@@ -34,8 +32,8 @@ export function RefundTicket({ address, campaignName, refundable }: RefundTicket
     <Card className="space-y-4 p-5">
       <NumberInput
         label={`Refund ${TOKEN_SYMBOL}`}
-        max={connected ? refundable : undefined}
-        note={connected && `Refundable: ${fmtMoney(refundable)} ${TOKEN_SYMBOL}`}
+        max={refundable}
+        note={refundable !== undefined && `Refundable: ${fmtMoney(refundable)} ${TOKEN_SYMBOL}`}
         {...field}
       />
       <Button size="lg" className="w-full" disabled={parsed <= 0 || !!error} onClick={tx.open}>
@@ -64,7 +62,7 @@ export function RefundTicket({ address, campaignName, refundable }: RefundTicket
       >
         <Summary>
           <SummaryRow label="Refundable balance">
-            <TokenAmount value={refundable} />
+            {refundable === undefined ? <Figure zero>—</Figure> : <TokenAmount value={refundable} />}
           </SummaryRow>
         </Summary>
         <NumberInput size="md" label="Amount to refund" suffix={TOKEN_SYMBOL} {...field} />

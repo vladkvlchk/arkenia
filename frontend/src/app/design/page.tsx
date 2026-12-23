@@ -87,7 +87,7 @@ const WALLETS: WalletView[] = [
   { ...wallet, status: "connected" },
 ];
 
-const CAMPAIGN: Campaign = {
+const CAMPAIGN = {
   address: "0x1111111111111111111111111111111111111111",
   name: "Vesper Field Notes",
   description: "A yearly almanac of small observatories, printed in one run and paid back from its sales.",
@@ -101,7 +101,7 @@ const CAMPAIGN: Campaign = {
   cohortCount: 2,
   believers: 48,
   createdAt: "2026-07-01T09:00:00Z",
-};
+} satisfies Campaign;
 
 const TX = "0x7d3f2a8c5e1b9d4f6a0c3e7b2d8f5a1c9e4b6d0a3f7c2e8b5d1a9f4c6e0b3d7a";
 

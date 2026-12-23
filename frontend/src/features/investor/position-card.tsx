@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
+import { Button, Card, Figure, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
 import { useTransaction } from "@/entities/transaction";
 import type { Cohort } from "@/entities/campaign";
 import { useWallet } from "@/shared/lib/mock-wallet";
@@ -10,8 +10,9 @@ import { ClaimDialog } from "./claim-dialog";
 interface PositionCardProps {
   address: `0x${string}`;
   campaignName: string;
-  refundable: number;
-  rounds: Cohort[];
+  /** This and the next: undefined until the network has said it. */
+  refundable?: number;
+  rounds?: Cohort[];
   /** Profit that belongs to no round any more: see ClaimDialog. */
   accrued: number;
 }
@@ -20,7 +21,8 @@ interface PositionCardProps {
 export function PositionCard({ address, campaignName, refundable, rounds, accrued }: PositionCardProps) {
   const wallet = useWallet();
   const tx = useTransaction();
-  const claimable = sumTokens([accrued, ...rounds.map((r) => r.yourClaimable)]);
+  const claimable = rounds && sumTokens([accrued, ...rounds.map((r) => r.yourClaimable)]);
+  const unknown = <Figure zero>—</Figure>;
 
   return (
     <Card className="p-5">
@@ -38,21 +40,23 @@ export function PositionCard({ address, campaignName, refundable, rounds, accrue
         <>
           <Summary className="mt-3 space-y-2">
             <SummaryRow label="Refundable">
-              <TokenAmount value={refundable} />
+              {refundable === undefined ? unknown : <TokenAmount value={refundable} />}
             </SummaryRow>
-            <SummaryRow label="Shares">{fmtMoney(sumTokens(rounds.map((r) => r.yourShares)))}</SummaryRow>
+            <SummaryRow label="Shares">
+              {rounds ? fmtMoney(sumTokens(rounds.map((r) => r.yourShares))) : unknown}
+            </SummaryRow>
             <SummaryRow label="Claimable">
-              <TokenAmount value={claimable} />
+              {claimable === undefined ? unknown : <TokenAmount value={claimable} />}
             </SummaryRow>
           </Summary>
-          {claimable > 0 && (
+          {!!claimable && (
             <Button size="lg" className="mt-4 w-full" onClick={tx.open}>
               Claim profit
             </Button>
           )}
         </>
       )}
-      <ClaimDialog tx={tx} address={address} campaignName={campaignName} rounds={rounds} accrued={accrued} />
+      <ClaimDialog tx={tx} address={address} campaignName={campaignName} rounds={rounds ?? []} accrued={accrued} />
     </Card>
   );
 }

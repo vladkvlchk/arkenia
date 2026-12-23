@@ -17,7 +17,7 @@ import {
   SummaryRow,
 } from "@/shared/ui";
 import { TransactionDialog, useApproval, useTransaction } from "@/entities/transaction";
-import type { Campaign, Cohort } from "@/entities/campaign";
+import type { Campaign } from "@/entities/campaign";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { useCampaignActions } from "@/lib/hooks/campaign";
 import { cn } from "@/shared/lib/cn";
@@ -27,7 +27,7 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 const ALL = "all";
 
 /** What the money at work has brought goes to the people who hold shares. */
-export function ReturnTicket({ campaign: { address, name }, rounds }: { campaign: Campaign; rounds: Cohort[] }) {
+export function ReturnTicket({ campaign: { address, name, cohortCount } }: { campaign: Campaign }) {
   const { tokenBalance } = useWallet();
   const { returnFunds, returnFundsToAll } = useCampaignActions(address);
   const approval = useApproval(address);
@@ -35,7 +35,7 @@ export function ReturnTicket({ campaign: { address, name }, rounds }: { campaign
   const [amount, setAmount] = useState("");
   const [round, setRound] = useState(ALL);
 
-  if (rounds.length === 0) {
+  if (cohortCount === 0) {
     return (
       <Card className="p-5 text-sm text-ink-muted">
         Profit goes to the holders of a round. There is none yet: send money to work first.
@@ -57,7 +57,7 @@ export function ReturnTicket({ campaign: { address, name }, rounds }: { campaign
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>All rounds</SelectItem>
-        {[...rounds].reverse().map(({ index }) => (
+        {Array.from({ length: cohortCount }, (_, i) => cohortCount - i).map((index) => (
           <SelectItem key={index} value={String(index)}>
             Round {index}
           </SelectItem>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { parseUnits } from "viem";
-import { Button, Card, Notice, NumberInput, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
+import { Button, Card, Figure, Notice, NumberInput, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
 import { TransactionDialog, useApproval, useTransaction } from "@/entities/transaction";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { useCampaignActions } from "@/lib/hooks/campaign";
@@ -12,8 +12,8 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 interface DepositTicketProps {
   address: `0x${string}`;
   campaignName: string;
-  /** What this person has in the pool already. */
-  refundable: number;
+  /** What this person has in the pool already. Undefined until the network has said it. */
+  refundable?: number;
   /** The creator has closed the pool: it takes no new deposits. */
   closed: boolean;
 }
@@ -86,7 +86,7 @@ export function DepositTicket({ address, campaignName, refundable, closed }: Dep
             <TokenAmount value={parsed} />
           </SummaryRow>
           <SummaryRow label="Your pool balance after">
-            <TokenAmount value={refundable + parsed} />
+            {refundable === undefined ? <Figure zero>—</Figure> : <TokenAmount value={refundable + parsed} />}
           </SummaryRow>
         </Summary>
       </TransactionDialog>

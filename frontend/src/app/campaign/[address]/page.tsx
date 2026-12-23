@@ -7,7 +7,8 @@ import { formatUnits } from "viem";
 import { Button, LoadError, Page, Section, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { API_ENABLED } from "@/shared/config";
-import { useMyPosition } from "@/lib/hooks/campaign";
+import { sumTokens } from "@/shared/lib/format";
+import { useRefundable } from "@/lib/hooks/campaign";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 import { useApiCampaignActivity } from "@/lib/hooks/api";
 import { ActivityTable } from "@/features/activity/activity-table";
@@ -32,8 +33,8 @@ export default function CampaignPage() {
   const { campaign, isLoading, isError, retry, stored, isUnnamed } = useCampaignView(address);
   const [editing, setEditing] = useState(false);
   const roundCount = campaign?.cohortCount ?? 0;
-  const { cohorts: rounds, accrued } = useCohortsView(address, wallet.address, BigInt(roundCount));
-  const { position } = useMyPosition(address, wallet.address, BigInt(roundCount));
+  const { cohorts: rounds, accrued, ...roundsQ } = useCohortsView(address, wallet.address, BigInt(roundCount));
+  const inPool = useRefundable(address, wallet.address);
   const { data: activity = [] } = useApiCampaignActivity(address, ACTIVITY_LIMIT);
 
   if (!campaign) {
@@ -45,21 +46,32 @@ export default function CampaignPage() {
   }
 
   const { name, description } = campaign;
-  const refundable = position ? Number(formatUnits(position.refundable, 6)) : 0;
+  const refundable = inPool === undefined ? undefined : Number(formatUnits(inPool, 6));
   const isCreator = wallet.address?.toLowerCase() === campaign.creator.address.toLowerCase();
-  const hasPosition = refundable > 0 || accrued > 0 || rounds.some((r) => r.yourShares > 0);
+  const hasPosition = !!refundable || accrued > 0 || !!rounds?.some((r) => r.yourShares > 0);
+  // The server keeps the sum. Without it, the rounds themselves say what each of them got.
+  const returned = campaign.totalReturned ?? (rounds && sumTokens(rounds.map((r) => r.returned)));
 
-  const flow = rounds.length < roundCount ? <Skeleton className="h-[445px]" /> : <MoneyFlow cohorts={rounds} refundable={campaign.poolBalance} />;
+  /** In place of what is made of the rounds. */
+  const noRounds = roundsQ.isError ? (
+    <LoadError onRetry={() => void roundsQ.refetch()} />
+  ) : (
+    <Skeleton className="h-[280px] rounded-xl" />
+  );
   const table = (step: number) => (
     <Section title="Funding rounds">
-      <RoundsTable
-        address={address}
-        campaignName={name}
-        rounds={rounds}
-        accrued={accrued}
-        activity={activity}
-        step={step}
-      />
+      {rounds ? (
+        <RoundsTable
+          address={address}
+          campaignName={name}
+          rounds={rounds}
+          accrued={accrued}
+          activity={activity}
+          step={step}
+        />
+      ) : (
+        noRounds
+      )}
     </Section>
   );
   const events = (step: number) => (
@@ -68,7 +80,7 @@ export default function CampaignPage() {
 
   return (
     <Page>
-      <CampaignHeader campaign={campaign} />
+      <CampaignHeader campaign={{ ...campaign, totalReturned: returned }} />
       <DetailsStatus
         campaign={campaign}
         stored={stored}
@@ -101,7 +113,11 @@ export default function CampaignPage() {
                 <p className="text-base leading-[24.8px] text-ink-muted [overflow-wrap:anywhere]">{description}</p>
               </Section>
             )}
-            {flow}
+            {rounds ? (
+              <MoneyFlow cohorts={rounds} refundable={campaign.poolBalance} />
+            ) : (
+              !roundsQ.isError && <Skeleton className="h-[445px]" />
+            )}
             {table(3)}
             {events(6)}
           </TabsContent>
@@ -118,7 +134,6 @@ export default function CampaignPage() {
           {isCreator && (
             <ManagePanel
               campaign={campaign}
-              rounds={rounds}
               edit={
                 API_ENABLED && (
                   <Button variant="plain" onClick={() => setEditing(true)}>
@@ -134,7 +149,7 @@ export default function CampaignPage() {
               campaignName={name}
               refundable={refundable}
               closed={campaign.poolClosed}
-              sell={<SellTicket campaign={address} rounds={rounds} />}
+              sell={rounds ? <SellTicket campaign={address} rounds={rounds} /> : noRounds}
             />
             {(!isCreator || hasPosition) && (
               <PositionCard

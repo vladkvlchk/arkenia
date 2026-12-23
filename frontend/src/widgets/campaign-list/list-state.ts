@@ -6,7 +6,7 @@ const VALUE = {
   trending: (c: Campaign, days: TrendDays) => c.depositedWithin?.[days] ?? 0,
   top: (c: Campaign) => c.totalDeposited,
   sent: (c: Campaign) => c.totalWithdrawn,
-  returned: (c: Campaign) => c.totalReturned,
+  returned: (c: Campaign) => c.totalReturned ?? 0,
   investors: (c: Campaign) => c.believers ?? 0,
   open: (c: Campaign) => Number(isOpen(c)),
 };

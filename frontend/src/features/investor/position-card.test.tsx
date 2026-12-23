@@ -41,9 +41,16 @@ const round = (index: number, yourShares: number, yourClaimable: number): Cohort
   yourClaimable,
 });
 
-const card = (rounds: Cohort[], accrued = 0) => (
-  <PositionCard address={CAMPAIGN} campaignName="Aurora Compute" refundable={500} rounds={rounds} accrued={accrued} />
+const card = (rounds?: Cohort[], accrued = 0) => (
+  <PositionCard
+    address={CAMPAIGN}
+    campaignName="Aurora Compute"
+    refundable={rounds && 500}
+    rounds={rounds}
+    accrued={accrued}
+  />
 );
+const row = (label: string) => screen.getByText(label).parentElement;
 const dialog = () => within(screen.getByRole("dialog"));
 
 async function openClaim(rounds: Cohort[], accrued?: number) {
@@ -73,10 +80,17 @@ describe("PositionCard", () => {
   it("adds up the shares and the profit of all rounds, and of none", () => {
     render(card([round(1, 250, 40), round(2, 100, 2.5)], 0.25), { wrapper: ToastProvider });
 
-    const row = (label: string) => screen.getByText(label).parentElement;
     expect(row("Refundable")).toHaveTextContent(`500 ${TOKEN_SYMBOL}`);
     expect(row("Shares")).toHaveTextContent("350");
     expect(row("Claimable")).toHaveTextContent(`42.75 ${TOKEN_SYMBOL}`);
+  });
+
+  // For somebody with 500 in the pool, "Refundable 0" is a shock and not a loading state.
+  it("says nothing about money that the network has not told about", () => {
+    render(card(undefined), { wrapper: ToastProvider });
+
+    for (const label of ["Refundable", "Shares", "Claimable"]) expect(row(label)).toHaveTextContent(`${label}—`);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("offers no claim when there is nothing to take", () => {

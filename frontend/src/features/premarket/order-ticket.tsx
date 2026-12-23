@@ -29,8 +29,8 @@ export interface OrderTicketProps {
   currentRound: number;
   /** Viewer's shares in this round: the most that can be sold. */
   yourShares: number;
-  /** Every share of this round. Undefined until it is read. */
-  roundShares?: number;
+  /** Every share of this round. */
+  roundShares: number;
   /** The live orders of the round, the viewer's own included. */
   orders: ApiOrder[];
   /** A price chosen in the order book. Each choice is a new object, so one price can be chosen twice. */
@@ -54,7 +54,7 @@ export function OrderTicket(props: OrderTicketProps) {
   const premarket = usePremarket(campaign);
   const { settleTo } = useCampaignActions(campaign);
   const approval = useApproval(campaign);
-  const { balance, isSuccess: balanceRead } = useToken(wallet.address, campaign);
+  const { balance } = useToken(wallet.address, campaign);
   const { data: settledUpTo, isLoading: isReading } = useReadContract({
     ...campaignContract(campaign),
     functionName: "settledUpTo",
@@ -81,7 +81,7 @@ export function OrderTicket(props: OrderTicketProps) {
       maker: wallet.address,
       held: yourShares,
       supply: roundShares,
-      balance: wallet.address && balanceRead ? balance : undefined,
+      balance,
       orders,
     }
   );

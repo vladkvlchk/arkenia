@@ -88,8 +88,8 @@ describe("checkOrder to buy", () => {
     expect(check("bid", "0.5", "", limits).max).toBe(100);
   });
 
-  it("does not hold a bid to what has not been read yet", () => {
-    expect(check("bid", "1", "60", { balance: undefined, supply: undefined })).toMatchObject({ valid: true, max: undefined });
+  it("does not hold a bid to a balance that has not been read yet", () => {
+    expect(check("bid", "1", "60", { balance: undefined })).toMatchObject({ valid: true, max: 9500 });
   });
 
   // Without a wallet nobody knows what they have. The button asks for one.

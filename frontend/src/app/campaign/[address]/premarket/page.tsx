@@ -7,6 +7,7 @@ import {
   Breadcrumbs,
   Button,
   EmptyState,
+  Figure,
   LoadError,
   Page,
   PageHeader,
@@ -44,14 +45,13 @@ export default function PremarketPage() {
 
   const { campaign, isLoading, isError, retry } = useCampaignView(address);
   const currentRound = campaign?.cohortCount ?? 0;
-  const { cohorts: rounds } = useCohortsView(address, wallet.address, BigInt(currentRound));
+  const { cohorts: rounds, ...roundsQ } = useCohortsView(address, wallet.address, BigInt(currentRound));
   const [chosen, setChosen] = useState<number>();
   const round = chosen ?? currentRound; // the newest one to begin with
-  const shares = rounds.find((r) => r.index === round);
-  const yourShares = shares?.yourShares ?? 0;
+  const shares = rounds?.find((r) => r.index === round);
 
   const { orders, book, lastPrice, trades, onCancelled, onTaken } = useLiveOrders(address, round);
-  const { take, dialog } = useTakeOrder({ campaign: address, yourShares, onTaken });
+  const { take, dialog } = useTakeOrder({ campaign: address, yourShares: shares?.yourShares, onTaken });
   const [side, setSide] = useState<OrderSide>("bid");
   const [pick, setPick] = useState<{ price: number }>();
 
@@ -65,7 +65,8 @@ export default function PremarketPage() {
 
   const { name, coverUrl } = campaign;
   const isMine = (maker: string) => maker.toLowerCase() === wallet.address?.toLowerCase();
-  const price = (value?: number) => (value === undefined ? <span className="text-ink-faint">—</span> : fmtPrice(value));
+  const unknown = <Figure zero>—</Figure>;
+  const price = (value?: number) => (value === undefined ? unknown : fmtPrice(value));
 
   return (
     <Page>
@@ -103,7 +104,7 @@ export default function PremarketPage() {
               <Stat label="Last price" value={price(lastPrice)} />
               <Stat label="Best bid" value={price(book.bids[0]?.price)} />
               <Stat label="Best ask" value={price(book.asks[0]?.price)} />
-              <Stat label="Your shares" value={fmtMoney(yourShares)} />
+              <Stat label="Your shares" value={shares && wallet.address ? fmtMoney(shares.yourShares) : unknown} />
             </>
           )
         }
@@ -151,17 +152,23 @@ export default function PremarketPage() {
               </TabsList>
               {/* One form for both: what was typed stays when the side changes. */}
               <TabsContent value={side} className="mt-4">
-                <OrderTicket
-                  campaign={address}
-                  side={side}
-                  round={round}
-                  currentRound={currentRound}
-                  yourShares={yourShares}
-                  roundShares={shares?.totalShares}
-                  orders={orders}
-                  pick={pick}
-                  onTake={take}
-                />
+                {shares ? (
+                  <OrderTicket
+                    campaign={address}
+                    side={side}
+                    round={round}
+                    currentRound={currentRound}
+                    yourShares={shares.yourShares}
+                    roundShares={shares.totalShares}
+                    orders={orders}
+                    pick={pick}
+                    onTake={take}
+                  />
+                ) : roundsQ.isError ? (
+                  <LoadError onRetry={() => void roundsQ.refetch()} />
+                ) : (
+                  <Skeleton className="h-[350px] rounded-xl" />
+                )}
               </TabsContent>
             </Tabs>
           </Section>

@@ -28,7 +28,7 @@ vi.mock("wagmi", async (original) => ({
 const CAMPAIGN = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
 const dialog = () => within(screen.getByRole("dialog"));
 
-async function review(amount: string, refundable = 500) {
+async function review(amount: string, refundable?: number) {
   const user = userEvent.setup();
   render(<RefundTicket address={CAMPAIGN} campaignName="Aurora Compute" refundable={refundable} />, {
     wrapper: ToastProvider,
@@ -55,15 +55,24 @@ describe("RefundTicket", () => {
 
   it("asks for a wallet first, and claims nothing about its balance until then", async () => {
     status = "disconnected";
-    await review("100", 0);
+    await review("100");
 
     expect(connect).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText(/Refundable:/)).not.toBeInTheDocument();
   });
 
+  // The contract knows the limit too. Money must not be out of reach because this page cannot read it.
+  it("lets a refund through while the network does not say how much there is", async () => {
+    const user = await review("100");
+    expect(dialog().getByText("Refundable balance").parentElement).toHaveTextContent("Refundable balance—");
+    await user.click(dialog().getByRole("button", { name: "Confirm refund" }));
+
+    expect(refund).toHaveBeenCalledWith(100_000_000n);
+  });
+
   it("sends the amount in base units", async () => {
-    const user = await review("125.25");
+    const user = await review("125.25", 500);
     expect(refund).not.toHaveBeenCalled();
     await user.click(dialog().getByRole("button", { name: "Confirm refund" }));
 
@@ -73,7 +82,7 @@ describe("RefundTicket", () => {
 
   // The amount can be changed in the window too, past the check that opened it.
   it("holds to the limit in the window", async () => {
-    const user = await review("100");
+    const user = await review("100", 500);
     await user.type(dialog().getByLabelText("Amount to refund"), "0");
 
     expect(dialog().getByRole("alert")).toHaveTextContent("Your refundable balance is 500");
@@ -83,7 +92,7 @@ describe("RefundTicket", () => {
 
   it("keeps the amount when it is declined", async () => {
     refund.mockRejectedValue(new Error("User rejected the request"));
-    const user = await review("125");
+    const user = await review("125", 500);
     await user.click(dialog().getByRole("button", { name: "Confirm refund" }));
 
     expect(await screen.findByText("Refund cancelled")).toBeInTheDocument();

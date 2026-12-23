@@ -1,9 +1,9 @@
 "use client";
 
-import { useReadContract, useReadContracts, useWriteContract } from "wagmi";
-import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError } from "viem";
+import { useReadContract, useWriteContract } from "wagmi";
 import { campaignContract, factoryContract, tokenContract } from "../contracts";
 import { activeChain } from "../config";
+import { isNotThere, useReads } from "./reads";
 
 type Addr = `0x${string}`;
 
@@ -32,93 +32,62 @@ export interface CampaignSummary {
   poolTotal: bigint;
   currentCohort: bigint;
   totalShares: bigint;
-  rewardReserves: bigint;
 }
 
 /** Core campaign state in one multicall. */
 export function useCampaignSummary(campaign?: Addr) {
-  const c = campaign ? campaignContract(campaign) : undefined;
-  const { data, ...rest } = useReadContracts({
-    query: { enabled: !!campaign },
-    contracts: c
+  const c = campaign && campaignContract(campaign);
+  const { data, error, ...rest } = useReads(
+    c
       ? [
           { ...c, functionName: "creator" },
           { ...c, functionName: "token" },
           { ...c, functionName: "poolTotal" },
           { ...c, functionName: "currentCohort" },
           { ...c, functionName: "totalShares" },
-          { ...c, functionName: "rewardReserves" },
           { ...c, functionName: "poolClosed" },
         ]
-      : [],
-  });
+      : []
+  );
   const summary: CampaignSummary | undefined = data && {
-    creator: data[0]?.result as Addr,
-    token: data[1]?.result as Addr,
-    poolTotal: (data[2]?.result as bigint) ?? 0n,
-    currentCohort: (data[3]?.result as bigint) ?? 0n,
-    totalShares: (data[4]?.result as bigint) ?? 0n,
-    rewardReserves: (data[5]?.result as bigint) ?? 0n,
-    poolClosed: (data[6]?.result as boolean) ?? false,
+    creator: data[0] as Addr,
+    token: data[1] as Addr,
+    poolTotal: data[2] as bigint,
+    currentCohort: data[3] as bigint,
+    totalShares: data[4] as bigint,
+    poolClosed: data[5] as boolean,
   };
-  return { summary, isMissing: isNotThere(data?.[0]?.error), ...rest };
-}
-
-/** The network has answered, and there is no campaign at this address. No answer at all is something else. */
-function isNotThere(error: unknown): boolean {
-  if (!(error instanceof BaseError)) return false;
-  const answer = (e: unknown) => e instanceof ContractFunctionZeroDataError || e instanceof ContractFunctionRevertedError;
-  return error.walk(answer) !== null;
-}
-
-export interface MyPosition {
-  refundable: bigint;
-  pendingReward: bigint;
-  /** shares held per cohort, index i => cohort (i+1) */
-  cohortShares: bigint[];
-}
-
-/** A believer's position: refundable pool balance, claimable reward, and per-cohort shares. */
-export function useMyPosition(campaign?: Addr, user?: Addr, currentCohort = 0n) {
-  const c = campaign ? campaignContract(campaign) : undefined;
-  const cohortIds = Array.from({ length: Number(currentCohort) }, (_, i) => BigInt(i + 1));
-  // Dynamic heterogeneous multicall (fixed calls + a mapped list): wagmi's strict tuple typing
-  // can't narrow this, so we cast the contracts array and the results (standard pattern).
-  const contracts = c && user
-    ? [
-        { ...c, functionName: "refundableOf", args: [user] },
-        { ...c, functionName: "pendingRewardOf", args: [user, cohortIds] },
-        ...cohortIds.map((n) => ({ ...c, functionName: "cohortSharesOf", args: [user, n] })),
-      ]
-    : [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, ...rest } = useReadContracts({ query: { enabled: !!campaign && !!user }, contracts: contracts as any });
-  const results = data as ({ result?: unknown } | undefined)[] | undefined;
-  const position: MyPosition | undefined = results && {
-    refundable: (results[0]?.result as bigint) ?? 0n,
-    pendingReward: (results[1]?.result as bigint) ?? 0n,
-    cohortShares: results.slice(2).map((d) => (d?.result as bigint) ?? 0n),
+  return {
+    summary,
+    /** The network has answered, and there is no campaign at this address. */
+    isMissing: isNotThere(error),
+    ...rest,
   };
-  return { position, ...rest };
 }
 
-/** Token balance, decimals, and (optional) allowance for a spender. */
+/** What an account can take back from the pool of a campaign, 1:1. Undefined until the network has said it. */
+export function useRefundable(campaign?: Addr, user?: Addr): bigint | undefined {
+  const { data } = useReads(
+    campaign && user ? [{ ...campaignContract(campaign), functionName: "refundableOf", args: [user] }] : []
+  );
+  return data?.[0] as bigint | undefined;
+}
+
+/** What an account has of the token, and how much of it the spender may take. */
 export function useToken(user?: Addr, spender?: Addr) {
-  const { data, ...rest } = useReadContracts({
-    query: { enabled: !!user },
-    contracts: user
+  const { data } = useReads(
+    user
       ? [
           { ...tokenContract, functionName: "balanceOf", args: [user] },
-          { ...tokenContract, functionName: "decimals" },
           { ...tokenContract, functionName: "allowance", args: [user, spender ?? user] },
         ]
-      : [],
-  });
+      : []
+  );
   return {
-    balance: (data?.[0]?.result as bigint) ?? 0n,
-    decimals: (data?.[1]?.result as number) ?? 6,
-    allowance: (data?.[2]?.result as bigint) ?? 0n,
-    ...rest,
+    /** Undefined until the network has said it. */
+    balance: data?.[0] as bigint | undefined,
+    /** Nothing until then: to approve once too often does no harm. */
+    allowance: (data?.[1] as bigint | undefined) ?? 0n,
   };
 }
 

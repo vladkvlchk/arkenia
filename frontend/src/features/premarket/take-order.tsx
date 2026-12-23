@@ -14,8 +14,8 @@ import { fillable } from "./signed-order";
 
 interface TakeOrderProps {
   campaign: `0x${string}`;
-  /** Viewer's shares in this round: the most that can be sold to a bid. */
-  yourShares: number;
+  /** Viewer's shares in this round: the most that can be sold to a bid. Undefined until the network has said it. */
+  yourShares?: number;
   /** After the fill is confirmed. The list of orders does not know of it yet. */
   onTaken: (orderId: string, shares: number) => void;
 }
@@ -54,12 +54,12 @@ function TakeDialog({ tx, campaign, order, yourShares, onTaken }: TakeOrderProps
   const cost = buying ? (base * paid + wanted - 1n) / wanted : (base * paid) / wanted;
   const balance = tokenBalance === undefined ? undefined : parseUnits(toAmountString(tokenBalance), 6);
   const affordable = balance === undefined ? remaining : Number(formatUnits((balance * wanted) / paid, 6));
-  const most = Math.min(remaining, buying ? affordable : yourShares);
+  const most = Math.min(remaining, buying ? affordable : yourShares ?? remaining);
 
   let error: string | undefined;
   if (shares > remaining) {
     error = `Only ${fmtCount(remaining, "share")} ${remaining === 1 ? "remains" : "remain"} in this order`;
-  } else if (!buying && shares > yourShares) {
+  } else if (!buying && yourShares !== undefined && shares > yourShares) {
     error = `You hold ${fmtCount(yourShares, "share")} in this round`;
   } else if (buying && balance !== undefined && cost > balance) {
     error = `You have only ${fmtMoney(tokenBalance!)} ${TOKEN_SYMBOL}`;

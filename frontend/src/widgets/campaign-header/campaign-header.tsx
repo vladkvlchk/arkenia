@@ -38,7 +38,10 @@ export function CampaignHeader({ campaign }: { campaign: Campaign }) {
             <Stat label="Total deposited" value={fmtMoney(campaign.totalDeposited)} />
             <Stat label="Refundable" value={fmtMoney(campaign.poolBalance)} />
             <Stat label="Sent to work" value={fmtMoney(campaign.totalWithdrawn)} />
-            <Stat label="Profit returned" value={fmtMoney(campaign.totalReturned)} />
+            <Stat
+              label="Profit returned"
+              value={campaign.totalReturned === undefined ? "—" : fmtMoney(campaign.totalReturned)}
+            />
             <Stat label="Investors" value={campaign.believers === undefined ? "—" : fmtNum(campaign.believers)} />
           </>
         }

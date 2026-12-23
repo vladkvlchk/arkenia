@@ -7,7 +7,7 @@ import { RefundTicket } from "./refund-ticket";
 interface InvestPanelProps {
   address: `0x${string}`;
   campaignName: string;
-  refundable: number;
+  refundable?: number;
   closed: boolean;
   /** The ticket for shares, from the premarket. */
   sell: React.ReactNode;

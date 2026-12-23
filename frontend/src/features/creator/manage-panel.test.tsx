@@ -4,7 +4,7 @@ import { maxUint256 } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import { TOKEN_SYMBOL } from "@/shared/config";
-import type { Campaign, Cohort } from "@/entities/campaign";
+import type { Campaign } from "@/entities/campaign";
 import { ManagePanel } from "./manage-panel";
 
 /**
@@ -54,21 +54,11 @@ const campaign: Campaign = {
   createdAt: "2026-03-12T10:00:00.000Z",
 };
 
-const rounds = [1, 2].map((index): Cohort => ({
-  campaignAddress: ADDRESS,
-  index,
-  formedAt: "2026-04-01T10:00:00.000Z",
-  totalShares: 200,
-  returned: 30,
-  yourShares: 0,
-  yourClaimable: 0,
-}));
-
 const dialog = () => within(screen.getByRole("dialog"));
 
-async function openPanel(tab?: string, held = rounds) {
+async function openPanel(tab?: string, cohortCount = 2) {
   const user = userEvent.setup();
-  render(<ManagePanel campaign={campaign} rounds={held} />, { wrapper: ToastProvider });
+  render(<ManagePanel campaign={{ ...campaign, cohortCount }} />, { wrapper: ToastProvider });
   if (tab) await user.click(screen.getByRole("tab", { name: tab }));
   return user;
 }
@@ -131,7 +121,7 @@ describe("ManagePanel, returning profit", () => {
     user.click(screen.getByRole("button", { name: "Return funds" }));
 
   it("has nobody to pay before money was sent to work", async () => {
-    await openPanel("Return funds", []);
+    await openPanel("Return funds", 0);
 
     expect(screen.getByText(/There is none yet: send money to work first/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
