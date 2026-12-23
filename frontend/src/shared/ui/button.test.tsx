@@ -83,6 +83,24 @@ describe("Button", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  /** What stands beside the main button of a form ("Cancel", "Switch network") must never do what that one does. */
+  it("sends a form only when it is told to", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Button>Cancel</Button>
+        <Button type="submit">Save</Button>
+      </form>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a caller className alongside the variant classes", () => {
     render(<Button className="w-full">Deposit</Button>);
 

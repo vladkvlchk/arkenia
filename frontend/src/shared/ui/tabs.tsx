@@ -21,9 +21,10 @@ export const TabsList = forwardRef<React.ElementRef<typeof TabsPrimitive.List>, 
       <TabsPrimitive.List
         ref={ref}
         className={cn(
-          variant === "underline" && "flex gap-5 border-b border-line",
-          variant === "segmented" &&
-            "inline-flex items-center gap-0.5 rounded-md border border-line bg-surface-2 p-0.5",
+          // The line is a shadow, so the mark of the open tab can lie on it. On a phone the row scrolls.
+          variant === "underline" &&
+            "flex gap-4 overflow-x-auto sm:gap-7 shadow-[inset_0_-1px_0_hsl(var(--line))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          variant === "segmented" && "inline-flex h-[34px] items-stretch rounded-md bg-surface p-1",
           className
         )}
         {...props}
@@ -42,11 +43,12 @@ export const TabsTrigger = forwardRef<
     <TabsPrimitive.Trigger
       ref={ref}
       className={cn(
-        "transition-colors duration-150",
+        "shrink-0 whitespace-nowrap text-ink-subtle transition-colors duration-150 hover:text-ink",
+        "disabled:pointer-events-none disabled:text-ink-faint data-[state=active]:text-ink",
         variant === "underline" &&
-          "-mb-px border-b-2 border-transparent pb-2.5 text-sm font-medium text-ink-muted hover:text-ink data-[state=active]:border-ink data-[state=active]:text-ink",
+          "border-b-2 border-transparent pb-3 text-[15px] leading-[22px] focus-visible:-outline-offset-2 data-[state=active]:border-ink sm:text-tab",
         variant === "segmented" &&
-          "h-8 rounded-[6px] px-3 text-[13px] font-medium text-ink-muted hover:text-ink data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:shadow-xs",
+          "rounded-sm px-3 text-sm leading-none tracking-[-0.01em] data-[state=active]:bg-surface-2",
         className
       )}
       {...props}

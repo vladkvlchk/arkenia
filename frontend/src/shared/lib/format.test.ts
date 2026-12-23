@@ -5,8 +5,10 @@ import {
   fmtDate,
   fmtDateTime,
   fmtDateTimeYear,
+  fmtDayMonth,
+  fmtMoney,
   fmtNum,
-  fmtPct,
+  fmtPrice,
   sumTokens,
   truncateAddress,
 } from "./format";
@@ -70,6 +72,50 @@ describe("fmtAmount", () => {
   });
 });
 
+describe("fmtMoney", () => {
+  it.each([
+    [0, "0"],
+    [1250, "1 250"],
+    [33.333333, "33.33"],
+    [1184.3, "1 184.30"],
+  ])("writes %s as %s", (value, expected) => {
+    expect(fmtMoney(value)).toBe(expected.replace(" ", NBSP));
+  });
+
+  // A balance of 99.999 that reads "100" is money that cannot be moved: the transaction would revert.
+  it("never shows more than there is", () => {
+    expect(fmtMoney(99.999999)).toBe("99.99");
+    expect(fmtMoney(9.999999)).toBe("9.99");
+  });
+
+  // 1.15 is 1.1499999999999999 in binary. Cutting that off would show a cent less than there is.
+  it("does not lose a cent to the way computers keep fractions", () => {
+    expect(fmtMoney(1.15)).toBe("1.15");
+    expect(fmtMoney(4.35)).toBe("4.35");
+    expect(fmtMoney(8.29)).toBe("8.29");
+  });
+
+  it("does not call something nothing", () => {
+    expect(fmtMoney(0.000001)).toBe("<0.01");
+  });
+
+  it("renders zero rather than a broken string on non-finite input", () => {
+    expect(fmtMoney(NaN)).toBe("0");
+  });
+});
+
+describe("fmtPrice", () => {
+  it.each([
+    [1, "1.00"],
+    [1.05, "1.05"],
+    [1.0375, "1.0375"],
+    [0.955, "0.955"],
+    [10, "10.00"],
+  ])("writes %s as %s", (value, expected) => {
+    expect(fmtPrice(value)).toBe(expected);
+  });
+});
+
 describe("sumTokens", () => {
   /**
    * The case that put "1 319.9999990000001 tUSDC" in the profile's headline
@@ -112,14 +158,6 @@ describe("fmtCount", () => {
 
   it("groups thousands like any other figure", () => {
     expect(fmtCount(1204, "believer")).toBe(`1${NBSP}204 believers`);
-  });
-});
-
-describe("fmtPct", () => {
-  it("converts a fraction to a percentage", () => {
-    expect(fmtPct(0.0521)).toBe("5.21%");
-    expect(fmtPct(1)).toBe("100.00%");
-    expect(fmtPct(0.5, 0)).toBe("50%");
   });
 });
 
@@ -174,6 +212,16 @@ describe("fmtDateTime", () => {
 
   it("renders a placeholder for a missing date", () => {
     expect(fmtDateTime("")).toBe("—");
+  });
+});
+
+describe("fmtDayMonth", () => {
+  it("renders day and month where there is little room", () => {
+    expect(fmtDayMonth("2026-03-12T14:03:00.000Z")).toBe("12 Mar");
+  });
+
+  it("renders a placeholder for a missing date", () => {
+    expect(fmtDayMonth("")).toBe("—");
   });
 });
 

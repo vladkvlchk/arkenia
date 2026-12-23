@@ -1,69 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Sun, Moon, Monitor } from "lucide-react";
+import { cn } from "@/shared/lib/cn";
+import { useTheme, type ThemeMode } from "@/shared/lib/theme";
+import { Display, Moon, Sun, type Icon } from "./icons";
 
-type Mode = "light" | "dark" | "system";
-const KEY = "arkenia:theme";
-
-function applyMode(mode: Mode) {
-  const dark =
-    mode === "dark" ||
-    (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.classList.toggle("dark", dark);
-}
-
-const OPTIONS: ReadonlyArray<[Mode, typeof Sun, string]> = [
-  ["light", Sun, "Light"],
-  ["dark", Moon, "Dark"],
-  ["system", Monitor, "System"],
+const OPTIONS: { mode: ThemeMode; label: string; Icon: Icon }[] = [
+  { mode: "light", label: "Light", Icon: Sun },
+  { mode: "dark", label: "Dark", Icon: Moon },
+  { mode: "system", label: "System", Icon: Display },
 ];
 
-/** Light / Dark / System theme control. The pre-paint class is set by the script in layout.tsx. */
-export function ThemeSwitcher() {
-  const [mode, setMode] = useState<Mode>("system");
-
-  useEffect(() => {
-    setMode(((localStorage.getItem(KEY) as Mode) || "system"));
-  }, []);
-
-  useEffect(() => {
-    applyMode(mode);
-    if (mode !== "system") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => applyMode("system");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [mode]);
-
-  function choose(m: Mode) {
-    try {
-      localStorage.setItem(KEY, m);
-    } catch {
-      /* private mode — just won't persist */
-    }
-    setMode(m);
-  }
+/** Light, dark, or whatever the device is set to. `compact` leaves only the icons. */
+export function ThemeSwitcher({ compact }: { compact?: boolean }) {
+  const { mode: chosen, choose } = useTheme();
 
   return (
     <div
-      className="inline-flex items-center gap-0.5 rounded-md border border-line p-0.5"
       role="group"
       aria-label="Color theme"
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-md p-0.5",
+        compact ? "flex-row-reverse rounded-lg bg-surface p-[3px] shadow-soft dark:bg-surface-2" : "border border-line"
+      )}
     >
-      {OPTIONS.map(([m, Icon, label]) => (
+      {OPTIONS.map(({ mode, label, Icon }) => (
         <button
-          key={m}
+          key={mode}
           type="button"
-          onClick={() => choose(m)}
-          aria-pressed={mode === m}
+          onClick={() => choose(mode)}
+          aria-pressed={mode === chosen}
+          aria-label={label}
           title={label}
-          className={`inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs transition-colors ${
-            mode === m ? "bg-accent text-accent-on" : "text-ink-muted hover:text-ink"
-          }`}
+          className={cn(
+            "inline-flex h-7 items-center gap-1.5 text-xs transition-colors duration-150",
+            compact ? "w-7 justify-center rounded-md" : "rounded px-2",
+            mode !== chosen && "text-ink-muted hover:text-ink",
+            mode === chosen && (compact ? "bg-surface-2 text-ink dark:bg-surface" : "bg-accent text-accent-on")
+          )}
         >
-          <Icon className="h-3.5 w-3.5" aria-hidden />
-          <span className="hidden sm:inline">{label}</span>
+          <Icon className={cn(!compact && "h-3.5 w-3.5")} />
+          {!compact && <span className="hidden sm:inline">{label}</span>}
         </button>
       ))}
     </div>

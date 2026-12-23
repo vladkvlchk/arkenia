@@ -86,7 +86,7 @@ describe("NumberInput Max action", () => {
   it("fills the field with the full balance", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<NumberInput label="Amount" value="" onChange={onChange} balance={1250.5} />);
+    render(<NumberInput label="Amount" value="" onChange={onChange} max={1250.5} />);
 
     await user.click(screen.getByRole("button", { name: "Max" }));
 
@@ -102,7 +102,7 @@ describe("NumberInput Max action", () => {
   it("never emits more precision than the token carries", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<NumberInput label="Amount" value="" onChange={onChange} balance={1.9999999} />);
+    render(<NumberInput label="Amount" value="" onChange={onChange} max={1.9999999} />);
 
     await user.click(screen.getByRole("button", { name: "Max" }));
 
@@ -112,7 +112,7 @@ describe("NumberInput Max action", () => {
   it("never emits exponential notation for a large balance", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<NumberInput label="Amount" value="" onChange={onChange} balance={1e21} />);
+    render(<NumberInput label="Amount" value="" onChange={onChange} max={1e21} />);
 
     await user.click(screen.getByRole("button", { name: "Max" }));
 
@@ -128,7 +128,7 @@ describe("NumberInput Max action", () => {
   it("does nothing while the field is disabled", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<NumberInput label="Amount" value="" onChange={onChange} balance={100} disabled />);
+    render(<NumberInput label="Amount" value="" onChange={onChange} max={100} disabled />);
 
     await user.click(screen.getByRole("button", { name: "Max" }));
 
@@ -153,29 +153,20 @@ describe("NumberInput accessibility", () => {
     expect(input).toHaveAttribute("aria-describedby", alert.id);
   });
 
-  it("shows the balance in the label row", () => {
-    render(<NumberInput label="Amount" value="" onChange={vi.fn()} balance={1234.5} />);
+  it("says beside Max what it is made of", () => {
+    render(<NumberInput label="Amount" value="" onChange={vi.fn()} max={1234.5} note="Balance: 1 234.50 USDC" />);
 
-    // fmtAmount emits non-breaking spaces, so match on normalised whitespace.
-    expect(
-      screen.getByText((text) => text.replace(/\s/g, " ") === "Balance 1 234.50")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Balance: 1 234.50 USDC")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Max" })).toHaveLength(1);
   });
 
-  // Two decimals suit money, not shares: a holder of 9.999999 shares would read 10.00 and
-  // then fail to sell 10.
-  it("can show every digit of the balance", () => {
-    render(
-      <NumberInput
-        label="Shares"
-        value=""
-        onChange={vi.fn()}
-        balance={9.999999}
-        balanceLabel="You hold"
-        balancePrecision="auto"
-      />
-    );
+  it("puts a hint in the place of an error, never beside it", () => {
+    const { rerender } = render(<NumberInput label="Amount" value="5" onChange={vi.fn()} hint="At least 1" />);
+    expect(screen.getByText("At least 1")).toBeInTheDocument();
 
-    expect(screen.getByText("You hold 9.999999")).toBeInTheDocument();
+    rerender(<NumberInput label="Amount" value="5" onChange={vi.fn()} hint="At least 1" error="Too much" />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Too much");
+    expect(screen.queryByText("At least 1")).not.toBeInTheDocument();
   });
 });

@@ -4,53 +4,18 @@ interface StatProps extends React.HTMLAttributes<HTMLDivElement> {
   label: string;
   /** Preformatted value. */
   value: React.ReactNode;
-  /** Small unit suffix, e.g. "tUSDC". */
-  unit?: string;
-  /** Signed delta, e.g. +4.2 renders green, -1.3 renders red. */
-  delta?: number;
-  deltaSuffix?: string;
-  subtext?: React.ReactNode;
-  size?: "sm" | "md" | "lg";
 }
 
-const valueSize = {
-  sm: "text-lg leading-6",
-  md: "text-2xl leading-8",
-  lg: "text-[28px] leading-9",
-} as const;
+/** A row of figures at the top of a page. They wrap where there is no room for all. */
+export function Stats({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("flex flex-wrap gap-x-9 gap-y-4", className)} {...props} />;
+}
 
-/** Numeric hierarchy: quiet label, big figure, muted unit. */
-export function Stat({
-  label,
-  value,
-  unit,
-  delta,
-  deltaSuffix = "%",
-  subtext,
-  size = "md",
-  className,
-  ...props
-}: StatProps) {
+export function Stat({ label, value, className, ...props }: StatProps) {
   return (
     <div className={cn("min-w-0", className)} {...props}>
-      <div className="t-label">{label}</div>
-      <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
-        <span className={cn("font-medium text-ink", valueSize[size])}>{value}</span>
-        {unit && <span className="text-[13px] text-ink-subtle">{unit}</span>}
-        {delta !== undefined && (
-          <span
-            className={cn(
-              "text-xs font-medium",
-              delta >= 0 ? "text-success" : "text-danger"
-            )}
-          >
-            {delta >= 0 ? "+" : "−"}
-            {Math.abs(delta)}
-            {deltaSuffix}
-          </span>
-        )}
-      </div>
-      {subtext && <div className="mt-1 text-xs text-ink-subtle">{subtext}</div>}
+      <div className="whitespace-nowrap text-xs leading-[15.6px] text-ink-subtle">{label}</div>
+      <div className="mt-1.5 whitespace-nowrap text-lead text-ink">{value}</div>
     </div>
   );
 }

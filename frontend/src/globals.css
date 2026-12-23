@@ -3,93 +3,114 @@
 @tailwind utilities;
 
 /*
- * Arkenia theme — "Marble": cool heavenly near-white paper, near-black ink, black is the
- * action colour (--accent = ink). Monochrome + editorial; depth via hairlines + tonal steps,
- * never shadows. Light + a considered dark reverse. See DESIGN.md.
+ * Arkenia in platinum and charcoal, the other way round at night. The only colours are the three that say how
+ * something went: done, careful, failed. Money has none: it is grey while it waits, black at work and an empty
+ * ring once it is back. The light values are those of the UI kit in Figma, the dark ones follow from them.
  */
 @layer base {
   :root {
-    --bg: 216 24% 99%;
+    --bg: 0 0% 95%;
     --surface: 0 0% 100%;
-    --surface-2: 216 20% 96.5%;
-    --ink: 216 14% 10%;
-    --ink-muted: 216 8% 32%;
-    --ink-subtle: 216 7% 48%;
-    --ink-faint: 216 9% 66%;
-    --line: 216 18% 90%;
-    --line-strong: 216 15% 82%;
+    --surface-2: 0 0% 95%;
 
-    /* Black is the action colour */
-    --accent: 216 14% 10%;
-    --accent-hover: 216 10% 22%;
-    --accent-soft: 216 20% 96.5%;
-    --accent-on: 210 30% 99%;
+    --ink: 0 0% 15.3%;
+    --ink-muted: 0 0% 31.8%;
+    --ink-subtle: 0 0% 42.7%;
+    --ink-faint: 0 0% 64.3%;
 
-    /* Reserved sacred accent — verified/consecrated marks only, never decoration */
-    --gold: 40 58% 46%;
-    --gold-soft: 42 46% 92%;
+    --line: 0 0% 89.4%;
+    --line-strong: 0 0% 84.7%;
 
-    --success: 158 36% 30%;
-    --success-soft: 158 26% 93%;
-    --warning: 32 58% 34%;
-    --warning-soft: 36 52% 92%;
-    --danger: 4 56% 44%;
-    --danger-soft: 6 50% 94%;
-    --info: 214 46% 42%;
-    --info-soft: 214 42% 94%;
+    --accent: 0 0% 15.3%;
+    --accent-hover: 0 0% 24.3%;
+    --accent-on: 0 0% 99%;
 
-    --shadow-color: 216 14% 10%;
+    --pool: 0 0% 71.4%;
+
+    --success: 145.8 58.1% 29%;
+    --success-soft: 145.7 35% 92.2%;
+    --warning: 41.5 100% 26.1%;
+    --warning-soft: 45 84.6% 89.8%;
+    --danger: 3.5 60.2% 44.3%;
+    --danger-soft: 6 71.4% 94.5%;
+
+    --shadow-color: 0 0% 10%;
   }
 
   .dark {
-    --bg: 216 14% 7%;
-    --surface: 216 12% 10%;
-    --surface-2: 216 11% 13.5%;
-    --ink: 216 22% 93%;
-    --ink-muted: 216 9% 66%;
-    --ink-subtle: 216 8% 52%;
-    --ink-faint: 216 8% 40%;
-    --line: 216 9% 19%;
-    --line-strong: 216 9% 27%;
+    --bg: 0 0% 15.3%;
+    --surface: 0 0% 19%;
+    --surface-2: 0 0% 22.4%;
 
-    --accent: 216 22% 93%;
-    --accent-hover: 216 16% 85%;
-    --accent-soft: 216 11% 13.5%;
-    --accent-on: 216 14% 8%;
+    --ink: 0 0% 95%;
+    --ink-muted: 0 0% 74%;
+    --ink-subtle: 0 0% 61%;
+    --ink-faint: 0 0% 40.4%;
 
-    --gold: 42 55% 58%;
-    --gold-soft: 42 40% 14%;
+    --line: 0 0% 23%;
+    --line-strong: 0 0% 28.6%;
 
-    --success: 158 32% 56%;
-    --success-soft: 158 26% 14%;
-    --warning: 38 52% 58%;
-    --warning-soft: 38 34% 14%;
-    --danger: 6 58% 63%;
-    --danger-soft: 6 34% 15%;
-    --info: 214 52% 66%;
-    --info-soft: 214 34% 16%;
+    --accent: 0 0% 95%;
+    --accent-hover: 0 0% 83.5%;
+    --accent-on: 0 0% 15.3%;
 
-    --shadow-color: 216 20% 2%;
+    --pool: 0 0% 39%;
+
+    --success: 141.8 40.4% 55.9%;
+    --success-soft: 146 22% 23%;
+    --warning: 43 62% 64%;
+    --warning-soft: 42 28% 21%;
+    --danger: 5 74% 70%;
+    --danger-soft: 5 24% 25%;
+
+    --shadow-color: 0 0% 2%;
+  }
+
+  /* The window that connects a wallet is Privy's own. These are its names for our colours. It sets them on :root
+     later than we do, so the selector has to weigh more. */
+  html:root {
+    --privy-color-background: hsl(var(--surface));
+    --privy-color-background-2: hsl(var(--surface-2));
+    --privy-color-background-hover: hsl(var(--surface-2));
+    --privy-color-background-clicked: hsl(var(--surface-2));
+    --privy-color-foreground: hsl(var(--ink));
+    --privy-color-foreground-2: hsl(var(--ink-subtle));
+    --privy-color-foreground-3: hsl(var(--ink-subtle));
+    --privy-color-foreground-4: hsl(var(--line-strong));
+    --privy-color-foreground-accent: hsl(var(--accent-on));
+    --privy-color-accent: hsl(var(--accent));
+    --privy-color-accent-light: hsl(var(--accent-hover));
+    --privy-color-accent-hover: hsl(var(--accent-hover));
+    --privy-color-accent-dark: hsl(var(--accent-hover));
+    --privy-link-navigation-color: hsl(var(--ink));
+    --privy-color-border-default: hsl(var(--line));
+    --privy-color-border-hover: hsl(var(--line-strong));
+    --privy-color-border-focus: hsl(var(--ink));
+    --privy-color-icon-default: hsl(var(--ink));
+    --privy-color-icon-muted: hsl(var(--ink-subtle));
+    --privy-color-icon-subtle: hsl(var(--ink-subtle));
+    --privy-border-radius-md: 0.5rem;
+    --privy-border-radius-lg: 0.9375rem;
   }
 
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    /* A page pulled past its end shows what is behind it. */
+    background-color: hsl(var(--bg));
   }
 
   body {
     @apply bg-bg text-ink;
     font-family: var(--font-sans), system-ui, sans-serif;
-    /* Figures line up in columns. Hanken's digits do so anyway, the serif's only when asked. */
-    font-variant-numeric: tabular-nums;
   }
 
-  /* Editorial headlines are serif (the manuscript voice); card titles stay sans. */
+  /* Headlines are in the serif, and so are the titles of sections and windows. */
   h1,
   h2 {
     font-family: var(--font-serif), Georgia, serif;
-    font-weight: 400; /* the only one there is: browsers smear it into anything bolder */
+    font-weight: 400;
     letter-spacing: -0.01em;
   }
 
@@ -106,9 +127,9 @@
 }
 
 @layer components {
-  /* Names a figure, a column or a list. Quieter than what it names. */
+  /* Names a figure, a column or a field. Quieter than what it names. */
   .t-label {
-    @apply text-[13px] leading-5 text-ink-muted;
+    @apply text-meta text-ink-subtle;
   }
 }
 

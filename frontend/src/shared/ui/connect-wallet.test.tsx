@@ -60,30 +60,42 @@ describe("ConnectWallet", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("shows the truncated account and links to the profile once connected", () => {
+  async function openMenu(overrides: Partial<WalletView> = {}) {
+    const user = userEvent.setup();
+    render(<ConnectWallet wallet={wallet("connected", overrides)} />);
+    await user.click(screen.getByRole("button"));
+    return user;
+  }
+
+  it("shows the shortened account, and leads to the profile from its menu", async () => {
+    await openMenu();
+
+    expect(screen.getByRole("button", { name: /0x1234…5678/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/profile/me");
+  });
+
+  // A connected session whose address has not arrived yet still needs a menu to leave by.
+  it("falls back to a generic label when the address is missing", async () => {
+    const disconnect = vi.fn();
+    const user = await openMenu({ address: undefined, disconnect });
+
+    expect(screen.getByRole("button", { name: "Wallet" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Disconnect wallet" }));
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the ways to act on the account out of sight until the menu is opened", async () => {
     render(<ConnectWallet wallet={wallet("connected")} />);
 
-    expect(screen.getByRole("link", { name: /0x1234…5678/ })).toHaveAttribute(
-      "href",
-      "/profile/me"
-    );
+    expect(screen.queryByRole("button", { name: "Disconnect wallet" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  // A connected session whose address has not arrived yet still needs a usable
-  // link rather than an empty one.
-  it("falls back to a generic label when the address is missing", () => {
-    render(<ConnectWallet wallet={wallet("connected", { address: undefined })} />);
+  it("copies the whole address, not the shortened one", async () => {
+    const user = await openMenu();
 
-    expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
-  });
+    await user.click(screen.getByRole("button", { name: /^Copy address/ }));
 
-  it("disconnects from the icon control", async () => {
-    const user = userEvent.setup();
-    const disconnect = vi.fn();
-    render(<ConnectWallet wallet={wallet("connected", { disconnect })} />);
-
-    await user.click(screen.getByRole("button", { name: "Disconnect wallet" }));
-
-    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(await navigator.clipboard.readText()).toBe("0x1234567890abcdef1234567890abcdef12345678");
   });
 });
