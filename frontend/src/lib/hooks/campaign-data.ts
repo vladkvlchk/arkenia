@@ -154,11 +154,8 @@ export function useAllCampaigns() {
   // campaigns that are known to exist and could not be read.
   const found = own.length + chain.campaigns.length + indexed.length > 0;
   const isError = !isLoading && !found && (created.length > 0 || (Boolean(noChain) && !(API_ENABLED && apiQ.data)));
-  const retry = () => {
-    if (API_ENABLED) void apiQ.refetch();
-    void refetchCreated();
-    if (missing.length > 0) void chain.refetch();
-  };
+  const retry = () =>
+    Promise.all([API_ENABLED && apiQ.refetch(), refetchCreated(), missing.length > 0 && chain.refetch()]);
 
   return {
     campaigns: isLoading
@@ -225,14 +222,11 @@ export function useCampaignView(address?: Addr) {
     isLoading: isAsking,
     /** Nobody has answered. Without this it would look as if there were no such campaign. */
     isError: !campaign && !isAsking && !isMissing && isAddress(address ?? ""),
-    retry: () => {
-      void refetch();
-      if (API_ENABLED) void apiQ.refetch();
-    },
+    retry: () => Promise.all([refetch(), API_ENABLED && apiQ.refetch()]),
     /** What the server holds, for a change to start from. */
     stored,
     /** The server has answered, and nobody has named this campaign. */
-    isUnnamed: metaQ.isSuccess && !stored,
+    isUnnamed: metaQ.data !== undefined && !stored,
   };
 }
 

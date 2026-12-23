@@ -44,7 +44,7 @@ export function useLiveOrders(campaign: `0x${string}`, round: number) {
     /** Undefined until the server has told about this round. */
     market: data && orders && { orders, book, lastPrice: data.book.lastPrice, trades: data.trades },
     isLoading,
-    refetch: () => void refetch(),
+    refetch,
     onCancelled,
     onTaken(id: string, shares: number) {
       const before = orders?.find((o) => o.id === id)?.remaining ?? 0;

@@ -1,7 +1,9 @@
 "use client";
 
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useReadContracts } from "wagmi";
 import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError } from "viem";
+import { toAnswer } from "./answer";
 
 /**
  * Several reads of the chain as one question, with all of the answers or none.
@@ -11,14 +13,14 @@ import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError
  * are new ones, and `data` is undefined until there are any.
  */
 export function useReads(contracts: readonly unknown[]) {
-  const { data, ...rest } = useReadContracts({
+  const query = useReadContracts({
     allowFailure: false,
     // They are put together from lists, and wagmi wants to know the type of each one beforehand.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     contracts: contracts as any,
     query: { enabled: contracts.length > 0, retry: (count, error) => count < 1 && !isNotThere(error) },
   });
-  return { data: data as readonly unknown[] | undefined, ...rest };
+  return toAnswer(query as UseQueryResult<readonly unknown[]>);
 }
 
 /** The network has answered, and no such contract is there. No answer at all is something else. */

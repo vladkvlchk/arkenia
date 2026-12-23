@@ -1,7 +1,8 @@
 "use client";
 
-import { useReadContract, useWriteContract } from "wagmi";
+import { useWriteContract } from "wagmi";
 import type { Cohort } from "@/entities/campaign";
+import { useLast } from "@/shared/lib/use-last";
 import { campaignContract, factoryContract, tokenContract } from "../contracts";
 import { activeChain } from "../config";
 import { isNotThere, useReads } from "./reads";
@@ -21,8 +22,8 @@ type Addr = `0x${string}`;
 
 /** All campaign clone addresses from the factory. */
 export function useCampaigns() {
-  const { data, ...rest } = useReadContract({ ...factoryContract, functionName: "getCampaigns" });
-  return { campaigns: ((data as readonly Addr[]) ?? []) as Addr[], ...rest };
+  const { data, ...rest } = useReads([{ ...factoryContract, functionName: "getCampaigns" }]);
+  return { campaigns: (data?.[0] as Addr[] | undefined) ?? [], ...rest };
 }
 
 export interface CampaignSummary {
@@ -58,10 +59,12 @@ export function useCampaignSummary(campaign?: Addr) {
     totalShares: data[4] as bigint,
     poolClosed: data[5] as boolean,
   };
+  // While the network is asked again, its last word stands.
+  const isThere = useLast(`${campaign}`, data ? true : isNotThere(error) ? false : undefined);
   return {
     summary,
     /** The network has answered, and there is no campaign at this address. */
-    isMissing: isNotThere(error),
+    isMissing: isThere === false,
     ...rest,
   };
 }

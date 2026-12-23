@@ -168,7 +168,7 @@ export default function PremarketPage() {
                     onTake={take}
                   />
                 ) : (
-                  <NotLoaded isLoading={!roundsQ.isError} onRetry={() => void roundsQ.refetch()} className="h-[350px]" />
+                  <NotLoaded isLoading={!roundsQ.isError} onRetry={roundsQ.refetch} className="h-[350px]" />
                 )}
               </TabsContent>
             </Tabs>

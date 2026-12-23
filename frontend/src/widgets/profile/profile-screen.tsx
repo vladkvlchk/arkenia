@@ -261,7 +261,7 @@ interface RowsProps<Row> {
   /** Undefined as long as nobody has given them. */
   rows?: Row[];
   isLoading: boolean;
-  refetch: () => void;
+  refetch: () => Promise<unknown>;
   /** In place of no rows at all. */
   empty: React.ReactNode;
   children: (rows: Row[]) => React.ReactNode;

@@ -48,6 +48,21 @@ describe("useCampaignSummary", () => {
     expect(isMissing(offline)).toBe(false);
     expect(isMissing(undefined)).toBe(false);
   });
+
+  // A campaign that has just been created is not on every node yet, so the question is asked again and again.
+  it("calls it missing until the network says something else", () => {
+    const { result, rerender } = renderHook(() => useCampaignSummary(CAMPAIGN));
+    const hear = (answer: { data?: unknown[]; error?: unknown }) => {
+      useReadContracts.mockReturnValue({ data: undefined, error: null, ...answer });
+      rerender();
+      return result.current.isMissing;
+    };
+
+    expect(hear({ error: getContractError(new AbiDecodingZeroDataError(), call) })).toBe(true);
+    expect(hear({})).toBe(true); // asked again, no answer yet
+    expect(hear({ error: new HttpRequestError({ url: "https://rpc.test" }) })).toBe(true);
+    expect(hear({ data: ["0x9999999999999999999999999999999999999999", CAMPAIGN, 0n, 0n, 0n, false] })).toBe(false);
+  });
 });
 
 /**

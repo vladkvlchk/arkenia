@@ -80,7 +80,8 @@ describe("useReads", () => {
     node.mockImplementation(isDown);
     await act(async () => void (await result.current.refetch()));
 
-    expect(result.current).toMatchObject({ data: [500n, 500n], isError: true });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toEqual([500n, 500n]);
   });
 
   // The answer is final: a page that waited for a second one would only be slower to say "not found".

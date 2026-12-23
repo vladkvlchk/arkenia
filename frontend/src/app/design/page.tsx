@@ -321,7 +321,7 @@ export default function DesignPage() {
             description="Deposit into a campaign, and it will be here."
             action={<Button>Browse campaigns</Button>}
           />
-          <LoadError onRetry={noop} />
+          <LoadError onRetry={() => new Promise((done) => setTimeout(done, 1500))} />
         </div>
       </Section>
     </Page>

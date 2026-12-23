@@ -65,7 +65,7 @@ export default function CampaignPage() {
 
   /** In place of what is made of the rounds. */
   const noRounds = (
-    <NotLoaded isLoading={!roundsQ.isError} onRetry={() => void roundsQ.refetch()} className="h-[280px]" />
+    <NotLoaded isLoading={!roundsQ.isError} onRetry={roundsQ.refetch} className="h-[280px]" />
   );
   const table = (step: number) => (
     <Section title="Funding rounds">
@@ -88,7 +88,7 @@ export default function CampaignPage() {
       <ActivityTable items={activity} step={step} atLeast={activity.length === ACTIVITY_LIMIT} />
     ) : (
       <Section title="Activity">
-        <NotLoaded isLoading={activityQ.isLoading} onRetry={() => void activityQ.refetch()} className="h-[280px]" />
+        <NotLoaded isLoading={activityQ.isLoading} onRetry={activityQ.refetch} className="h-[280px]" />
       </Section>
     );
 
