@@ -15,7 +15,7 @@ const answer = (...orders: ApiOrder[]) =>
   useApiOrderBook.mockReturnValue({ data: { orders, book: { bids: [], asks: [], lastPrice: 1.4 }, trades: [] } });
 
 const live = () => renderHook(() => useLiveOrders("0x1", 2));
-const left = ({ orders }: ReturnType<typeof useLiveOrders>) => orders.map((o) => [o.id, o.remaining]);
+const left = ({ market }: ReturnType<typeof useLiveOrders>) => market?.orders.map((o) => [o.id, o.remaining]);
 
 const ask = order({ id: "a", remaining: 60, filled: 40 });
 const bid = order({ id: "b", side: "bid", price: 1.2 });
@@ -25,20 +25,35 @@ beforeEach(() => answer(ask, bid));
 describe("useLiveOrders", () => {
   it("makes the book of the same orders as the lists", () => {
     answer(ask, order({ id: "c", remaining: 15 }), order({ id: "d", price: 1.4 }), bid, order({ id: "e", side: "bid", price: 1.3 }));
-    const { book, lastPrice } = live().result.current;
+    const { market } = live().result.current;
 
-    expect(book).toEqual({
+    expect(market?.book).toEqual({
       bids: [{ price: 1.3, size: 100 }, { price: 1.2, size: 100 }],
       // Two orders at one price are one level.
       asks: [{ price: 1.4, size: 100 }, { price: 1.5, size: 75 }],
     });
-    expect(lastPrice).toBe(1.4);
+    expect(market?.lastPrice).toBe(1.4);
   });
 
-  it("has nothing to show before the server has answered", () => {
-    useApiOrderBook.mockReturnValue({ data: undefined });
+  // 0.7 shares at 1.234567 are 0.864196 USDC, cut off, and that is 1.23456571 for each. Nobody has typed that.
+  it("gives the price that was typed, and not what is left of it in the total", () => {
+    answer(order({ id: "a", price: 1.14999999 }), order({ id: "c", price: 1.15 }));
+    const { market } = live().result.current;
 
-    expect(live().result.current).toMatchObject({ orders: [], trades: [], book: { bids: [], asks: [] } });
+    expect(market?.orders.map((o) => o.price)).toEqual([1.15, 1.15]);
+    expect(market?.book.asks).toEqual([{ price: 1.15, size: 200 }]);
+  });
+
+  /** "No orders yet" would be a statement about the market. Before the server has answered, nobody has made it. */
+  it("says nothing about the market before the server has", () => {
+    const refetch = vi.fn();
+    useApiOrderBook.mockReturnValue({ data: undefined, isLoading: true, refetch });
+    const { market, isLoading, refetch: ask } = live().result.current;
+    ask();
+
+    expect(market).toBeUndefined();
+    expect(isLoading).toBe(true);
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("asks nothing about a campaign without rounds", () => {
@@ -56,7 +71,7 @@ describe("useLiveOrders after a purchase", () => {
     expect(left(result.current)).toEqual([["a", 50], ["b", 100]]);
     act(() => result.current.onTaken("a", 20.4));
     expect(left(result.current)).toEqual([["a", 29.6], ["b", 100]]);
-    expect(result.current.book.asks).toEqual([{ price: 1.5, size: 29.6 }]);
+    expect(result.current.market?.book.asks).toEqual([{ price: 1.5, size: 29.6 }]);
   });
 
   it("leaves out an order that was taken whole", () => {

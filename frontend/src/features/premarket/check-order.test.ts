@@ -24,6 +24,12 @@ describe("checkOrder", () => {
     });
   });
 
+  // As floats, these are 114.99999999999999 and 8.049999999999999.
+  it("signs exactly the price that was typed", () => {
+    expect(check("ask", "1.15", "100")).toMatchObject({ usdcAmount: 115_000_000n, total: 115 });
+    expect(check("bid", "1.15", "7")).toMatchObject({ usdcAmount: 8_050_000n, total: 8.05 });
+  });
+
   it.each([
     ["", "100"],
     ["1.2", ""],

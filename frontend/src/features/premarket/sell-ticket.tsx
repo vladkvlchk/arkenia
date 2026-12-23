@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Card, Field, inputClasses, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui";
 import type { Cohort } from "@/entities/campaign";
 import { cn } from "@/shared/lib/cn";
@@ -8,6 +7,7 @@ import { fmtMoney } from "@/shared/lib/format";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { OrderTicket } from "./order-ticket";
 import { useLiveOrders } from "./use-live-orders";
+import { useRound } from "./use-round";
 import { useTakeOrder } from "./take-order";
 
 interface SellTicketProps {
@@ -19,10 +19,12 @@ interface SellTicketProps {
 export function SellTicket({ campaign, rounds }: SellTicketProps) {
   const connected = useWallet().status !== "disconnected";
   const held = rounds.filter((r) => r.yourShares > 0).reverse();
-  const [chosen, setChosen] = useState<number>();
-  const round = held.find((r) => r.index === chosen) ?? held[0];
+  const [chosen, choose] = useRound(held[0]?.index);
+  // The chosen one stays when its last share is sold: what is typed was meant for it, and not for the next in line.
+  const options = held.length > 0 ? rounds.filter((r) => held.includes(r) || r.index === chosen).reverse() : [];
+  const round = options.find((r) => r.index === chosen);
 
-  const { orders, onTaken } = useLiveOrders(campaign, round?.index ?? 0);
+  const { market, onTaken } = useLiveOrders(campaign, round?.index ?? 0);
   const { take, dialog } = useTakeOrder({ campaign, yourShares: round?.yourShares ?? 0, onTaken });
 
   return (
@@ -31,20 +33,18 @@ export function SellTicket({ campaign, rounds }: SellTicketProps) {
         <OrderTicket
           campaign={campaign}
           side="ask"
-          round={round.index}
-          currentRound={rounds.length}
-          yourShares={round.yourShares}
-          roundShares={round.totalShares}
-          orders={orders}
+          round={round}
+          rounds={rounds}
+          orders={market?.orders ?? []}
           onTake={take}
         >
           <Field label="Shares of" className="[&_label]:text-base">
-            <Select value={String(round.index)} onValueChange={(v) => setChosen(Number(v))}>
+            <Select value={String(round.index)} onValueChange={(v) => choose(Number(v))}>
               <SelectTrigger aria-label="Shares of" className={cn(inputClasses, "h-12 justify-between tracking-normal")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {held.map((r) => (
+                {options.map((r) => (
                   <SelectItem key={r.index} value={String(r.index)}>
                     Round {r.index}, {fmtMoney(r.yourShares)} {r.yourShares === 1 ? "share" : "shares"}
                   </SelectItem>

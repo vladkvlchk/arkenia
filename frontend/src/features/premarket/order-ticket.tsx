@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useReadContract } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Card, Notice, NumberInput, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
 import { TransactionDialog, useApproval, useTransaction, type Step } from "@/entities/transaction";
+import type { Cohort } from "@/entities/campaign";
 import type { OrderSide } from "@/entities/market";
 import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
@@ -13,8 +13,7 @@ import { fmtCount, fmtMoney, fmtPrice } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import { api, type ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
-import { useCampaignActions, useToken } from "@/lib/hooks/campaign";
-import { campaignContract } from "@/lib/contracts";
+import { useCampaignActions, useNeedsSettling, useToken } from "@/lib/hooks/campaign";
 import { checkOrder } from "./check-order";
 
 type Addr = `0x${string}`;
@@ -24,13 +23,9 @@ const ORDER_TTL_DAYS = 7;
 export interface OrderTicketProps {
   campaign: Addr;
   side: OrderSide;
-  round: number;
-  /** The newest round of the campaign. */
-  currentRound: number;
-  /** Viewer's shares in this round: the most that can be sold. */
-  yourShares: number;
-  /** Every share of this round. */
-  roundShares: number;
+  /** The one that the order is for, out of all rounds of the campaign. */
+  round: Cohort;
+  rounds: Cohort[];
   /** The live orders of the round, the viewer's own included. */
   orders: ApiOrder[];
   /** A price chosen in the order book. Each choice is a new object, so one price can be chosen twice. */
@@ -48,19 +43,15 @@ export interface OrderTicketProps {
  * round of the order.
  */
 export function OrderTicket(props: OrderTicketProps) {
-  const { campaign, side, round, currentRound, yourShares, roundShares, orders, pick, onTake, children } = props;
+  const { campaign, side, rounds, orders, pick, onTake, children } = props;
+  const { index: round, yourShares, totalShares } = props.round;
   const wallet = useWallet();
   const queryClient = useQueryClient();
   const premarket = usePremarket(campaign);
   const { settleTo } = useCampaignActions(campaign);
   const approval = useApproval(campaign);
   const { balance } = useToken(wallet.address, campaign);
-  const { data: settledUpTo, isLoading: isReading } = useReadContract({
-    ...campaignContract(campaign),
-    functionName: "settledUpTo",
-    args: [wallet.address ?? "0x0000000000000000000000000000000000000000"],
-    query: { enabled: !!wallet.address },
-  });
+  const needsSettling = useNeedsSettling(campaign, wallet.address, round, rounds);
   const tx = useTransaction();
 
   const [price, setPrice] = useState("");
@@ -77,13 +68,7 @@ export function OrderTicket(props: OrderTicketProps) {
   const buying = side === "bid";
   const order = checkOrder(
     { side, price, shares },
-    {
-      maker: wallet.address,
-      held: yourShares,
-      supply: roundShares,
-      balance,
-      orders,
-    }
+    { maker: wallet.address, held: yourShares, supply: totalShares, balance, orders }
   );
   const { takeable } = order;
   const summary = `${fmtCount(order.shares, "share")} of round ${round} at ${fmtPrice(order.price)} ${TOKEN_SYMBOL}`;
@@ -117,13 +102,13 @@ export function OrderTicket(props: OrderTicketProps) {
 
   const steps: Step[] = [
     ...(buying ? approval(order.usdcAmount) : []),
-    ...(Number(settledUpTo ?? 0n) < round
+    ...(needsSettling
       ? [
           {
             label: "Update your position",
             noun: "Position update",
             // All the way, so that an order for a newer round does not need another one.
-            send: () => settleTo(wallet.address as Addr, BigInt(currentRound)),
+            send: () => settleTo(wallet.address as Addr, BigInt(rounds.length)),
           },
         ]
       : []),
@@ -201,7 +186,7 @@ export function OrderTicket(props: OrderTicketProps) {
       <TransactionDialog
         tx={tx}
         title={buying ? "Buy shares" : "Sell shares"}
-        disabled={!order.valid || isReading}
+        disabled={!order.valid || needsSettling === undefined}
         steps={steps}
         notice={
           <Notice title={steps.length + tx.done.length > 1 ? "The signature itself is free" : "Signature only, no gas"}>

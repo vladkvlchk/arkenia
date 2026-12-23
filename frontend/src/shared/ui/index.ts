@@ -34,7 +34,7 @@ export { Section } from "./section";
 export { PeriodSelect } from "./period-select";
 export { Skeleton } from "./skeleton";
 export { EmptyState } from "./empty-state";
-export { LoadError } from "./load-error";
+export { LoadError, NotLoaded } from "./load-error";
 export { SearchField } from "./search-field";
 export { ConnectWallet } from "./connect-wallet";
 export { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "./select";

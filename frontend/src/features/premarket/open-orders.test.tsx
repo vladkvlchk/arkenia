@@ -47,7 +47,7 @@ describe("OpenOrders", () => {
   it("explains what will be here", () => {
     list([]);
 
-    expect(screen.getByText("You have no open orders")).toBeInTheDocument();
+    expect(screen.getByText("You have no open orders in this round")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 

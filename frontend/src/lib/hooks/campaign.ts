@@ -1,6 +1,7 @@
 "use client";
 
 import { useReadContract, useWriteContract } from "wagmi";
+import type { Cohort } from "@/entities/campaign";
 import { campaignContract, factoryContract, tokenContract } from "../contracts";
 import { activeChain } from "../config";
 import { isNotThere, useReads } from "./reads";
@@ -71,6 +72,27 @@ export function useRefundable(campaign?: Addr, user?: Addr): bigint | undefined 
     campaign && user ? [{ ...campaignContract(campaign), functionName: "refundableOf", args: [user] }] : []
   );
   return data?.[0] as bigint | undefined;
+}
+
+/**
+ * Whether the contract would refuse to fill an order of this account for the round. What is left of a deposit has to
+ * be written up to that round first, by a transaction of its own. Who has never had a deposit has nothing to write
+ * up, and can begin with an order. Undefined until the network has said it.
+ */
+export function useNeedsSettling(campaign: Addr, user: Addr | undefined, round: number, rounds: Cohort[]) {
+  const c = campaignContract(campaign);
+  const { data } = useReads(
+    user
+      ? [
+          { ...c, functionName: "settledUpTo", args: [user] },
+          { ...c, functionName: "refundableOf", args: [user] },
+        ]
+      : []
+  );
+  if (!data) return undefined;
+  const settledUpTo = Number(data[0]);
+  const hasRest = (data[1] as bigint) > 0n || rounds.some((r) => r.index > settledUpTo && r.yourShares > 0);
+  return settledUpTo < round && hasRest;
 }
 
 /** What an account has of the token, and how much of it the spender may take. */

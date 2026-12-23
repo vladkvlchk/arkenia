@@ -7,7 +7,7 @@ import {
   AddressChip,
   Button,
   EmptyState,
-  LoadError,
+  NotLoaded,
   Page,
   PageHeader,
   Skeleton,
@@ -268,8 +268,7 @@ interface RowsProps<Row> {
 }
 
 function Rows<Row>({ rows, isLoading, refetch, empty, children }: RowsProps<Row>) {
-  if (isLoading) return <Skeleton className="h-[280px] rounded-xl" />;
-  if (!rows) return <LoadError onRetry={refetch} />;
+  if (isLoading || !rows) return <NotLoaded isLoading={isLoading} onRetry={refetch} className="h-[280px]" />;
   return rows.length === 0 ? empty : children(rows);
 }
 

@@ -9,7 +9,8 @@ import {
   type BaseError,
 } from "viem";
 import { campaignContract } from "../contracts";
-import { useCampaignSummary, useClaim } from "./campaign";
+import type { Cohort } from "@/entities/campaign";
+import { useCampaignSummary, useClaim, useNeedsSettling } from "./campaign";
 
 const { useReadContracts, writeContractAsync } = vi.hoisted(() => ({
   useReadContracts: vi.fn(),
@@ -46,6 +47,44 @@ describe("useCampaignSummary", () => {
     expect(isMissing(new ContractFunctionExecutionError(offline, call))).toBe(false);
     expect(isMissing(offline)).toBe(false);
     expect(isMissing(undefined)).toBe(false);
+  });
+});
+
+/**
+ * What the contract asks of the maker of an order: `settledUpTo >= cohort`, or nothing left of a deposit. The rest of
+ * a deposit is not public, but whoever has one can take money back, or owns shares that are not written up yet.
+ */
+describe("useNeedsSettling", () => {
+  const ME = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as const;
+  const rounds = (...shares: number[]) => shares.map((yourShares, i) => ({ index: i + 1, yourShares })) as Cohort[];
+  const needs = (round: number, settledUpTo: bigint, refundable: bigint, held: Cohort[]) => {
+    useReadContracts.mockReturnValue({ data: [settledUpTo, refundable] });
+    return renderHook(() => useNeedsSettling(CAMPAIGN, ME, round, held)).result.current;
+  };
+
+  it("asks for it when a deposit is not written up to the round", () => {
+    expect(needs(2, 1n, 5n, rounds(0, 0))).toBe(true);
+    // All of it went to work, so nothing can be taken back.
+    expect(needs(2, 1n, 0n, rounds(0, 7))).toBe(true);
+    // The round of the order is not the one that has shares.
+    expect(needs(2, 1n, 0n, rounds(0, 0, 7))).toBe(true);
+  });
+
+  it("does not ask for it when it is written up", () => {
+    expect(needs(2, 2n, 5n, rounds(0, 7, 7))).toBe(false);
+  });
+
+  /** They would pay a fee for nothing. For a new investor it would be the first thing that this site asks for. */
+  it("does not ask for it without a deposit", () => {
+    expect(needs(2, 0n, 0n, rounds(0, 0, 0))).toBe(false);
+    // Bought, and not deposited: a purchase writes up the buyer.
+    expect(needs(3, 1n, 0n, rounds(7, 0, 0))).toBe(false);
+  });
+
+  it("does not know before the network has answered", () => {
+    useReadContracts.mockReturnValue({ data: undefined });
+
+    expect(renderHook(() => useNeedsSettling(CAMPAIGN, ME, 1, rounds(7))).result.current).toBeUndefined();
   });
 });
 

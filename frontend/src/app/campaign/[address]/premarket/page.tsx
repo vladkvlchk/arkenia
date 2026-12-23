@@ -9,6 +9,7 @@ import {
   EmptyState,
   Figure,
   LoadError,
+  NotLoaded,
   Page,
   PageHeader,
   Section,
@@ -35,6 +36,7 @@ import { RecentTrades } from "@/features/premarket/recent-trades";
 import { RestingOrders } from "@/features/premarket/resting-orders";
 import { useTakeOrder } from "@/features/premarket/take-order";
 import { useLiveOrders } from "@/features/premarket/use-live-orders";
+import { useRound } from "@/features/premarket/use-round";
 import { CampaignNotFound } from "@/widgets/campaign-header/campaign-header";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 
@@ -46,12 +48,11 @@ export default function PremarketPage() {
   const { campaign, isLoading, isError, retry } = useCampaignView(address);
   const currentRound = campaign?.cohortCount ?? 0;
   const { cohorts: rounds, ...roundsQ } = useCohortsView(address, wallet.address, BigInt(currentRound));
-  const [chosen, setChosen] = useState<number>();
-  const round = chosen ?? currentRound; // the newest one to begin with
-  const shares = rounds?.find((r) => r.index === round);
+  const [index = 0, choose] = useRound(currentRound || undefined);
+  const round = rounds?.find((r) => r.index === index);
 
-  const { orders, book, lastPrice, trades, onCancelled, onTaken } = useLiveOrders(address, round);
-  const { take, dialog } = useTakeOrder({ campaign: address, yourShares: shares?.yourShares, onTaken });
+  const { market, onCancelled, onTaken, ...marketQ } = useLiveOrders(address, index);
+  const { take, dialog } = useTakeOrder({ campaign: address, yourShares: round?.yourShares, onTaken });
   const [side, setSide] = useState<OrderSide>("bid");
   const [pick, setPick] = useState<{ price: number }>();
 
@@ -84,14 +85,14 @@ export default function PremarketPage() {
         title={name}
         titleEnd={
           currentRound > 0 && (
-            <Select value={String(round)} onValueChange={(v) => setChosen(Number(v))}>
+            <Select value={String(index)} onValueChange={(v) => choose(Number(v))}>
               <SelectTrigger aria-label="Round">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Array.from({ length: currentRound }, (_, i) => currentRound - i).map((index) => (
-                  <SelectItem key={index} value={String(index)}>
-                    Round {index}
+                {Array.from({ length: currentRound }, (_, i) => currentRound - i).map((i) => (
+                  <SelectItem key={i} value={String(i)}>
+                    Round {i}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -101,10 +102,10 @@ export default function PremarketPage() {
         stats={
           currentRound > 0 && (
             <>
-              <Stat label="Last price" value={price(lastPrice)} />
-              <Stat label="Best bid" value={price(book.bids[0]?.price)} />
-              <Stat label="Best ask" value={price(book.asks[0]?.price)} />
-              <Stat label="Your shares" value={shares && wallet.address ? fmtMoney(shares.yourShares) : unknown} />
+              <Stat label="Last price" value={price(market?.lastPrice)} />
+              <Stat label="Best bid" value={price(market?.book.bids[0]?.price)} />
+              <Stat label="Best ask" value={price(market?.book.asks[0]?.price)} />
+              <Stat label="Your shares" value={round && wallet.address ? fmtMoney(round.yourShares) : unknown} />
             </>
           )
         }
@@ -125,20 +126,24 @@ export default function PremarketPage() {
         />
       ) : (
         <div className="mt-10 grid grid-cols-1 items-start gap-y-14 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-12">
-          <div className="min-w-0 space-y-14">
-            <Section title="Order book">
-              <OrderBook book={book} onPickPrice={(price) => setPick({ price })} />
-            </Section>
-            <Section title="Resting orders">
-              <RestingOrders orders={orders.filter((o) => !isMine(o.maker))} onTake={take} />
-            </Section>
-            <Section title="Your open orders">
-              <OpenOrders orders={orders.filter((o) => isMine(o.maker))} onCancelled={onCancelled} />
-            </Section>
-            <Section title="Recent trades">
-              <RecentTrades trades={trades} />
-            </Section>
-          </div>
+          {market ? (
+            <div className="min-w-0 space-y-14">
+              <Section title="Order book">
+                <OrderBook book={market.book} onPickPrice={(price) => setPick({ price })} />
+              </Section>
+              <Section title="Resting orders">
+                <RestingOrders orders={market.orders.filter((o) => !isMine(o.maker))} onTake={take} />
+              </Section>
+              <Section title="Your open orders">
+                <OpenOrders orders={market.orders.filter((o) => isMine(o.maker))} onCancelled={onCancelled} />
+              </Section>
+              <Section title="Recent trades">
+                <RecentTrades trades={market.trades} />
+              </Section>
+            </div>
+          ) : (
+            <NotLoaded isLoading={marketQ.isLoading} onRetry={marketQ.refetch} className="h-[480px]" />
+          )}
 
           <Section title="Place order" className="max-lg:order-first lg:sticky lg:top-6">
             <Tabs value={side} onValueChange={(v) => setSide(v as OrderSide)}>
@@ -152,22 +157,18 @@ export default function PremarketPage() {
               </TabsList>
               {/* One form for both: what was typed stays when the side changes. */}
               <TabsContent value={side} className="mt-4">
-                {shares ? (
+                {rounds && round ? (
                   <OrderTicket
                     campaign={address}
                     side={side}
                     round={round}
-                    currentRound={currentRound}
-                    yourShares={shares.yourShares}
-                    roundShares={shares.totalShares}
-                    orders={orders}
+                    rounds={rounds}
+                    orders={market?.orders ?? []}
                     pick={pick}
                     onTake={take}
                   />
-                ) : roundsQ.isError ? (
-                  <LoadError onRetry={() => void roundsQ.refetch()} />
                 ) : (
-                  <Skeleton className="h-[350px] rounded-xl" />
+                  <NotLoaded isLoading={!roundsQ.isError} onRetry={() => void roundsQ.refetch()} className="h-[350px]" />
                 )}
               </TabsContent>
             </Tabs>

@@ -7,22 +7,21 @@ import { TOKEN_SYMBOL } from "@/shared/config";
 import type { WalletView } from "@/shared/lib/mock-wallet";
 import { ApiError } from "@/lib/api/client";
 import { OrderTicket, type OrderTicketProps } from "./order-ticket";
-import { CAMPAIGN, ME, order } from "./test-helpers";
+import { CAMPAIGN, ME, order, round } from "./test-helpers";
 
 /**
  * What is tested here is the order that gets signed, and what has to happen before the signature so that somebody can
  * fill it. Which orders are refused is tested with checkOrder.
  */
-const { signOrder, submitOrder, approve, settleTo, waitForTransactionReceipt } = vi.hoisted(() => ({
+const { signOrder, submitOrder, approve, settleTo, useNeedsSettling, waitForTransactionReceipt } = vi.hoisted(() => ({
   signOrder: vi.fn(),
   submitOrder: vi.fn(),
   approve: vi.fn(),
   settleTo: vi.fn(),
+  useNeedsSettling: vi.fn(),
   waitForTransactionReceipt: vi.fn(),
 }));
 let allowance: bigint;
-let settledUpTo: bigint;
-let isLoading: boolean;
 let wallet: WalletView;
 
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => wallet }));
@@ -30,7 +29,8 @@ vi.mock("@/lib/hooks/premarket", () => ({ usePremarket: () => ({ signOrder }) })
 vi.mock("@/lib/hooks/campaign", () => ({
   useCampaignActions: () => ({ settleTo }),
   useTokenActions: () => ({ approve }),
-  useToken: () => ({ allowance, balance: 1_000_000_000n, isSuccess: true }),
+  useToken: () => ({ allowance, balance: 1_000_000_000n }),
+  useNeedsSettling,
 }));
 vi.mock("@/lib/api/client", async (original) => ({
   ...(await original<typeof import("@/lib/api/client")>()),
@@ -43,17 +43,15 @@ vi.mock("@tanstack/react-query", async (original) => ({
 vi.mock("wagmi", async (original) => ({
   ...(await original<typeof import("wagmi")>()),
   usePublicClient: () => ({ waitForTransactionReceipt }),
-  useReadContract: () => ({ data: isLoading ? undefined : settledUpTo, isLoading }),
 }));
 
+const rounds = [round(1), round(2, 500), round(3), round(4)];
 const ticket = (props: Partial<OrderTicketProps> = {}) => (
   <OrderTicket
     campaign={CAMPAIGN}
     side="bid"
-    round={2}
-    currentRound={4}
-    yourShares={500}
-    roundShares={10_000}
+    round={rounds[1]}
+    rounds={rounds}
     orders={[]}
     onTake={vi.fn()}
     {...props}
@@ -88,8 +86,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-09-08T12:00:00.000Z") });
   vi.clearAllMocks();
   allowance = maxUint256;
-  settledUpTo = 4n;
-  isLoading = false;
+  useNeedsSettling.mockReturnValue(false);
   wallet = {
     status: "connected",
     address: ME,
@@ -116,7 +113,7 @@ describe("OrderTicket", () => {
 
   it("fills in the most that can be sold", async () => {
     const user = userEvent.setup();
-    render(ticket({ side: "ask", yourShares: 9.999999 }), { wrapper: ToastProvider });
+    render(ticket({ side: "ask", round: round(2, 9.999999) }), { wrapper: ToastProvider });
     await user.click(screen.getByRole("button", { name: "Max" }));
 
     expect(shares()).toHaveValue("9.999999");
@@ -124,7 +121,7 @@ describe("OrderTicket", () => {
 
   it("says what is wrong, and does not go on", async () => {
     const user = userEvent.setup();
-    render(ticket({ side: "ask", yourShares: 5 }), { wrapper: ToastProvider });
+    render(ticket({ side: "ask", round: round(2, 5) }), { wrapper: ToastProvider });
     await user.type(price(), "1");
     await user.type(shares(), "6");
 
@@ -246,9 +243,10 @@ describe("OrderTicket steps before the signature", () => {
 
   /** The contract refuses a maker on either side whose shares are not written up to the round of the order. */
   it.each(["bid", "ask"] as const)("writes up the shares of the maker before a %s", async (side) => {
-    settledUpTo = 1n;
+    useNeedsSettling.mockReturnValue(true);
     const user = await review({ side });
     expect(steps()).toEqual(["1. Update your position", "2. Sign order"]);
+    expect(useNeedsSettling).toHaveBeenLastCalledWith(CAMPAIGN, ME, 2, rounds);
 
     await press(user, "Update your position");
     await dialog().findByRole("button", { name: "Sign order" });
@@ -257,18 +255,11 @@ describe("OrderTicket steps before the signature", () => {
     expect(settleTo).toHaveBeenCalledWith(ME, 4n);
   });
 
-  it("does not ask for that where the round of the order is written up", async () => {
-    settledUpTo = 2n;
-    await review();
-
-    expect(steps()).toEqual([]);
-  });
-
   it("waits until it is known what there is to do", async () => {
-    isLoading = true;
+    useNeedsSettling.mockReturnValue(undefined);
     await review();
 
-    expect(dialog().getAllByRole("button", { name: "Update your position" })[0]).toBeDisabled();
+    expect(dialog().getByRole("button", { name: "Sign order" })).toBeDisabled();
   });
 });
 

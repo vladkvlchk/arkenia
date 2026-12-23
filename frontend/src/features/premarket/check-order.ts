@@ -38,20 +38,19 @@ export function checkOrder(draft: OrderDraft, { maker, held, supply, balance, or
   const { side } = draft;
   const price = parseFloat(draft.price) || 0;
   const shares = parseFloat(draft.shares) || 0;
-  const total = price * shares;
 
-  // Validate the base units that actually get signed, not the floats behind them. Price and size can each sit
-  // inside the token's six decimals while their product falls below it: 0.001 × 0.0004 is 4e-7 USDC, which is
-  // zero on chain. A float check would rest an order giving shares away for nothing.
+  // Counted in the base units that get signed. As floats, 100 × 1.15 is 114.99999999999999, and the order would be
+  // for less than the price that was typed. And 0.001 × 0.0004 is not zero, while on the chain it is: an order that
+  // gives shares away for nothing.
+  const priceBase = toBase(price);
   const shareAmount = toBase(shares);
-  const usdcAmount = toBase(total);
+  const usdcAmount = (shareAmount * priceBase) / 1_000_000n;
 
   // An ask sells what the maker holds. A bid buys from everyone else, so it can never get more than they hold
   // together: a round never grows. A bid must also be paid for when it is filled.
   const own = toBase(held);
   const everything = toBase(supply);
   const others = everything > own ? everything - own : 0n;
-  const priceBase = toBase(price);
   const affordable = balance !== undefined && priceBase > 0n ? (balance * 1_000_000n) / priceBase : undefined;
   const buyable = affordable !== undefined && affordable < others ? affordable : others;
   const most = side === "ask" ? own : buyable;
@@ -96,7 +95,7 @@ export function checkOrder(draft: OrderDraft, { maker, held, supply, balance, or
   return {
     price,
     shares,
-    total,
+    total: fromBase(usdcAmount),
     shareAmount,
     usdcAmount,
     /** For the button that fills in the most. */

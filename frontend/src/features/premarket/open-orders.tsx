@@ -35,7 +35,7 @@ export function OpenOrders({ orders, onCancelled }: OpenOrdersProps) {
     <>
       {orders.length === 0 ? (
         <EmptyState
-          title="You have no open orders"
+          title="You have no open orders in this round"
           description="An order that you place waits here until it is filled, until it expires, or until you cancel it."
         />
       ) : (

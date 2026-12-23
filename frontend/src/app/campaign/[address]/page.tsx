@@ -4,7 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { formatUnits } from "viem";
-import { Button, LoadError, Page, Section, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui";
+import {
+  Button,
+  LoadError,
+  NotLoaded,
+  Page,
+  Section,
+  Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { API_ENABLED } from "@/shared/config";
 import { sumTokens } from "@/shared/lib/format";
@@ -35,7 +46,7 @@ export default function CampaignPage() {
   const roundCount = campaign?.cohortCount ?? 0;
   const { cohorts: rounds, accrued, ...roundsQ } = useCohortsView(address, wallet.address, BigInt(roundCount));
   const inPool = useRefundable(address, wallet.address);
-  const { data: activity = [] } = useApiCampaignActivity(address, ACTIVITY_LIMIT);
+  const { data: activity, ...activityQ } = useApiCampaignActivity(address, ACTIVITY_LIMIT);
 
   if (!campaign) {
     return (
@@ -53,10 +64,8 @@ export default function CampaignPage() {
   const returned = campaign.totalReturned ?? (rounds && sumTokens(rounds.map((r) => r.returned)));
 
   /** In place of what is made of the rounds. */
-  const noRounds = roundsQ.isError ? (
-    <LoadError onRetry={() => void roundsQ.refetch()} />
-  ) : (
-    <Skeleton className="h-[280px] rounded-xl" />
+  const noRounds = (
+    <NotLoaded isLoading={!roundsQ.isError} onRetry={() => void roundsQ.refetch()} className="h-[280px]" />
   );
   const table = (step: number) => (
     <Section title="Funding rounds">
@@ -66,7 +75,7 @@ export default function CampaignPage() {
           campaignName={name}
           rounds={rounds}
           accrued={accrued}
-          activity={activity}
+          activity={activity ?? []}
           step={step}
         />
       ) : (
@@ -74,9 +83,14 @@ export default function CampaignPage() {
       )}
     </Section>
   );
-  const events = (step: number) => (
-    <ActivityTable items={activity} step={step} atLeast={activity.length === ACTIVITY_LIMIT} />
-  );
+  const events = (step: number) =>
+    activity ? (
+      <ActivityTable items={activity} step={step} atLeast={activity.length === ACTIVITY_LIMIT} />
+    ) : (
+      <Section title="Activity">
+        <NotLoaded isLoading={activityQ.isLoading} onRetry={() => void activityQ.refetch()} className="h-[280px]" />
+      </Section>
+    );
 
   return (
     <Page>
