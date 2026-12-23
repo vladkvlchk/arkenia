@@ -1,6 +1,7 @@
 "use client";
 
 import { useReadContract, useReadContracts, useWriteContract } from "wagmi";
+import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError } from "viem";
 import { campaignContract, factoryContract, tokenContract } from "../contracts";
 import { activeChain } from "../config";
 
@@ -60,7 +61,14 @@ export function useCampaignSummary(campaign?: Addr) {
     rewardReserves: (data[5]?.result as bigint) ?? 0n,
     poolClosed: (data[6]?.result as boolean) ?? false,
   };
-  return { summary, ...rest };
+  return { summary, isMissing: isNotThere(data?.[0]?.error), ...rest };
+}
+
+/** The network has answered, and there is no campaign at this address. No answer at all is something else. */
+function isNotThere(error: unknown): boolean {
+  if (!(error instanceof BaseError)) return false;
+  const answer = (e: unknown) => e instanceof ContractFunctionZeroDataError || e instanceof ContractFunctionRevertedError;
+  return error.walk(answer) !== null;
 }
 
 export interface MyPosition {
@@ -127,7 +135,6 @@ export function useCampaignActions(campaign: Addr) {
     ...rest,
     deposit: (amount: bigint) => writeContractAsync({ ...c, functionName: "deposit", args: [amount], chainId }),
     refund: (amount: bigint) => writeContractAsync({ ...c, functionName: "refund", args: [amount], chainId }),
-    claim: (cohortIds: bigint[]) => writeContractAsync({ ...c, functionName: "claim", args: [cohortIds], chainId }),
     settleTo: (user: Addr, toCohort: bigint) =>
       writeContractAsync({ ...c, functionName: "settleTo", args: [user, toCohort], chainId }),
     // creator-only (revert for anyone else):
@@ -139,6 +146,21 @@ export function useCampaignActions(campaign: Addr) {
     /** One-way: the pool takes no new deposits, ever again. */
     closePool: () => writeContractAsync({ ...c, functionName: "closePool", chainId }),
   };
+}
+
+/**
+ * Takes the viewer's profit out of a campaign: from the given cohorts, and with it whatever belongs to none. Not one
+ * of the actions above, because "Claim all" goes from one campaign to the next.
+ */
+export function useClaim() {
+  const { writeContractAsync } = useWriteContract();
+  return (campaign: Addr, cohortIds: number[]) =>
+    writeContractAsync({
+      ...campaignContract(campaign),
+      functionName: "claim",
+      args: [cohortIds.map(BigInt)],
+      chainId: activeChain.id,
+    });
 }
 
 /** ERC20 approve + testnet faucet. */

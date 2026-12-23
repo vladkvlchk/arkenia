@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useReadContracts } from "wagmi";
-import { formatUnits } from "viem";
+import { formatUnits, isAddress } from "viem";
 import type { Campaign, CampaignStatus, Cohort } from "@/entities/campaign";
 import { API_ENABLED } from "@/shared/config";
 import type { CampaignMetadataDto } from "../api/client";
@@ -23,9 +23,9 @@ const ZERO = "0x0000000000000000000000000000000000000000" as Addr;
  * path — used when the indexer/API is unreachable. Exact from-chain: poolBalance, totalWithdrawn
  * (== totalShares), cohortCount. Derived: totalDeposited = pool + deployed; totalReturned uses
  * rewardReserves (== lifetime returned until the first claim). believers/createdAt are unknown
- * without the indexer, so they read 0 / now until the API answers.
+ * without the indexer, and are left so.
  */
-function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">, createdAt = new Date()): Campaign {
+function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">): Campaign {
   const pool = toNum(s.poolTotal);
   const withdrawn = toNum(s.totalShares);
   const cohortCount = Number(s.currentCohort);
@@ -44,18 +44,14 @@ function toCampaign(address: Addr, s: Omit<CampaignSummary, "token">, createdAt 
     totalWithdrawn: withdrawn,
     totalReturned: toNum(s.rewardReserves),
     cohortCount,
-    believers: 0,
-    createdAt: createdAt.toISOString(),
+    createdAt: "",
   };
 }
 
 /** A campaign that so far only this browser knows: its transaction has just been confirmed. */
-function fromPending(pending: PendingDetails, createdAt = new Date(pending.createdAt)): Campaign {
-  return toCampaign(
-    pending.campaign!,
-    { creator: pending.creator, poolClosed: false, poolTotal: 0n, currentCohort: 0n, totalShares: 0n, rewardReserves: 0n },
-    createdAt
-  );
+function fromPending({ campaign, creator, createdAt }: PendingDetails): Campaign {
+  const empty = { poolClosed: false, poolTotal: 0n, currentCohort: 0n, totalShares: 0n, rewardReserves: 0n };
+  return { ...toCampaign(campaign!, { creator, ...empty }), createdAt: new Date(createdAt).toISOString() };
 }
 
 /** What the creator has stored, if the index carries it: a name made from the address is not stored. */
@@ -104,7 +100,7 @@ function usePatience(waiting: boolean): boolean {
 /** Contract reads per campaign in `useOnchainCampaigns`. */
 const READS = 6;
 
-/** The given campaigns, in the given order, read from the chain. Later ones count as newer. */
+/** The given campaigns, in the given order, read from the chain. */
 function useOnchainCampaigns(addresses: Addr[]) {
   const contracts = addresses.flatMap((a) => {
     const c = campaignContract(a);
@@ -117,13 +113,12 @@ function useOnchainCampaigns(addresses: Addr[]) {
       { ...c, functionName: "poolClosed" },
     ];
   });
-  const { data, isLoading } = useReadContracts({
+  const { data, isLoading, refetch } = useReadContracts({
     query: { enabled: addresses.length > 0 },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     contracts: contracts as any,
   });
   const results = data as ({ result?: unknown } | undefined)[] | undefined;
-  const now = Date.now();
 
   const campaigns: Campaign[] = [];
   if (results) {
@@ -132,23 +127,18 @@ function useOnchainCampaigns(addresses: Addr[]) {
       const creator = results[b]?.result as Addr | undefined;
       if (!creator) return; // skip entries whose reads didn't resolve (RPC hiccup / non-campaign)
       campaigns.push(
-        toCampaign(
-          a,
-          {
-            creator,
-            poolTotal: (results[b + 1]?.result as bigint) ?? 0n,
-            currentCohort: (results[b + 2]?.result as bigint) ?? 0n,
-            totalShares: (results[b + 3]?.result as bigint) ?? 0n,
-            rewardReserves: (results[b + 4]?.result as bigint) ?? 0n,
-            poolClosed: (results[b + 5]?.result as boolean) ?? false,
-          },
-          // The chain does not say when, only in which order. Sorting by date keeps that order.
-          new Date(now + i)
-        )
+        toCampaign(a, {
+          creator,
+          poolTotal: (results[b + 1]?.result as bigint) ?? 0n,
+          currentCohort: (results[b + 2]?.result as bigint) ?? 0n,
+          totalShares: (results[b + 3]?.result as bigint) ?? 0n,
+          rewardReserves: (results[b + 4]?.result as bigint) ?? 0n,
+          poolClosed: (results[b + 5]?.result as boolean) ?? false,
+        })
       );
     });
   }
-  return { campaigns, isLoading };
+  return { campaigns, isLoading, refetch };
 }
 
 /** More than a few campaigns missing from the index means it is being rebuilt: do not ask for each. */
@@ -161,7 +151,7 @@ const MAX_UNINDEXED = 20;
  */
 export function useAllCampaigns() {
   const apiQ = useApiCampaigns();
-  const { campaigns: created, isLoading: loadingCreated } = useCampaigns();
+  const { campaigns: created, isLoading: loadingCreated, isError: noChain, refetch: refetchCreated } = useCampaigns();
   const pending = useAllPendingDetails();
   const waiting = usePatience(API_ENABLED && apiQ.isLoading);
 
@@ -185,16 +175,29 @@ export function useAllCampaigns() {
   const listed = new Set([...inIndex, ...chain.campaigns.map((c) => c.address.toLowerCase())]);
   const own = pending
     .filter((p) => p.campaign && !listed.has(p.campaign))
-    .map((p, i) => withDetails(fromPending(p, new Date(Date.now() + missing.length + i)), undefined, p));
+    .map((p) => withDetails(fromPending(p), undefined, p));
 
-  if (isLoading) return { campaigns: [], isLoading };
+  // An empty list says that there are no campaigns. It must not stand for "nobody answered", nor for
+  // campaigns that are known to exist and could not be read.
+  const found = own.length + chain.campaigns.length + indexed.length > 0;
+  const isError = !isLoading && !found && (created.length > 0 || (Boolean(noChain) && !(API_ENABLED && apiQ.data)));
+  const retry = () => {
+    if (API_ENABLED) void apiQ.refetch();
+    void refetchCreated();
+    if (missing.length > 0) void chain.refetch();
+  };
+
   return {
-    campaigns: [
-      ...own,
-      ...fresh.reverse(),
-      ...indexed.map((c) => withDetails(c, storedInIndex(c), findPending(pending, c.address))),
-    ],
+    campaigns: isLoading
+      ? []
+      : [
+          ...own,
+          ...fresh.reverse(),
+          ...indexed.map((c) => withDetails(c, storedInIndex(c), findPending(pending, c.address))),
+        ],
     isLoading,
+    isError,
+    retry,
   };
 }
 
@@ -215,7 +218,7 @@ export function useAllCampaigns() {
  * chain reads still renders, from the indexed record alone.
  */
 export function useCampaignView(address?: Addr) {
-  const { summary, isLoading } = useCampaignSummary(address);
+  const { summary, isMissing, isLoading, refetch } = useCampaignSummary(address);
   const apiQ = useApiCampaign(address);
   const metaQ = useApiCampaignMetadata(address);
   const stored = storedOnServer(metaQ.data);
@@ -231,6 +234,8 @@ export function useCampaignView(address?: Addr) {
   if (indexed && chain) {
     base = {
       ...indexed,
+      // Whatever is in the pool or at work has been deposited, even if the indexer has not heard of it yet.
+      totalDeposited: Math.max(indexed.totalDeposited, chain.totalDeposited),
       poolBalance: chain.poolBalance,
       totalWithdrawn: chain.totalWithdrawn,
       cohortCount: chain.cohortCount,
@@ -243,9 +248,16 @@ export function useCampaignView(address?: Addr) {
   }
 
   const campaign = waiting ? undefined : base && withDetails(base, known, pending);
+  const isAsking = waiting || (!campaign && (isLoading || (!isMissing && apiQ.isLoading)));
   return {
     campaign,
-    isLoading: waiting || (isLoading && !campaign),
+    isLoading: isAsking,
+    /** Nobody has answered. Without this it would look as if there were no such campaign. */
+    isError: !campaign && !isAsking && !isMissing && isAddress(address ?? ""),
+    retry: () => {
+      void refetch();
+      if (API_ENABLED) void apiQ.refetch();
+    },
     /** What the server holds, for a change to start from. */
     stored,
     /** The server has answered, and nobody has named this campaign. */
@@ -259,6 +271,10 @@ export function useCampaignView(address?: Addr) {
  * Every figure here is read from the chain so a viewer's own numbers are never a poll behind.
  * The one exception is `formedAt`: a cohort's formation time lives in the Withdrawn event, not
  * in contract state, so it can only come from the indexer.
+ *
+ * `accrued` is what shares had earned for the viewer by the time they changed hands. It belongs to no
+ * cohort any more, and every claim pays it out. The contract counts it into whatever it is asked about, so
+ * it has to be taken off each cohort: otherwise a viewer with three of them would see it three times.
  */
 export function useCohortsView(address?: Addr, user?: Addr, currentCohort = 0n) {
   const n = Number(currentCohort);
@@ -268,6 +284,7 @@ export function useCohortsView(address?: Addr, user?: Addr, currentCohort = 0n) 
   const contracts = c
     ? [
         { ...c, functionName: "globalAccRay" },
+        { ...c, functionName: "pendingRewardOf", args: [viewer, []] },
         ...ids.flatMap((i) => [
           { ...c, functionName: "totalCohortShares", args: [BigInt(i)] },
           { ...c, functionName: "cohortAccRay", args: [BigInt(i)] },
@@ -287,25 +304,27 @@ export function useCohortsView(address?: Addr, user?: Addr, currentCohort = 0n) 
   const formedAt = new Map((apiQ.data?.cohorts ?? []).map((c) => [c.index, c.formedAt]));
 
   const cohorts: Cohort[] = [];
+  const accrued = (r?.[1]?.result as bigint) ?? 0n;
   if (r && address) {
     const globalAcc = (r[0]?.result as bigint) ?? 0n;
     ids.forEach((i, k) => {
-      const b = 1 + k * 4;
+      const b = 2 + k * 4;
       const totalShares = (r[b]?.result as bigint) ?? 0n;
       const cohortAcc = (r[b + 1]?.result as bigint) ?? 0n;
       const yourShares = (r[b + 2]?.result as bigint) ?? 0n;
-      const yourClaimable = (r[b + 3]?.result as bigint) ?? 0n;
+      const withAccrued = (r[b + 3]?.result as bigint) ?? 0n;
       cohorts.push({
         campaignAddress: address,
         // Empty without the indexer — fmtDate renders that as "—" rather than "Invalid Date".
         formedAt: formedAt.get(i) ?? "",
         index: i,
         totalShares: toNum(totalShares),
-        returned: toNum((totalShares * (cohortAcc + globalAcc)) / RAY),
+        // The contract keeps profit per share, rounded down. Rounding up gives back the amount that was sent.
+        returned: toNum((totalShares * (cohortAcc + globalAcc) + RAY - 1n) / RAY),
         yourShares: toNum(yourShares),
-        yourClaimable: toNum(yourClaimable),
+        yourClaimable: toNum(withAccrued > accrued ? withAccrued - accrued : 0n),
       });
     });
   }
-  return { cohorts, isLoading };
+  return { cohorts, accrued: toNum(accrued), isLoading };
 }

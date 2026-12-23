@@ -86,6 +86,16 @@ export function useApiAccountPositions(address?: Addr) {
   });
 }
 
+export function useApiAccountOrders(address?: Addr) {
+  return useQuery({
+    queryKey: ["v3", "account-orders", address?.toLowerCase()],
+    queryFn: () => api.accountOrders(address as Addr),
+    enabled: API_ENABLED && !!address,
+    staleTime: STALE,
+    retry: 1,
+  });
+}
+
 export function useApiAccountActivity(address?: Addr, limit = 50) {
   return useQuery({
     queryKey: ["v3", "account-activity", address?.toLowerCase(), limit],
