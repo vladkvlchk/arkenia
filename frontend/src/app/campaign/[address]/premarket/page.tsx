@@ -1,319 +1,189 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { usePublicClient } from "wagmi";
-import { ArrowLeft, SearchX } from "lucide-react";
 import {
+  Breadcrumbs,
   Button,
-  Card,
-  Container,
   EmptyState,
+  LoadError,
+  Page,
+  PageHeader,
+  Section,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   Stat,
   Tabs,
+  TabsContent,
   TabsList,
   TabsTrigger,
-  useToast,
 } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
-import { fmtCount, fmtNum } from "@/shared/lib/format";
-import { TOKEN_SYMBOL } from "@/shared/config";
+import { fmtMoney, fmtPrice } from "@/shared/lib/format";
 import { CampaignMonogram } from "@/entities/campaign";
-import type { OpenOrder, OrderBook } from "@/entities/market";
-import { OrderBookPanel } from "@/features/premarket/order-book-panel";
-import { OrderTicket } from "@/features/premarket/order-ticket";
+import type { OrderSide } from "@/entities/market";
 import { OpenOrders } from "@/features/premarket/open-orders";
-import { MarketOrders } from "@/features/premarket/market-orders";
-import { FillDialog } from "@/features/premarket/fill-dialog";
+import { OrderBook } from "@/features/premarket/order-book";
+import { OrderTicket } from "@/features/premarket/order-ticket";
 import { RecentTrades } from "@/features/premarket/recent-trades";
+import { RestingOrders } from "@/features/premarket/resting-orders";
+import { useTakeOrder } from "@/features/premarket/take-order";
+import { useLiveOrders } from "@/features/premarket/use-live-orders";
+import { CampaignNotFound } from "@/widgets/campaign-header/campaign-header";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
-import { useApiOrderBook } from "@/lib/hooks/api";
-import type { ApiOrder } from "@/lib/api/client";
-import { usePremarket, type Order as SignedOrder } from "@/lib/hooks/premarket";
-import { confirmTransaction } from "@/lib/tx/confirm";
-import { failureToast } from "@/lib/tx/failure";
-
-type Addr = `0x${string}`;
 
 export default function PremarketPage() {
   const params = useParams();
-  const address = (params.address as string).toLowerCase() as Addr;
+  const address = (params.address as string).toLowerCase() as `0x${string}`;
   const wallet = useWallet();
-  const { toast } = useToast();
-  const publicClient = usePublicClient();
-  const premarket = usePremarket(address);
 
-  const { campaign, isLoading: loadingCampaign } = useCampaignView(address);
-  const currentCohort = campaign?.cohortCount ?? 0;
-  const { cohorts } = useCohortsView(
-    campaign ? address : undefined,
-    wallet.address as Addr | undefined,
-    BigInt(currentCohort)
-  );
-  const [selected, setSelected] = useState<number | null>(null);
-  const cohortIndex = selected ?? Math.max(currentCohort, 1); // default to the newest cohort
-  const cohort = cohorts.find((c) => c.index === cohortIndex);
+  const { campaign, isLoading, isError, retry } = useCampaignView(address);
+  const currentRound = campaign?.cohortCount ?? 0;
+  const { cohorts: rounds } = useCohortsView(address, wallet.address, BigInt(currentRound));
+  const [chosen, setChosen] = useState<number>();
+  const round = chosen ?? currentRound; // the newest one to begin with
+  const shares = rounds.find((r) => r.index === round);
+  const yourShares = shares?.yourShares ?? 0;
 
-  const { data: bookData } = useApiOrderBook(campaign ? address : undefined, cohortIndex);
-
-  // ── indexer-lag masking: fills/cancels land on-chain instantly but reach the
-  // backend ~15s later. Hide cancelled ids and subtract taken shares locally;
-  // masks prune themselves once the server reflects them.
-  const [cancelledIds, setCancelledIds] = useState<ReadonlySet<string>>(new Set());
-  const [takenById, setTakenById] = useState<ReadonlyMap<string, number>>(new Map());
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-
-  // A price clicked in the book goes to the order form; an order to take opens the fill dialog,
-  // from the list of resting orders or from the form.
+  const { orders, book, lastPrice, trades, onCancelled, onTaken } = useLiveOrders(address, round);
+  const { take, dialog } = useTakeOrder({ campaign: address, yourShares, onTaken });
+  const [side, setSide] = useState<OrderSide>("bid");
   const [pick, setPick] = useState<{ price: number }>();
-  const [taking, setTaking] = useState<ApiOrder | null>(null);
-
-  const liveOrders = useMemo(() => {
-    const serverOrders = bookData?.orders ?? [];
-    return serverOrders
-      .filter((o) => !cancelledIds.has(o.id))
-      .map((o) => {
-        const taken = takenById.get(o.id) ?? 0;
-        return taken > 0 ? { ...o, remaining: Math.max(0, o.remaining - taken) } : o;
-      })
-      .filter((o) => o.remaining > 0);
-  }, [bookData?.orders, cancelledIds, takenById]);
-
-  // Prune masks once the backend caught up (order gone / fill reflected).
-  const serverOrders = bookData?.orders;
-  useEffect(() => {
-    if (!serverOrders) return;
-    const ids = new Set(serverOrders.map((o) => o.id));
-    if ([...cancelledIds].some((id) => !ids.has(id))) {
-      setCancelledIds(new Set([...cancelledIds].filter((id) => ids.has(id))));
-    }
-    const next = new Map(takenById);
-    let changed = false;
-    for (const [id, taken] of takenById) {
-      const server = serverOrders.find((o) => o.id === id);
-      if (!server || server.size - server.remaining >= taken) {
-        next.delete(id);
-        changed = true;
-      }
-    }
-    if (changed) setTakenById(next);
-  }, [serverOrders]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const me = wallet.address?.toLowerCase();
-  const myOrders: OpenOrder[] = liveOrders
-    .filter((o) => o.maker.toLowerCase() === me)
-    .map((o) => ({
-      id: o.id,
-      campaignAddress: o.campaignAddress,
-      campaignName: campaign?.name ?? "",
-      cohortIndex: o.cohortIndex,
-      side: o.side,
-      price: o.price,
-      size: o.size,
-      filled: o.filled,
-      placedAt: o.placedAt,
-    }));
-  const marketOrders = liveOrders.filter((o) => o.maker.toLowerCase() !== me);
-
-  // Aggregate the masked orders into book levels so every panel agrees.
-  const book: OrderBook = useMemo(() => {
-    const levels = (side: "bid" | "ask") => {
-      const byPrice = new Map<number, number>();
-      for (const o of liveOrders) {
-        if (o.side !== side) continue;
-        byPrice.set(o.price, (byPrice.get(o.price) ?? 0) + o.remaining);
-      }
-      return [...byPrice.entries()].map(([price, size]) => ({ price, size }));
-    };
-    return {
-      campaignAddress: address,
-      cohortIndex,
-      bids: levels("bid").sort((a, b) => b.price - a.price),
-      asks: levels("ask").sort((a, b) => a.price - b.price),
-      ...(bookData?.book.lastPrice !== undefined ? { lastPrice: bookData.book.lastPrice } : {}),
-    };
-  }, [liveOrders, address, cohortIndex, bookData?.book.lastPrice]);
-
-  const trades = (bookData?.trades ?? []).map((t) => ({
-    id: t.id,
-    side: t.side,
-    price: t.price,
-    size: t.size,
-    at: t.at,
-  }));
-
-  async function cancelOrder(order: OpenOrder) {
-    const full = liveOrders.find((o) => o.id === order.id);
-    if (!full) return;
-    setCancellingId(order.id);
-    try {
-      const o = full.fill.order;
-      const struct: SignedOrder = {
-        maker: o.maker,
-        isSell: o.isSell,
-        cohortId: BigInt(o.cohortId),
-        shareAmount: BigInt(o.shareAmount),
-        usdcAmount: BigInt(o.usdcAmount),
-        nonce: BigInt(o.nonce),
-        deadline: BigInt(o.deadline),
-      };
-      const txHash = await confirmTransaction(publicClient, await premarket.cancelOrder(struct));
-      setCancelledIds(new Set([...cancelledIds, order.id]));
-      toast({
-        title: "Order cancelled",
-        description: `${order.side === "bid" ? "Bid" : "Ask"} for ${fmtCount(order.size - order.filled, "share")} of Cohort #${order.cohortIndex} withdrawn on-chain.`,
-        intent: "success",
-        txHash,
-      });
-    } catch (e) {
-      const title = "Order not cancelled";
-      toast(failureToast({ stopped: title, failed: title, unknown: "Cancellation not confirmed yet" }, e));
-    } finally {
-      setCancellingId(null);
-    }
-  }
-
-  if (loadingCampaign) {
-    return (
-      <Container className="py-8">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="mt-6 h-10 w-64" />
-        <Skeleton className="mt-6 h-24 w-full" />
-        <Skeleton className="mt-4 h-64 w-full" />
-      </Container>
-    );
-  }
 
   if (!campaign) {
     return (
-      <Container className="py-20">
-        <div className="mx-auto max-w-md rounded-lg border border-line bg-surface">
-          <EmptyState
-            icon={SearchX}
-            title="Campaign not found"
-            description="No premarket exists at this address on this network."
-            action={
-              <Button variant="secondary" size="sm" asChild>
-                <Link href="/campaigns">Back to campaigns</Link>
-              </Button>
-            }
-          />
-        </div>
-      </Container>
+      <Page>
+        {isLoading ? <Loading /> : isError ? <LoadError onRetry={retry} /> : <CampaignNotFound address={address} />}
+      </Page>
     );
   }
 
-  const bestBid = book.bids[0]?.price;
-  const bestAsk = book.asks[0]?.price;
+  const { name, coverUrl } = campaign;
+  const isMine = (maker: string) => maker.toLowerCase() === wallet.address?.toLowerCase();
+  const price = (value?: number) => (value === undefined ? <span className="text-ink-faint">—</span> : fmtPrice(value));
 
   return (
-    <Container className="py-8">
-      <Link
-        href={`/campaign/${campaign.address}`}
-        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted transition-colors duration-150 [overflow-wrap:anywhere] hover:text-ink"
-      >
-        <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        {campaign.name}
-      </Link>
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <CampaignMonogram name={campaign.name} coverUrl={campaign.coverUrl} />
-          <div>
-            <h1 className="text-2xl leading-7 text-ink">Premarket</h1>
-            <p className="text-[13px] text-ink-muted">Order book for cohort shares. Settles in {TOKEN_SYMBOL}.</p>
-          </div>
-        </div>
-
-        {currentCohort > 0 && (
-          <Tabs value={String(cohortIndex)} onValueChange={(v) => setSelected(Number(v))}>
-            <TabsList variant="segmented">
-              {Array.from({ length: currentCohort }, (_, i) => i + 1).map((i) => (
-                <TabsTrigger key={i} value={String(i)}>
-                  Cohort #{i}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
+    <Page>
+      <div className="mb-8 sm:mb-10">
+        <Breadcrumbs
+          path={[
+            { label: "Campaigns", href: "/campaigns" },
+            { label: name, href: `/campaign/${address}` },
+          ]}
+          current="Premarket"
+        />
       </div>
+      <PageHeader
+        picture={<CampaignMonogram name={name} coverUrl={coverUrl} size="lg" />}
+        title={name}
+        titleEnd={
+          currentRound > 0 && (
+            <Select value={String(round)} onValueChange={(v) => setChosen(Number(v))}>
+              <SelectTrigger aria-label="Round">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: currentRound }, (_, i) => currentRound - i).map((index) => (
+                  <SelectItem key={index} value={String(index)}>
+                    Round {index}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        }
+        stats={
+          currentRound > 0 && (
+            <>
+              <Stat label="Last price" value={price(lastPrice)} />
+              <Stat label="Best bid" value={price(book.bids[0]?.price)} />
+              <Stat label="Best ask" value={price(book.asks[0]?.price)} />
+              <Stat label="Your shares" value={fmtMoney(yourShares)} />
+            </>
+          )
+        }
+      >
+        Trade round shares with other investors before returns arrive
+      </PageHeader>
 
-      {currentCohort === 0 ? (
-        <div className="mt-6 rounded-lg border border-line bg-surface">
-          <EmptyState
-            title="No cohorts to trade yet"
-            description="The premarket opens per cohort. Once the creator deploys pooled capital, that cohort's shares become tradeable here."
-            action={
-              <Button variant="secondary" size="sm" asChild>
-                <Link href={`/campaign/${campaign.address}`}>Back to campaign</Link>
-              </Button>
-            }
-          />
-        </div>
+      {currentRound === 0 ? (
+        <EmptyState
+          className="mt-10"
+          title="No shares to trade yet"
+          description="Investors get shares when the creator sends money from the pool to work. From then on they can trade them here."
+          action={
+            <Button asChild>
+              <Link href={`/campaign/${address}`}>Back to the campaign</Link>
+            </Button>
+          }
+        />
       ) : (
-        <>
-          <Card className="mt-6 grid grid-cols-2 gap-y-6 p-5 sm:grid-cols-4 sm:divide-x sm:divide-line sm:gap-y-0">
-            <Stat
-              label="Last price"
-              value={book.lastPrice !== undefined ? book.lastPrice.toFixed(3) : "—"}
-              unit={TOKEN_SYMBOL}
-              size="sm"
-              className="sm:pr-6"
-            />
-            <Stat
-              label="Best bid"
-              value={bestBid !== undefined ? bestBid.toFixed(3) : "—"}
-              size="sm"
-              className="sm:px-6"
-            />
-            <Stat
-              label="Best ask"
-              value={bestAsk !== undefined ? bestAsk.toFixed(3) : "—"}
-              size="sm"
-              className="sm:px-6"
-            />
-            <Stat
-              label="Your shares"
-              value={cohort ? fmtNum(cohort.yourShares) : "0"}
-              size="sm"
-              className="sm:pl-6"
-            />
-          </Card>
-
-          <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="space-y-4">
-              <OrderBookPanel book={book} onPickPrice={(price) => setPick({ price })} />
-              <MarketOrders orders={marketOrders} onTake={setTaking} />
-              <OpenOrders orders={myOrders} onCancel={cancelOrder} cancellingId={cancellingId} />
+        <div className="mt-10 grid grid-cols-1 items-start gap-y-14 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-12">
+          <div className="min-w-0 space-y-14">
+            <Section title="Order book">
+              <OrderBook book={book} onPickPrice={(price) => setPick({ price })} />
+            </Section>
+            <Section title="Resting orders">
+              <RestingOrders orders={orders.filter((o) => !isMine(o.maker))} onTake={take} />
+            </Section>
+            <Section title="Your open orders">
+              <OpenOrders orders={orders.filter((o) => isMine(o.maker))} onCancelled={onCancelled} />
+            </Section>
+            <Section title="Recent trades">
               <RecentTrades trades={trades} />
-            </div>
-            <div className="lg:sticky lg:top-20">
-              <OrderTicket
-                campaign={address}
-                cohortIndex={cohortIndex}
-                currentCohort={currentCohort}
-                yourShares={cohort?.yourShares ?? 0}
-                cohortShares={cohort?.totalShares}
-                orders={liveOrders}
-                pick={pick}
-                onTake={setTaking}
-              />
-            </div>
+            </Section>
           </div>
 
-          <FillDialog
-            campaign={address}
-            order={taking}
-            yourShares={cohort?.yourShares ?? 0}
-            onClose={() => setTaking(null)}
-            onFilled={(orderId, shares) =>
-              setTakenById((prev) => new Map(prev).set(orderId, (prev.get(orderId) ?? 0) + shares))
-            }
-          />
-        </>
+          <Section title="Place order" className="max-lg:order-first lg:sticky lg:top-6">
+            <Tabs value={side} onValueChange={(v) => setSide(v as OrderSide)}>
+              <TabsList variant="segmented" className="flex">
+                <TabsTrigger value="bid" className="flex-1">
+                  Buy
+                </TabsTrigger>
+                <TabsTrigger value="ask" className="flex-1">
+                  Sell
+                </TabsTrigger>
+              </TabsList>
+              {/* One form for both: what was typed stays when the side changes. */}
+              <TabsContent value={side} className="mt-4">
+                <OrderTicket
+                  campaign={address}
+                  side={side}
+                  round={round}
+                  currentRound={currentRound}
+                  yourShares={yourShares}
+                  roundShares={shares?.totalShares}
+                  orders={orders}
+                  pick={pick}
+                  onTake={take}
+                />
+              </TabsContent>
+            </Tabs>
+          </Section>
+        </div>
       )}
-    </Container>
+      {dialog}
+    </Page>
+  );
+}
+
+function Loading() {
+  return (
+    <div role="status" aria-label="Loading premarket">
+      <Skeleton className="h-5 w-64" />
+      <div className="mt-10 flex items-center gap-7">
+        <Skeleton className="h-14 w-14 sm:h-[77px] sm:w-[77px]" />
+        <Skeleton className="h-12 w-64" />
+      </div>
+      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
+        <Skeleton className="h-[280px]" />
+        <Skeleton className="h-[480px] max-lg:order-first" />
+      </div>
+    </div>
   );
 }

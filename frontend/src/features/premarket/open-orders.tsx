@@ -1,99 +1,88 @@
 "use client";
 
-import { ListOrdered, X } from "lucide-react";
+import { useState } from "react";
 import {
-  Badge,
   Button,
-  Card,
-  CardHeader,
-  CardTitle,
   EmptyState,
+  sortRows,
+  SortTh,
   Table,
+  TableContainer,
   TBody,
   Td,
   Th,
   THead,
   Tr,
+  type Sorting,
 } from "@/shared/ui";
-import { fmtDate, fmtNum } from "@/shared/lib/format";
-import { TOKEN_SYMBOL } from "@/shared/config";
-import type { OpenOrder } from "@/entities/market";
+import { fmtDateTime, fmtDayMonth, fmtMoney, fmtPrice } from "@/shared/lib/format";
+import type { ApiOrder } from "@/lib/api/client";
+import { useCancelOrder } from "./cancel-dialog";
+import { Side } from "./side";
 
 interface OpenOrdersProps {
-  orders: OpenOrder[];
-  showMarket?: boolean;
-  /** When set, rows get a cancel action (an on-chain tx — wired by the parent). */
-  onCancel?: (order: OpenOrder) => void;
-  /** Order id currently being cancelled (spinner state). */
-  cancellingId?: string | null;
+  /** The viewer's own. */
+  orders: ApiOrder[];
+  onCancelled: (orderId: string) => void;
 }
 
-/** The viewer's resting orders, with partial-fill progress and one-click cancel. */
-export function OpenOrders({ orders, showMarket = false, onCancel, cancellingId }: OpenOrdersProps) {
+/** What the viewer has in the book, and the way to take it out again. */
+export function OpenOrders({ orders, onCancelled }: OpenOrdersProps) {
+  const { cancel, dialog } = useCancelOrder(onCancelled);
+  const [sorting, setSorting] = useState<Sorting<"price" | "remaining" | "deadline">>({ by: "deadline", descending: false });
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Your open orders</CardTitle>
-        <span className="t-label">{orders.length} resting</span>
-      </CardHeader>
+    <>
       {orders.length === 0 ? (
         <EmptyState
-          icon={ListOrdered}
-          title="No open orders"
-          description="Orders you place rest here until they fill or you cancel them."
+          title="You have no open orders"
+          description="An order that you place waits here until it is filled, until it expires, or until you cancel it."
         />
       ) : (
-        <div className="overflow-x-auto">
+        <TableContainer>
           <Table>
             <THead>
-              <Tr className="hover:bg-transparent">
-                {showMarket && <Th>Market</Th>}
-                <Th>Cohort</Th>
+              <Tr>
                 <Th>Side</Th>
-                <Th numeric>Price</Th>
-                <Th numeric>Filled / size</Th>
-                <Th>Placed</Th>
-                {onCancel && <Th aria-label="Cancel" />}
+                <SortTh column="price" sorting={sorting} onSortingChange={setSorting}>
+                  Price
+                </SortTh>
+                <SortTh column="remaining" sorting={sorting} onSortingChange={setSorting}>
+                  Remaining
+                </SortTh>
+                <SortTh column="deadline" sorting={sorting} onSortingChange={setSorting} className="max-sm:hidden">
+                  Expires
+                </SortTh>
+                <Th aria-label="Cancel" />
               </Tr>
             </THead>
             <TBody>
-              {orders.map((o) => (
+              {sortRows(orders, sorting).map((o) => (
                 <Tr key={o.id}>
-                  {showMarket && <Td className="font-medium text-ink">{o.campaignName}</Td>}
-                  <Td className="font-medium text-ink">#{o.cohortIndex}</Td>
                   <Td>
-                    <Badge variant={o.side === "bid" ? "success" : "danger"}>
-                      {o.side === "bid" ? "Bid" : "Ask"}
-                    </Badge>
+                    <Side side={o.side} />
+                    <span className="block text-xs text-ink-subtle sm:hidden">until {fmtDayMonth(o.deadline)}</span>
                   </Td>
-                  <Td numeric>
-                    {o.price.toFixed(3)} <span className="text-ink-subtle">{TOKEN_SYMBOL}</span>
+                  <Td>{fmtPrice(o.price)}</Td>
+                  <Td>{fmtMoney(o.remaining)}</Td>
+                  <Td className="text-ink-subtle max-sm:hidden">{fmtDateTime(o.deadline)}</Td>
+                  <Td className="w-0 text-right">
+                    <Button
+                      variant="secondary"
+                      aria-label={`Cancel the ${o.side} at ${fmtPrice(o.price)}`}
+                      onClick={() => cancel(o)}
+                    >
+                      Cancel
+                    </Button>
                   </Td>
-                  <Td numeric className="text-ink-muted">
-                    <span className={o.filled > 0 ? "text-ink" : undefined}>{fmtNum(o.filled)}</span>
-                    {" / "}
-                    {fmtNum(o.size)}
-                  </Td>
-                  <Td className="text-ink-muted">{fmtDate(o.placedAt)}</Td>
-                  {onCancel && (
-                    <Td numeric className="py-2">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Cancel ${o.side} on cohort ${o.cohortIndex}`}
-                        loading={cancellingId === o.id}
-                        onClick={() => onCancel(o)}
-                      >
-                        <X className="h-4 w-4" aria-hidden />
-                      </Button>
-                    </Td>
-                  )}
                 </Tr>
               ))}
             </TBody>
           </Table>
-        </div>
+        </TableContainer>
       )}
-    </Card>
+
+      {dialog}
+    </>
   );
 }

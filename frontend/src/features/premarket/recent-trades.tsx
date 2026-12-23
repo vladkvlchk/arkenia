@@ -1,38 +1,43 @@
-import { Card, CardHeader, CardTitle, Table, TBody, Td, Th, THead, Tr } from "@/shared/ui";
-import { cn } from "@/shared/lib/cn";
-import { fmtDateTime, fmtNum } from "@/shared/lib/format";
-import { TOKEN_SYMBOL } from "@/shared/config";
-import type { MarketTrade } from "@/entities/market";
+"use client";
 
-export function RecentTrades({ trades }: { trades: MarketTrade[] }) {
+import { EmptyState, Table, TableContainer, TBody, Td, TdLink, Th, THead, Tr, useMore } from "@/shared/ui";
+import { fmtDateTime, fmtDateTimeYear, fmtMoney, fmtPrice } from "@/shared/lib/format";
+import { explorerTxUrl } from "@/shared/config";
+import type { ApiTrade } from "@/lib/api/client";
+
+export function RecentTrades({ trades }: { trades: ApiTrade[] }) {
+  const { shown, more } = useMore(trades, 4);
+
+  if (trades.length === 0) {
+    return <EmptyState title="No trades yet" description="Orders that are filled show here, the latest first." />;
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recent trades</CardTitle>
-        <span className="t-label">{TOKEN_SYMBOL} per share</span>
-      </CardHeader>
-      <div className="overflow-x-auto">
-        <Table>
-          <THead>
-            <Tr className="hover:bg-transparent">
-              <Th>Time</Th>
-              <Th numeric>Price</Th>
-              <Th numeric>Size</Th>
+    <TableContainer footer={more}>
+      <Table>
+        <THead>
+          <Tr>
+            <Th>Time</Th>
+            <Th>Price</Th>
+            <Th>Size</Th>
+            <Th aria-label="Transaction" />
+          </Tr>
+        </THead>
+        <TBody>
+          {shown.map((t) => (
+            <Tr key={t.id}>
+              <Td className="text-ink-subtle">
+                <time dateTime={t.at} title={fmtDateTimeYear(t.at)}>
+                  {fmtDateTime(t.at)}
+                </time>
+              </Td>
+              <Td>{fmtPrice(t.price)}</Td>
+              <Td>{fmtMoney(t.size)}</Td>
+              <TdLink href={explorerTxUrl(t.txHash)} label="View transaction" />
             </Tr>
-          </THead>
-          <TBody>
-            {trades.map((t) => (
-              <Tr key={t.id}>
-                <Td className="text-ink-muted">{fmtDateTime(t.at)}</Td>
-                <Td numeric className={cn("font-medium", t.side === "bid" ? "text-success" : "text-danger")}>
-                  {t.price.toFixed(3)}
-                </Td>
-                <Td numeric className="text-ink-muted">{fmtNum(t.size)}</Td>
-              </Tr>
-            ))}
-          </TBody>
-        </Table>
-      </div>
-    </Card>
+          ))}
+        </TBody>
+      </Table>
+    </TableContainer>
   );
 }
