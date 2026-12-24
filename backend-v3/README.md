@@ -83,7 +83,8 @@ src/
     queries.ts       read-side composition (settle-aware views)
   infrastructure/  Drizzle/Postgres stores, viem chain source + verifiers, R2, config
   presentation/    Fastify server + DTO mappers (bigint → display numbers happens here)
-  app/container.ts composition root; entry/{api,indexer,reindex}.ts entrypoints
+  app/             composition root: container.ts takes the parts from the environment, api.ts puts
+                   the API together from them; entry/{api,indexer,reindex}.ts entrypoints
 ```
 
 **Indexer correctness.** CampaignV4 settles believers lazily — a withdrawal stores one

@@ -9,31 +9,22 @@ import type { FastifyInstance } from "fastify";
 import { verifyMessage } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApi } from "../../src/app/api.js";
 import {
   AUTH_MAX_AGE_MS,
   AUTH_MAX_AHEAD_MS,
-  CoverUploads,
   detailsMessage,
-  GetDetailsHistory,
-  GetMetadata,
   metadataMessage,
-  PutCover,
-  PutMetadata,
   VERSIONS_PER_DAY,
 } from "../../src/application/metadata.js";
-import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
 import type { FileStore } from "../../src/application/ports.js";
-import { Queries } from "../../src/application/queries.js";
 import type { Links } from "../../src/domain/links.js";
 import type { Address } from "../../src/domain/types.js";
-import { ViemOrderSignatureVerifier, ViemPersonalSignVerifier } from "../../src/infrastructure/chain/verifiers.js";
+import { ViemPersonalSignVerifier } from "../../src/infrastructure/chain/verifiers.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
 import * as tables from "../../src/infrastructure/db/schema.js";
 import { DrizzleMetadataStore } from "../../src/infrastructure/db/stores/metadata-store.js";
-import { DrizzleOrderStore } from "../../src/infrastructure/db/stores/order-store.js";
 import { DrizzleProjectionStore } from "../../src/infrastructure/db/stores/projection-store.js";
-import { DrizzleCampaignQueryStore } from "../../src/infrastructure/db/stores/query-store.js";
-import { buildServer } from "../../src/presentation/http/server.js";
 import { createTestDb } from "../helpers/db.js";
 import { addr, CHAIN_ID } from "../helpers/fake-chain.js";
 
@@ -92,44 +83,23 @@ describe("campaign details", () => {
     chainDown = false;
     contractWallets = new Map();
 
-    const campaigns = new DrizzleCampaignQueryStore(db);
-    const orders = new DrizzleOrderStore(db);
-    const metadata = new DrizzleMetadataStore(db);
-    const uploads = new CoverUploads(files, MAX_COVER_BYTES);
     const to = (level: string) => (obj: object | string, message?: string) =>
       void logged.push({ level, ...(typeof obj === "object" ? obj : {}), message });
     const log = { debug: to("debug"), info: to("info"), warn: to("warn"), error: to("error") };
     const answer = <T>(value: T): Promise<T> =>
       chainDown ? Promise.reject(new Error("rpc timeout")) : Promise.resolve(value);
 
-    app = buildServer({
-      queries: new Queries(campaigns, metadata, orders, CHAIN_ID),
-      submitOrder: new SubmitOrder(campaigns, orders, new ViemOrderSignatureVerifier(CHAIN_ID)),
-      getOrderBook: new GetOrderBook(campaigns, orders),
-      getAccountOrders: new GetAccountOrders(orders),
-      putMetadata: new PutMetadata(
-        campaigns,
-        { creatorOf: (campaign) => answer(onchain.get(campaign) ?? null) },
-        metadata,
-        new ViemPersonalSignVerifier({
-          getCode: ({ address }: { address: string }) =>
-            answer(contractWallets.has(address.toLowerCase()) ? "0x6000" : undefined),
-          verifyMessage: ({ address, signature }: { address: string; signature: unknown }) =>
-            answer(contractWallets.get(address.toLowerCase()) === signature),
-        } as never),
-        uploads,
-        CHAIN_ID,
-        log
-      ),
-      putCover: new PutCover(metadata, uploads, log),
-      getMetadata: new GetMetadata(campaigns, metadata),
-      getDetailsHistory: new GetDetailsHistory(campaigns, metadata),
-      coverStorage: files.enabled,
-      indexerStatus: async () => ({ lastIndexedBlock: null }),
-      chainId: CHAIN_ID,
-      tokenDecimals: 6,
-      maxCoverBytes: MAX_COVER_BYTES,
-      corsOrigin: "https://app.test",
+    app = createApi({
+      db,
+      registry: { creatorOf: (campaign) => answer(onchain.get(campaign) ?? null) },
+      personalSign: new ViemPersonalSignVerifier({
+        getCode: ({ address }: { address: string }) =>
+          answer(contractWallets.has(address.toLowerCase()) ? "0x6000" : undefined),
+        verifyMessage: ({ address, signature }: { address: string; signature: unknown }) =>
+          answer(contractWallets.get(address.toLowerCase()) === signature),
+      } as never),
+      files,
+      config: { chainId: CHAIN_ID, tokenDecimals: 6, maxCoverBytes: MAX_COVER_BYTES, corsOrigin: "https://app.test" },
       log,
     });
     await app.ready();
