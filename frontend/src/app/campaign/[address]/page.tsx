@@ -31,6 +31,7 @@ import { PositionCard } from "@/features/investor/position-card";
 import { RoundsTable } from "@/features/investor/rounds-table";
 import { MoneyFlow } from "@/features/money-flow/money-flow";
 import { SellTicket } from "@/features/premarket/sell-ticket";
+import { CampaignCommunity } from "@/widgets/campaign-community/campaign-community";
 import { CampaignHeader, CampaignNotFound } from "@/widgets/campaign-header/campaign-header";
 
 /** The most the server gives at once. */
@@ -136,6 +137,7 @@ export default function CampaignPage() {
             )}
             {table(3)}
             {events(6)}
+            {API_ENABLED && <CampaignCommunity campaign={campaign} />}
           </TabsContent>
           <TabsContent value="rounds" className="mt-10 lg:mt-14">
             {table(10)}

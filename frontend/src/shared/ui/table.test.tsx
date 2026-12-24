@@ -93,7 +93,7 @@ describe("useMore", () => {
     expect(screen.getByText("Showing 5 of 10+")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Show more" }));
-    expect(screen.getByText("Older ones are not shown.")).toBeInTheDocument();
+    expect(screen.getByText("The rest is not shown.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

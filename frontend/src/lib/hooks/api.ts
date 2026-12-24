@@ -82,6 +82,18 @@ export function useApiCampaignActivity(address?: Addr, limit = 50) {
   });
 }
 
+/** The most the server gives at once. */
+export const HOLDERS_LIMIT = 500;
+
+/** Who has money in a campaign. One question for everything that is made of it. */
+export function useApiHolders(address?: Addr) {
+  return useServer({
+    queryKey: ["v3", "holders", address?.toLowerCase()],
+    queryFn: () => api.campaignHolders(address as Addr, HOLDERS_LIMIT),
+    enabled: API_ENABLED && !!address,
+  });
+}
+
 export function useApiAccountPositions(address?: Addr) {
   return useServer({
     queryKey: ["v3", "positions", address?.toLowerCase()],

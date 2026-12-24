@@ -6,9 +6,10 @@ import { Button, Card, Checkbox, Notice, NumberInput, Summary, SummaryRow, Token
 import { Lock } from "@/shared/ui/icons";
 import { TransactionDialog, useTransaction } from "@/entities/transaction";
 import type { Campaign } from "@/entities/campaign";
+import { useApiHolders } from "@/lib/hooks/api";
 import { useCampaignActions } from "@/lib/hooks/campaign";
 import { toAmountString } from "@/shared/lib/amount";
-import { fmtMoney } from "@/shared/lib/format";
+import { fmtMoney, fmtNum } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 
 /** The contract takes no less than 1/10 000 of the pool: rounds of dust would make everybody's next step dearer. */
@@ -18,6 +19,7 @@ const isDust = (amount: bigint, pool: bigint) => amount > 0n && amount * 10_000n
 export function SendTicket({ campaign }: { campaign: Campaign }) {
   const { address, name, poolBalance, cohortCount } = campaign;
   const { withdraw } = useCampaignActions(address);
+  const affected = useApiHolders(address).data?.inPool;
   const tx = useTransaction();
   const [amount, setAmount] = useState("");
   const [understood, setUnderstood] = useState(false);
@@ -89,6 +91,8 @@ export function SendTicket({ campaign }: { campaign: Campaign }) {
         <NumberInput size="md" label="Amount" suffix={TOKEN_SYMBOL} {...field} />
         <Summary>
           <SummaryRow label="Creates">Round {round}</SummaryRow>
+          {/* Only the server counts them, and not every server does. */}
+          {affected !== undefined && <SummaryRow label="Investors affected">{fmtNum(affected)}</SummaryRow>}
         </Summary>
       </TransactionDialog>
     </Card>
