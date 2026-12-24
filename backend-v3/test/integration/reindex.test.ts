@@ -33,6 +33,7 @@ const TABLES = {
   campaignMetadata: t.campaignMetadata,
   comments: t.comments,
   commentLikes: t.commentLikes,
+  campaignUpdates: t.campaignUpdates,
 };
 
 let db: DbHandle;
@@ -71,6 +72,15 @@ beforeEach(async () => {
   });
   await db.insert(t.comments).values({ campaign: CAMPAIGN, author: B, body: "Hello", likes: 1, createdAt: new Date() });
   await db.insert(t.commentLikes).values({ commentId: 1, account: A });
+  await db.insert(t.campaignUpdates).values({
+    campaign: CAMPAIGN,
+    signer: CREATOR,
+    body: "Round 1 is at work",
+    createdAt: new Date(),
+    issuedAt: new Date(),
+    message: "Arkenia campaign update\n…",
+    signature: "0xff",
+  });
 
   const fill = (orderHash: `0x${string}`, shares: bigint) =>
     script.nextBlock().emit({
@@ -143,11 +153,11 @@ it("gives back everything that was there", async () => {
 });
 
 it("keeps what people have written, and cancelled orders out of the book, until the replay is there", async () => {
-  const { campaignMetadata, comments, commentLikes } = await everything();
+  const { campaignMetadata, comments, commentLikes, campaignUpdates } = await everything();
 
   await clearProjections(db);
 
-  expect(await everything()).toMatchObject({ campaignMetadata, comments, commentLikes });
+  expect(await everything()).toMatchObject({ campaignMetadata, comments, commentLikes, campaignUpdates });
   expect(await book()).toEqual({
     "0xpart": ["open", 0n],
     "0xfull": ["open", 0n],

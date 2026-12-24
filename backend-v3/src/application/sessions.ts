@@ -1,7 +1,7 @@
 /**
  * Signing in. A wallet signs one message, and its browser gets a token to write comments with, so that not every
- * word and every like needs a signature. A token can do nothing else: orders and campaign details carry a
- * signature of their own, each.
+ * word and every like needs a signature. A token can do nothing else: orders, campaign details and updates carry
+ * a signature of their own, each.
  */
 
 import { createHash, randomBytes } from "node:crypto";

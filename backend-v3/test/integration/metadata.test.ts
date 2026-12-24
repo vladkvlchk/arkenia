@@ -10,13 +10,8 @@ import { verifyMessage } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "../../src/app/api.js";
-import {
-  AUTH_MAX_AGE_MS,
-  AUTH_MAX_AHEAD_MS,
-  detailsMessage,
-  metadataMessage,
-  VERSIONS_PER_DAY,
-} from "../../src/application/metadata.js";
+import { AUTH_MAX_AGE_MS, AUTH_MAX_AHEAD_MS } from "../../src/application/issued-at.js";
+import { detailsMessage, metadataMessage, VERSIONS_PER_DAY } from "../../src/application/metadata.js";
 import type { FileStore } from "../../src/application/ports.js";
 import type { Links } from "../../src/domain/links.js";
 import type { Address } from "../../src/domain/types.js";

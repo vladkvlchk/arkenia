@@ -16,6 +16,7 @@ import { DomainError } from "../domain/errors.js";
 import { isLink, LINK_KINDS, type Links } from "../domain/links.js";
 import type { Address, CampaignMetadata, Hex, StoredMetadata } from "../domain/types.js";
 import { chainAnswer } from "./chain-answer.js";
+import { readIssuedAt } from "./issued-at.js";
 import type {
   CampaignQueryStore,
   CampaignRegistry,
@@ -27,19 +28,6 @@ import type {
 
 export const NAME_MAX = 80;
 export const DESCRIPTION_MAX = 500;
-
-/**
- * How old a signature may be. This only limits how long an unused signature stays valid; it is the
- * watermark (`issuedAt` of the stored version) that stops an old message from replacing a newer
- * one. A day lets the creator's browser keep trying through an outage without asking again.
- */
-export const AUTH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-/**
- * How far ahead of ours the signer's clock may be. Kept short: a version stamped in the future
- * would block every later update until that moment.
- */
-export const AUTH_MAX_AHEAD_MS = 10 * 60 * 1000;
 
 /**
  * How many versions of its details a campaign may have within a day. Every version stays in the log
@@ -382,14 +370,4 @@ function readCoverChoice(line: string | undefined): CoverChoice {
   const choice = parseCoverChoice(line);
   if (!choice) throw new DomainError("invalid_metadata", "cover must be keep, none or sha256:<64 hex digits>");
   return choice;
-}
-
-function readIssuedAt(value: string): Date {
-  const issuedAt = new Date(value);
-  const age = Date.now() - issuedAt.getTime();
-  if (Number.isNaN(age)) throw new DomainError("stale_auth", "issuedAt must be an ISO-8601 time");
-  if (age > AUTH_MAX_AGE_MS || age < -AUTH_MAX_AHEAD_MS) {
-    throw new DomainError("stale_auth", "the signature is too old, or stamped in the future: sign again");
-  }
-  return issuedAt;
 }

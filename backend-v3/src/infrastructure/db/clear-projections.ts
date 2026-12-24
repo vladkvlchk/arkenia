@@ -17,7 +17,7 @@ const PROJECTIONS = [
 
 /**
  * Takes the database back to before the first event, all of it or nothing. What people have written exists nowhere
- * else, so orders, campaign details and comments stay. Of an order, only what the chain has made of it starts over.
+ * else, so orders, campaign details, updates and comments stay. Of an order, only what the chain has made of it starts over.
  */
 export async function clearProjections(db: DbHandle): Promise<void> {
   await db.transaction(async (tx) => {

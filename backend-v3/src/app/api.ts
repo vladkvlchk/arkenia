@@ -9,6 +9,7 @@ import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../application/orde
 import type { CampaignRegistry, FileStore, Logger, PersonalSignVerifier } from "../application/ports.js";
 import { Queries } from "../application/queries.js";
 import { Sessions } from "../application/sessions.js";
+import { Updates } from "../application/updates.js";
 import { SiweReader } from "../infrastructure/chain/sign-in-reader.js";
 import { ViemOrderSignatureVerifier } from "../infrastructure/chain/verifiers.js";
 import type { AppConfig } from "../infrastructure/config.js";
@@ -19,6 +20,7 @@ import { DrizzleOrderStore } from "../infrastructure/db/stores/order-store.js";
 import { DrizzleProjectionStore } from "../infrastructure/db/stores/projection-store.js";
 import { DrizzleCampaignQueryStore } from "../infrastructure/db/stores/query-store.js";
 import { DrizzleSessionStore } from "../infrastructure/db/stores/session-store.js";
+import { DrizzleUpdateStore } from "../infrastructure/db/stores/update-store.js";
 import { buildServer } from "../presentation/http/server.js";
 
 export interface ApiParts {
@@ -52,6 +54,7 @@ export function createApi({ db, registry, personalSign, files, config, log }: Ap
     getDetailsHistory: new GetDetailsHistory(campaigns, metadata),
     sessions: new Sessions(new DrizzleSessionStore(db), new SiweReader(), personalSign, chainId, sites, log),
     comments: new Comments(campaigns, new DrizzleCommentStore(db), config.moderators, log),
+    updates: new Updates(campaigns, new DrizzleUpdateStore(db), personalSign, chainId, log),
     coverStorage: files.enabled,
     indexerStatus: async () => ({ lastIndexedBlock: await projections.getCursor(chainId) }),
     chainId,

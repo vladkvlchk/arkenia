@@ -3,8 +3,9 @@
  * away leaves a trace: these are the words that believers warn each other with.
  */
 
-import { COMMENT_MAX, readableText, removerOf, type Comment, type Remover } from "../domain/comments.js";
+import { COMMENT_MAX, removerOf, type Comment, type Remover } from "../domain/comments.js";
 import { DomainError } from "../domain/errors.js";
+import { readableText } from "../domain/text.js";
 import type { Address, CampaignState } from "../domain/types.js";
 import type {
   CampaignQueryStore,

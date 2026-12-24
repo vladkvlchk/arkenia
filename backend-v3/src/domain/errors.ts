@@ -20,6 +20,8 @@ export type DomainErrorCode =
   | "unknown_comment"
   | "not_allowed"
   | "too_many_comments"
+  | "invalid_update"
+  | "too_many_updates"
   | "too_many_requests"
   | "cover_mismatch"
   | "cover_too_large"

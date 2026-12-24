@@ -14,6 +14,8 @@ pm2 names and the `/api/v3` paths is the version of this API, not of the contrac
    Cloudflare R2.
 4. **Comments** — what people say about a campaign. Anybody can write after signing in with a
    wallet, and holders are marked.
+5. **Updates** — what the creator tells those who have put money in. Each one is signed, and stays
+   as it was.
 
 Fully env-driven: the same build serves Base Sepolia and Base mainnet, and nothing in the code
 branches on environment.
@@ -67,7 +69,7 @@ It takes seconds, and browsers try again by themselves. nginx sits in front (`de
 Other commands: `npm test` (unit + integration, hermetic — PGlite, no external DB),
 `npm run typecheck`, `npm run generate` (new migration from schema changes),
 `npm run reindex` (wipe chain projections and replay from the deploy block — stop the
-indexer first; signed orders, metadata and comments are preserved).
+indexer first; signed orders, metadata, updates and comments are preserved).
 
 ## Architecture (clean, dependency-inverted)
 
@@ -78,13 +80,15 @@ src/
                      settle checkpoints, reward debt, claim clamps)
     order-rules.ts   fillOrder's pure predicates applied at submission time
     details-log.ts   what each version of a campaign's details changed
-    comments.ts      what is kept of a text, and who may take a comment away
+    text.ts          what is kept of a text that somebody has typed
+    comments.ts      who may take a comment away
   application/     use cases + ports (interfaces the outer layers implement)
     chain-sync.ts    the indexer: pull logs → project → persist, one tx per batch
     orders.ts        submit-order validation pipeline, order-book assembly
     metadata.ts      campaign details: signed text, then the cover that the signature names
     sessions.ts      signing in with a wallet
     comments.ts      comments, replies and likes, and how many of them anybody may write
+    updates.ts       what the creator tells the investors: signed, and never changed
     queries.ts       read-side composition (settle-aware views)
   infrastructure/  Drizzle/Postgres stores, viem chain source + verifiers, R2, config
   presentation/    Fastify server + DTO mappers (bigint → display numbers happens here)
@@ -131,6 +135,8 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | POST | `/api/v3/campaigns/:address/comments` | write a comment or a reply |
 | DELETE | `/api/v3/comments/:id` | take a comment away |
 | PUT, DELETE | `/api/v3/comments/:id/like` | like a comment, take the like back |
+| GET | `/api/v3/campaigns/:address/updates?limit=&before=` | what the creator has told the investors, newest first (below) |
+| POST | `/api/v3/campaigns/:address/updates` | a creator-signed update |
 
 Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid_signature`
 401, `duplicate_nonce` 409, `not_creator` 403, `stale_auth` 401.
@@ -272,7 +278,7 @@ POST /api/v3/session   { message, signature }   →   { token, account, expiresA
 ```
 
 Requests that write then carry `Authorization: Bearer <token>`. A token is good for comments and
-nothing else: orders and campaign details have a signature of their own, each.
+nothing else: orders, campaign details and updates have a signature of their own, each.
 
 - The message has the EIP's required fields and a statement, and nothing more. Its domain has to be
   the host of one of the `CORS_ORIGIN` sites, and its chain ours.
@@ -335,6 +341,50 @@ are counted in the memory of the API, which is one process.
 | `not_allowed` | 403 | somebody else's comment |
 | `too_many_comments`, `too_many_requests` | 429 | wait |
 
+### Updates
+
+People leave their money in a campaign because of what its creator says. So every update carries the
+creator's signature, and nobody can change it or take it away, the creator included. A correction is
+another update. The creator personal-signs (EIP-191) exactly this:
+
+```
+Arkenia campaign update
+chainId: <CHAIN_ID>
+campaign: <lowercase address>
+issuedAt: <ISO-8601, same string as the field>
+
+<the words, which may have lines of their own>
+```
+
+`POST` takes `{ body, issuedAt, signature }` and answers with the update, as `GET` shows it:
+
+```jsonc
+{
+  "updates": [{
+    "id": "4",
+    "createdAt": "2026-12-24T09:41:07.120Z",          // when the server took it
+    "body": "Round 2 is at work.",
+    "proof": { "message": "Arkenia campaign update\n…", "signature": "0x…" }
+  }],
+  "next": "4"                                        // the `before` of the next page, if there is one
+}
+```
+
+- `proof` is the signed text, word for word. `body` is the same without what cannot be seen.
+- An update has 1 to 2000 characters, and a campaign at most 10 updates a day.
+- A repeat is not an error: the same words of the same creator within a day are one update.
+- An update is shown only while its signer is the campaign's creator.
+- A signature is valid for 24 hours, as with campaign details, and contract wallets can sign too.
+
+| Error | Status | Meaning for the client |
+|---|---|---|
+| `unknown_campaign` | 404 | not indexed yet |
+| `not_creator` | 403 | sign with the wallet that created the campaign |
+| `stale_auth`, `superseded` | 401, 409 | sign again |
+| `invalid_update` | 400 | nothing to read, or more than 2000 characters |
+| `too_many_updates`, `too_many_requests` | 429 | wait |
+| `chain_unavailable` | 503 | try again later |
+
 What happens on-chain is in `chain_events` (every event) and `activity` (the readable part).
 
 For whoever runs the server, the API writes one line for each change it accepted and for each write
@@ -350,7 +400,7 @@ Optional: `START_BLOCK` (auto-discovered via binary search on `eth_getCode` when
 
 ## Backups
 
-Most of a database can be rebuilt from the chain (`npm run reindex`). Campaign details, signed
+Most of a database can be rebuilt from the chain (`npm run reindex`). Campaign details, updates, signed
 orders and comments exist nowhere else. `deploy/backup/` dumps both databases every night, checks the
 dumps, and keeps them for 14 days in `/var/lib/arkenia-backup`. To install, from the root of the repo:
 

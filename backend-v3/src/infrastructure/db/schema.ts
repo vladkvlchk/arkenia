@@ -17,6 +17,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /** uint256 ↔ bigint via Postgres numeric(78,0). */
@@ -242,6 +243,26 @@ export const commentLikes = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.commentId, t.account] })]
+);
+
+/** What creators tell those who have put money in, with the signature that proves it. Rows are only ever added. */
+export const campaignUpdates = pgTable(
+  "campaign_updates",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    campaign: addr("campaign").notNull(),
+    signer: addr("signer").notNull(),
+    body: text("body").notNull(),
+    createdAt: ts("created_at").notNull(),
+    issuedAt: ts("issued_at").notNull(),
+    message: text("message").notNull(),
+    signature: text("signature").notNull(),
+  },
+  (t) => [
+    index("campaign_updates_campaign_idx").on(t.campaign, t.id),
+    // One that arrives twice at the same time is stored once.
+    uniqueIndex("campaign_updates_issued_idx").on(t.campaign, t.signer, t.issuedAt),
+  ]
 );
 
 export const sessions = pgTable("sessions", {

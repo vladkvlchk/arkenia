@@ -15,6 +15,7 @@ import type { GetDetailsHistory, GetMetadata, PutCover, PutMetadata } from "../.
 import type { Queries } from "../../application/queries.js";
 import type { Logger } from "../../application/ports.js";
 import type { Sessions } from "../../application/sessions.js";
+import type { Updates } from "../../application/updates.js";
 import { DomainError, type DomainErrorCode } from "../../domain/errors.js";
 import { makeDto } from "./dto.js";
 import { registerAccountRoutes } from "./routes/accounts.js";
@@ -23,6 +24,7 @@ import { registerCommentRoutes } from "./routes/comments.js";
 import { registerMetadataRoutes } from "./routes/metadata.js";
 import { registerOrderRoutes } from "./routes/orders.js";
 import { registerSessionRoutes } from "./routes/session.js";
+import { registerUpdateRoutes } from "./routes/updates.js";
 
 export interface HttpDeps {
   queries: Queries;
@@ -35,6 +37,7 @@ export interface HttpDeps {
   getDetailsHistory: GetDetailsHistory;
   sessions: Sessions;
   comments: Comments;
+  updates: Updates;
   /** Ops probe: whether uploaded covers have somewhere to go. */
   coverStorage: boolean;
   /** Ops probe: last indexed block (null before the first batch). */
@@ -69,6 +72,8 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   unknown_comment: 404,
   not_allowed: 403,
   too_many_comments: 429,
+  invalid_update: 400,
+  too_many_updates: 429,
   too_many_requests: 429,
   cover_mismatch: 409,
   cover_too_large: 413,
@@ -145,6 +150,7 @@ export function buildServer(deps: HttpDeps): FastifyInstance {
   void app.register(async (scope) => {
     registerSessionRoutes(scope, deps);
     registerCommentRoutes(scope, deps, dto);
+    registerUpdateRoutes(scope, deps, dto);
   });
 
   return app;

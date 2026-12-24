@@ -43,6 +43,13 @@
       "when": 1798096372381,
       "tag": "0005_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798098963656,
+      "tag": "0006_campaign_updates",
+      "breakpoints": true
     }
   ]
 }

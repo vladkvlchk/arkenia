@@ -21,6 +21,7 @@ import type {
   StoredOrder,
   TradeEntry,
 } from "../domain/types.js";
+import type { Update } from "../domain/updates.js";
 
 // ─────────────────────────── projection (indexer writes) ───────────────────────────
 
@@ -180,6 +181,19 @@ export interface CommentStore {
   /** How many an account has written since then, also those that were taken away. */
   countBy(author: Address, since: Date): Promise<number>;
   countIn(campaign: Address, since: Date): Promise<number>;
+}
+
+export type NewUpdate = Omit<Update, "id">;
+
+/** Updates are only ever added. */
+export interface UpdateStore {
+  /** Those that this account has signed, newest first. `before` is the last one of the page before. */
+  list(campaign: Address, signer: Address, limit: number, before?: number): Promise<Update[]>;
+  /** The same words of the same signer, taken since then. */
+  findSame(update: Pick<Update, "campaign" | "signer" | "body">, since: Date): Promise<Update | null>;
+  countSince(campaign: Address, since: Date): Promise<number>;
+  /** Null when the signer has an update from the same moment there already. */
+  add(update: NewUpdate): Promise<Update | null>;
 }
 
 export interface SessionStore {

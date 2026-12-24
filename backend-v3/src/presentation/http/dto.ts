@@ -25,6 +25,7 @@ import type {
   ListedCampaign,
 } from "../../application/queries.js";
 import type { DetailsChange } from "../../domain/details-log.js";
+import type { Update } from "../../domain/updates.js";
 import type {
   AccountActivityEntry,
   CampaignMetadata,
@@ -209,6 +210,13 @@ export function makeDto(tokenDecimals: number) {
     replies: t.replies.map(comment),
   });
 
+  const update = ({ id, createdAt, body, proof }: Update) => ({
+    id: String(id),
+    createdAt: createdAt.toISOString(),
+    body,
+    proof,
+  });
+
   return {
     amount: n,
     campaign,
@@ -224,6 +232,7 @@ export function makeDto(tokenDecimals: number) {
     detailsChange,
     comment,
     thread,
+    update,
   };
 }
 
