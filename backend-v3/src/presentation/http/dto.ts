@@ -20,6 +20,7 @@ import type {
   AccountCampaignPosition,
   CampaignView,
   CohortView,
+  HoldersView,
   ListedCampaign,
 } from "../../application/queries.js";
 import type { DetailsChange } from "../../domain/details-log.js";
@@ -32,6 +33,10 @@ import type {
 } from "../../domain/types.js";
 import { orderPrice } from "../../application/orders.js";
 import { remainingShares } from "../../domain/order-rules.js";
+import { claimableOf } from "../../domain/projection.js";
+
+/** Parts of a whole are given with so many steps between 0 and 1. */
+const PART_STEPS = 1_000_000n;
 
 export function makeDto(tokenDecimals: number) {
   const n = (x: bigint) => Number(formatUnits(x, tokenDecimals));
@@ -79,7 +84,7 @@ export function makeDto(tokenDecimals: number) {
     actor: a.actor,
     amount: n(a.amount),
     ...(a.cohortId !== undefined ? { cohortIndex: a.cohortId } : {}),
-    txHash: a.txHash,
+    ...("txHash" in a ? { txHash: a.txHash } : {}),
     at: a.at.toISOString(),
     campaignAddress: a.campaign,
   });
@@ -131,13 +136,27 @@ export function makeDto(tokenDecimals: number) {
     campaignAddress: p.campaign.address,
     campaignName: p.metadata.name,
     status: p.campaign.currentCohort === 0 ? ("open" as const) : ("returning" as const),
-    refundable: n(p.refundable),
-    accrued: n(p.accrued),
-    totalClaimable: n(p.totalClaimable),
-    cohorts: p.cohorts.map((c) => ({
+    refundable: n(p.holding.refundable),
+    accrued: n(p.holding.accrued),
+    totalClaimable: n(claimableOf(p.holding)),
+    cohorts: p.holding.cohorts.map((c) => ({
       index: c.cohortId,
       shares: n(c.shares),
       claimable: n(c.claimable),
+    })),
+  });
+
+  const holders = (v: HoldersView) => ({
+    total: v.total,
+    inPool: v.inPool,
+    holders: v.holders.map((h) => ({
+      account: h.account,
+      refundable: n(h.refundable),
+      shares: n(h.shares),
+      claimable: n(h.claimable),
+      claimed: n(h.claimed),
+      /** Of all the money that is in the campaign: from 0 to 1. */
+      part: Number(((h.refundable + h.shares) * PART_STEPS) / v.stake) / Number(PART_STEPS),
     })),
   });
 
@@ -174,6 +193,7 @@ export function makeDto(tokenDecimals: number) {
     trade,
     bookLevel,
     position,
+    holders,
     metadata,
     detailsChange,
   };

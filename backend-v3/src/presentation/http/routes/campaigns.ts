@@ -8,6 +8,10 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
+const holdersQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(50),
+});
+
 export function registerCampaignRoutes(app: FastifyInstance, deps: HttpDeps, dto: Dto): void {
   app.get("/api/v3/campaigns", async () => {
     const campaigns = await deps.queries.listCampaigns();
@@ -36,6 +40,16 @@ export function registerCampaignRoutes(app: FastifyInstance, deps: HttpDeps, dto
       const query = listQuery.parse(req.query);
       const items = await deps.queries.campaignActivity(address, query.limit);
       return { activity: items.map(dto.activity) };
+    }
+  );
+
+  app.get<{ Params: { address: string }; Querystring: Record<string, string> }>(
+    "/api/v3/campaigns/:address/holders",
+    async (req, reply) => {
+      const address = addressParam(req.params.address, reply);
+      if (!address) return;
+      const { limit } = holdersQuery.parse(req.query);
+      return dto.holders(await deps.queries.holders(address, limit));
     }
   );
 }

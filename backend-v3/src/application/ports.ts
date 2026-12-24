@@ -80,6 +80,12 @@ export interface CampaignQueryStore {
   listCampaignsForAccount(account: Address): Promise<Address[]>;
   getPosition(campaign: Address, account: Address): Promise<PositionState | null>;
   listSharesForAccount(campaign: Address, account: Address): Promise<ShareState[]>;
+  /** Everybody who has ever put money into the pool of a campaign, also those who have left. */
+  listPositions(campaign: Address): Promise<PositionState[]>;
+  /** All the shares of a campaign that somebody has. */
+  listShares(campaign: Address): Promise<ShareState[]>;
+  /** What each account has claimed in a campaign. Accounts that have claimed nothing are left out. */
+  sumClaimedBy(campaign: Address): Promise<Map<Address, bigint>>;
 }
 
 export interface OrderStore {
@@ -89,6 +95,8 @@ export interface OrderStore {
   listOpenOrders(campaign: Address, cohortId?: number): Promise<StoredOrder[]>;
   /** Open orders of one maker in all campaigns, newest first. */
   listOpenOrdersOf(maker: Address): Promise<StoredOrder[]>;
+  /** The orders that one maker has ever listed, whatever became of them, newest first. */
+  listOrdersOf(maker: Address, limit: number): Promise<StoredOrder[]>;
   listOpenNonces(campaign: Address, maker: Address): Promise<bigint[]>;
   getMinValidNonce(campaign: Address, maker: Address): Promise<bigint>;
   listTrades(campaign: Address, cohortId: number | undefined, limit: number): Promise<TradeEntry[]>;

@@ -109,9 +109,10 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | GET | `/api/v3/campaigns` | `{ campaigns: Campaign[] }` — frontend `Campaign` shape, with `depositedWithin` the last `7`, `30` and `90` days |
 | GET | `/api/v3/campaigns/:address?account=0x…` | `{ campaign, cohorts }`; `account` fills `yourShares`/`yourClaimable` |
 | GET | `/api/v3/campaigns/:address/activity?limit=` | `{ activity: ActivityItem[] }` |
+| GET | `/api/v3/campaigns/:address/holders?limit=` | who has money in the campaign (below) |
 | GET | `/api/v3/accounts/:address/positions` | `{ positions, claimed }`: refundable / per-cohort shares / claimable per campaign, and all that was ever claimed |
 | GET | `/api/v3/accounts/:address/orders` | open orders of the account in all campaigns |
-| GET | `/api/v3/accounts/:address/activity?limit=` | account-wide activity, with the shares it bought and sold (`buy`, `sell`) |
+| GET | `/api/v3/accounts/:address/activity?limit=&include=orders` | account-wide activity, with the shares it bought and sold (`buy`, `sell`) and, when asked for, the orders it listed (`order`, without a `txHash`) |
 | GET | `/api/v3/campaigns/:address/orders?cohort=` | `{ book: {bids,asks,lastPrice}, orders, trades }` |
 | POST | `/api/v3/campaigns/:address/orders` | submit a signed order (below) |
 | GET | `/api/v3/campaigns/:address/metadata` | stored details, or a name made from the address (`updatedAt` is then 1970) |
@@ -125,6 +126,15 @@ Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid
 A campaign carries `creator: { address }` and `poolClosed`. `poolClosed` turns true when the creator
 closes the pool: from then on it takes no deposits, and everything else keeps working. It is not a
 `status`. The activity log shows the close as type `close`, with amount 0.
+
+### Holders
+
+`{ total, inPool, holders: [{ account, refundable, shares, claimable, claimed, part }] }`, the largest
+first, at most 500 of them:
+
+- A holder has money in the pool or shares of any round, so `total` is the same as `believers`.
+- `inPool` counts those with money in the pool. The next round takes a part of it from each of them.
+- `part` is what the holder has of all the money in the campaign, from 0 to 1.
 
 ### POST an order
 

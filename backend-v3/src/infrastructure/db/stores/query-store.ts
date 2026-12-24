@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, sql, type SQL } from "drizzle-orm";
 import type { CampaignQueryStore } from "../../../application/ports.js";
 import type {
   ActivityEntry,
@@ -127,5 +127,27 @@ export class DrizzleCampaignQueryStore implements CampaignQueryStore {
       )
       .orderBy(asc(t.shares.cohortId));
     return rows as ShareState[];
+  }
+
+  async listPositions(campaign: Address): Promise<PositionState[]> {
+    const rows = await this.db.select().from(t.positions).where(eq(t.positions.campaign, campaign));
+    return rows as PositionState[];
+  }
+
+  async listShares(campaign: Address): Promise<ShareState[]> {
+    const rows = await this.db
+      .select()
+      .from(t.shares)
+      .where(and(eq(t.shares.campaign, campaign), gt(t.shares.shares, 0n)));
+    return rows as ShareState[];
+  }
+
+  async sumClaimedBy(campaign: Address): Promise<Map<Address, bigint>> {
+    const rows = await this.db
+      .select({ account: t.activity.actor, total: SUM })
+      .from(t.activity)
+      .where(and(eq(t.activity.campaign, campaign), eq(t.activity.type, "claim")))
+      .groupBy(t.activity.actor);
+    return new Map(rows.map((r) => [r.account as Address, r.total]));
   }
 }
