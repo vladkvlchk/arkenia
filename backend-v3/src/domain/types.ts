@@ -4,6 +4,8 @@
  * Conversion to display numbers happens only at the presentation edge.
  */
 
+import type { Links } from "./links.js";
+
 export type Address = `0x${string}`;
 export type Hex = `0x${string}`;
 
@@ -179,10 +181,11 @@ export interface TradeEntry {
   at: Date;
 }
 
-/** Name, description and cover: what a campaign says about itself. The contract keeps none of it on-chain. */
+/** What a campaign says about itself. The contract keeps none of it on-chain. */
 export interface Details {
   name: string;
   description: string;
+  links: Links;
   coverUrl?: string;
 }
 

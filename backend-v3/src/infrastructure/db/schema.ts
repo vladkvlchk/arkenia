@@ -197,6 +197,9 @@ export const campaignMetadata = pgTable("campaign_metadata", {
   campaign: addr("campaign").primaryKey(),
   name: text("name").notNull(),
   description: text("description").notNull(),
+  website: text("website"),
+  x: text("x"),
+  discord: text("discord"),
   coverUrl: text("cover_url"),
   updatedAt: ts("updated_at").notNull(),
   authIssuedAt: ts("auth_issued_at").notNull(),
@@ -220,6 +223,9 @@ export const campaignMetadataLog = pgTable(
     signer: addr("signer"),
     name: text("name").notNull(),
     description: text("description").notNull(),
+    website: text("website"),
+    x: text("x"),
+    discord: text("discord"),
     coverUrl: text("cover_url"),
     // Null when the row records the arrival of a cover, which was signed for earlier, and on rows
     // that were copied here when the log was introduced.

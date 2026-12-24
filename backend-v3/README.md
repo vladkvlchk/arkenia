@@ -117,7 +117,7 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | POST | `/api/v3/campaigns/:address/orders` | submit a signed order (below) |
 | GET | `/api/v3/campaigns/:address/metadata` | stored details, or a name made from the address (`updatedAt` is then 1970) |
 | GET | `/api/v3/campaigns/:address/metadata/history?limit=` | what each version of the details changed (below) |
-| PUT | `/api/v3/campaigns/:address/metadata` | creator-signed name and description (below) |
+| PUT | `/api/v3/campaigns/:address/metadata` | creator-signed name, description and links (below) |
 | PUT | `/api/v3/campaigns/:address/cover` | the image the creator signed (below) |
 
 Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid_signature`
@@ -170,14 +170,18 @@ Arkenia campaign details
 chainId: <CHAIN_ID>
 campaign: <lowercase address>
 name: <name>
+website: <https://aurora.xyz/ | none>
+x: <https://x.com/aurora | none>
+discord: <https://discord.gg/aurora | none>
 description: <description>
 cover: <sha256:hex | keep | none>
 issuedAt: <ISO-8601, same string as the field>
 ```
 
-1. `PUT …/metadata` with JSON `{ name, description, cover, issuedAt, signature }`. Name and
-   description are stored and public at once. `cover` is the hash of the image to come, `keep`,
-   or `none`.
+1. `PUT …/metadata` with JSON `{ name, description, links, cover, issuedAt, signature }`. The words
+   and the links are stored and public at once. `links` is `{ website, x, discord }`, each of them
+   optional: one that is left out is `none` in the signed text, and is removed. `cover` is the hash
+   of the image to come, `keep`, or `none`.
 2. `PUT …/cover` with the raw image as the body (PNG, JPEG or WebP, at most `MAX_COVER_BYTES`).
    The server takes only bytes whose SHA-256 the creator has signed, so this request needs no
    signature and can be repeated until it works. The old cover stays up until the new one is in.
@@ -209,13 +213,17 @@ What the server guarantees:
 | `cover_too_large`, `unsupported_cover_type` | 413, 415 | choose another image |
 | `invalid_metadata` | 400 | the text breaks a rule |
 
-Clients that predate the `cover` line sign `Arkenia campaign metadata` without it, and may send
-the image in the same multipart request. Both are still accepted.
+Each link has one spelling, the one that a browser makes of it: `https`, a named host, no user name
+in it. X takes nothing but `https://x.com/<account>`, and Discord `https://discord.gg/<invitation>`.
+
+Older clients are still accepted. Those that predate links send no `links` and sign the text without
+those three lines: the stored links then stay. Those that predate the `cover` line sign
+`Arkenia campaign metadata` without it, and may send the image in the same multipart request.
 
 ### The log of changes
 
-Believers decide on the strength of these words, so every change of a name, a description or a cover
-is kept for good. `campaign_metadata_log` gets one line for each, in the transaction that makes the
+Believers decide on the strength of these words, so every change of a name, a description, a link or
+a cover is kept for good. `campaign_metadata_log` gets one line for each, in the transaction that makes the
 change: there is no change without a line, and no line without a change. Lines are only ever added.
 
 `GET …/metadata/history` returns the versions, newest first:
@@ -228,8 +236,8 @@ change: there is no change without a line, and no line without a change. Lines a
     "issuedAt": "2026-12-03T08:41:02.000Z",
     "signer": "0x…",
     "changed": ["name", "cover"],                    // empty: signed, but nothing visible changed
-    "before": { "name": "Aurora", "description": "…" },        // null for the first version
-    "after": { "name": "Borealis", "description": "…", "coverUrl": "https://…" },
+    "before": { "name": "Aurora", "description": "…", "links": {} },     // null for the first version
+    "after": { "name": "Borealis", "description": "…", "links": {}, "coverUrl": "https://…" },
     "proof": { "message": "Arkenia campaign details\n…", "signature": "0x…" }
   }],
   "complete": true                                   // false: there are older versions than these

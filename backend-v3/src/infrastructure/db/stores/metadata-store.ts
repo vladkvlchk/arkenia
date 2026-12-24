@@ -1,5 +1,6 @@
 import { and, count, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import type { MetadataStore } from "../../../application/ports.js";
+import { LINK_KINDS, type LinkKind, type Links } from "../../../domain/links.js";
 import type { Address, DetailsLogLine, Hex, SignedMessage, StoredMetadata } from "../../../domain/types.js";
 import type { DbHandle } from "../client.js";
 import * as t from "../schema.js";
@@ -18,6 +19,7 @@ export class DrizzleMetadataStore implements MetadataStore {
       campaign: r.campaign as Address,
       name: r.name,
       description: r.description,
+      links: linksOf(r),
       ...(r.coverUrl ? { coverUrl: r.coverUrl } : {}),
       updatedAt: r.updatedAt,
       issuedAt: r.authIssuedAt,
@@ -32,6 +34,9 @@ export class DrizzleMetadataStore implements MetadataStore {
       campaign: meta.campaign.toLowerCase(),
       name: meta.name,
       description: meta.description,
+      website: meta.links.website ?? null,
+      x: meta.links.x ?? null,
+      discord: meta.links.discord ?? null,
       coverUrl: meta.coverUrl ?? null,
       updatedAt: meta.updatedAt,
       authIssuedAt: meta.issuedAt,
@@ -91,6 +96,7 @@ export class DrizzleMetadataStore implements MetadataStore {
       ...(r.signer ? { signer: r.signer as Address } : {}),
       name: r.name,
       description: r.description,
+      links: linksOf(r),
       ...(r.coverUrl ? { coverUrl: r.coverUrl } : {}),
       ...(r.message && r.signature ? { proof: { message: r.message, signature: r.signature as Hex } } : {}),
     }));
@@ -111,8 +117,12 @@ export class DrizzleMetadataStore implements MetadataStore {
   }
 }
 
+function linksOf(row: Record<LinkKind, string | null>): Links {
+  return Object.fromEntries(LINK_KINDS.flatMap((kind) => (row[kind] ? [[kind, row[kind]]] : [])));
+}
+
 /** The state a row is in now, for the log. */
 function logLine(row: typeof t.campaignMetadata.$inferSelect) {
-  const { campaign, name, description, coverUrl, signer, updatedAt, authIssuedAt } = row;
-  return { campaign, name, description, coverUrl, signer, at: updatedAt, issuedAt: authIssuedAt };
+  const { campaign, name, description, website, x, discord, coverUrl, signer, updatedAt, authIssuedAt } = row;
+  return { campaign, name, description, website, x, discord, coverUrl, signer, at: updatedAt, issuedAt: authIssuedAt };
 }

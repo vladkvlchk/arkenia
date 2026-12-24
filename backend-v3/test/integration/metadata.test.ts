@@ -24,6 +24,7 @@ import {
 import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
 import type { FileStore } from "../../src/application/ports.js";
 import { Queries } from "../../src/application/queries.js";
+import type { Links } from "../../src/domain/links.js";
 import type { Address } from "../../src/domain/types.js";
 import { ViemOrderSignatureVerifier, ViemPersonalSignVerifier } from "../../src/infrastructure/chain/verifiers.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
@@ -143,6 +144,7 @@ describe("campaign details", () => {
   interface Fields {
     name?: string;
     description?: string;
+    links?: Links;
     cover?: string;
     issuedAt?: string;
   }
@@ -216,6 +218,7 @@ describe("campaign details", () => {
           campaign: "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
           name: "Aurora Compute",
           description: "Distributed GPU cycles.",
+          links: { website: "https://aurora.xyz/", discord: "https://discord.gg/aurora" },
           cover: "sha256:" + "ab".repeat(32),
           issuedAt: "2026-12-02T12:00:00.000Z",
         })
@@ -225,6 +228,9 @@ describe("campaign details", () => {
           "chainId: 84532",
           "campaign: 0xabcdef1234567890abcdef1234567890abcdef12",
           "name: Aurora Compute",
+          "website: https://aurora.xyz/",
+          "x: none",
+          "discord: https://discord.gg/aurora",
           "description: Distributed GPU cycles.",
           "cover: sha256:abababababababababababababababababababababababababababababababab",
           "issuedAt: 2026-12-02T12:00:00.000Z",
@@ -233,11 +239,15 @@ describe("campaign details", () => {
     });
 
     it("cannot be reused with other text, another cover or another time", async () => {
-      const body = await signed({ cover: `sha256:${sha256(COVER)}` });
+      const body = await signed({ links: { x: "https://x.com/aurora" }, cover: `sha256:${sha256(COVER)}` });
 
       for (const change of [
         { name: "Hostile" },
         { description: "Hostile." },
+        { links: { x: "https://x.com/hostile" } },
+        { links: { x: "https://x.com/aurora", website: "https://hostile.xyz/" } },
+        { links: {} },
+        { links: undefined },
         { cover: `sha256:${sha256(OTHER_COVER)}` },
         { cover: "none" },
         { issuedAt: ago(1000) },
@@ -273,6 +283,74 @@ describe("campaign details", () => {
       for (const cover of ["", "sha256:abc", `sha256:${"AB".repeat(32)}`, "https://x.test/a.png"]) {
         expect(code(await put({ cover }))).toBe("invalid_metadata");
       }
+    });
+  });
+
+  // ─────────────────────────── links ───────────────────────────
+
+  describe("the links", () => {
+    const links = {
+      website: "https://aurora.xyz/",
+      x: "https://x.com/aurora",
+      discord: "https://discord.gg/aurora",
+    };
+
+    it("are published with the words", async () => {
+      expect((await put({ links })).json().metadata.links).toEqual(links);
+      expect((await details()).links).toEqual(links);
+    });
+
+    // An answer without `links` is what a client takes for a server that does not know them.
+    it("are there for a client to see when there are none", async () => {
+      expect((await details()).links).toEqual({});
+      await put();
+      expect((await details()).links).toEqual({});
+    });
+
+    it("are exactly those that were signed: one that is left out is removed", async () => {
+      await put({ links });
+      await put({ links: { x: "https://x.com/borealis" } });
+      expect((await details()).links).toEqual({ x: "https://x.com/borealis" });
+      await put({ links: {} });
+      expect((await details()).links).toEqual({});
+    });
+
+    it("stay when a client that does not know them changes the words", async () => {
+      await put({ links });
+      expect((await put({ name: "Borealis" })).json().metadata).toMatchObject({ name: "Borealis", links });
+    });
+
+    it("must be addresses of the right kind", async () => {
+      for (const wrong of [
+        { website: "javascript:alert(1)" },
+        { x: "https://evil.com/aurora" },
+        { discord: "https://x.com/aurora" },
+        { website: "" },
+      ]) {
+        const res = await put({ links: wrong });
+        expect([res.statusCode, code(res)]).toEqual([400, "invalid_metadata"]);
+      }
+      expect((await put({ links: { telegram: "https://t.me/aurora" } as never })).statusCode).toBe(400);
+    });
+
+    it("tell one version from another that is stamped with the same time", async () => {
+      const issuedAt = new Date().toISOString();
+      const body = await signed({ issuedAt, links });
+      await send(body);
+      expect((await send(body)).statusCode).toBe(200);
+      expect(code(await put({ issuedAt, links: { ...links, x: undefined } }))).toBe("superseded");
+      expect(code(await put({ issuedAt, links: { ...links, x: "https://x.com/borealis" } }))).toBe("superseded");
+    });
+
+    it("are in the history, before and after", async () => {
+      await put({ links: { x: links.x } });
+      await put({ links });
+
+      const { history: changes } = await history();
+      expect(changes).toMatchObject([
+        { changed: ["website", "discord"], before: { links: { x: links.x } }, after: { links } },
+        { changed: ["name", "description", "x"], before: null, after: { links: { x: links.x } } },
+      ]);
     });
   });
 

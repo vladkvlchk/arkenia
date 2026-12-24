@@ -164,6 +164,8 @@ export function makeDto(tokenDecimals: number) {
     campaignAddress: m.campaign,
     name: m.name,
     description: m.description,
+    // Always there, also without any: it tells a client that this server knows links.
+    links: m.links,
     ...(m.coverUrl ? { coverUrl: m.coverUrl } : {}),
     updatedAt: m.updatedAt.toISOString(),
     // An update has to be signed with a later time than this one.

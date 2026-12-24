@@ -10,6 +10,7 @@ function line(id: number, version: number, details: Partial<DetailsLogLine> = {}
     issuedAt: new Date(version * 1000),
     name: "Aurora",
     description: "Words.",
+    links: {},
     ...details,
   };
 }
@@ -19,17 +20,23 @@ const B = "https://covers.test/b";
 
 describe("changedFields", () => {
   it("names what is different", () => {
-    const before = { name: "a", description: "b", coverUrl: A };
+    const before = { name: "a", description: "b", links: { website: "w", x: "x" }, coverUrl: A };
     expect(changedFields(before, before)).toEqual([]);
     expect(changedFields(before, { ...before, name: "x" })).toEqual(["name"]);
     expect(changedFields(before, { ...before, description: "x" })).toEqual(["description"]);
     expect(changedFields(before, { ...before, coverUrl: B })).toEqual(["cover"]);
-    expect(changedFields(before, { name: "a", description: "b" })).toEqual(["cover"]);
+    expect(changedFields(before, { ...before, coverUrl: undefined })).toEqual(["cover"]);
+    expect(changedFields(before, { ...before, links: { website: "other", discord: "d" } })).toEqual([
+      "website",
+      "x",
+      "discord",
+    ]);
   });
 
   it("counts everything the first version has, and nothing that it leaves empty", () => {
-    expect(changedFields(null, { name: "a", description: "b", coverUrl: A })).toEqual(["name", "description", "cover"]);
-    expect(changedFields(null, { name: "a", description: "" })).toEqual(["name"]);
+    const full = { name: "a", description: "b", links: { x: "x" }, coverUrl: A };
+    expect(changedFields(null, full)).toEqual(["name", "description", "x", "cover"]);
+    expect(changedFields(null, { name: "a", description: "", links: {} })).toEqual(["name"]);
   });
 });
 
