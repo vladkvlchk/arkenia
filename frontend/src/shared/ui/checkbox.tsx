@@ -11,7 +11,7 @@ export function Checkbox({ className, children, ...props }: CheckboxProps) {
       <span className="relative mt-0.5 h-4 w-4 shrink-0">
         <input
           type="checkbox"
-          className="peer absolute inset-0 cursor-pointer appearance-none rounded-[2px] border border-ink-faint bg-surface transition-colors duration-150 checked:border-ink checked:bg-ink"
+          className="peer absolute inset-0 cursor-pointer appearance-none rounded-xs border border-ink-faint bg-surface transition-colors duration-150 checked:border-ink checked:bg-ink"
           {...props}
         />
         <Check
