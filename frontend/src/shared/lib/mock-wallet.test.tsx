@@ -9,11 +9,10 @@ import { WalletProvider, useWallet } from "./mock-wallet";
  * signing then succeeds and the transaction lands somewhere the campaign
  * address means something else, or nothing at all.
  */
-const { usePrivy, useAccount, useChainId, useSwitchChain, useReadContract, login, logout, switchChain } =
+const { usePrivy, useAccount, useSwitchChain, useReadContract, login, logout, switchChain } =
   vi.hoisted(() => ({
     usePrivy: vi.fn(),
     useAccount: vi.fn(),
-    useChainId: vi.fn(),
     useSwitchChain: vi.fn(),
     useReadContract: vi.fn(),
     login: vi.fn(),
@@ -25,7 +24,6 @@ vi.mock("@privy-io/react-auth", () => ({ usePrivy }));
 vi.mock("wagmi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wagmi")>()),
   useAccount,
-  useChainId,
   useSwitchChain,
   useReadContract,
 }));
@@ -39,11 +37,15 @@ function renderWallet() {
   });
 }
 
+/** wagmi's own useChainId never says this: it ignores every chain that the app has not configured. */
+function onAnotherChain() {
+  useAccount.mockReturnValue({ address: ADDRESS, isConnected: true, chainId: 1 });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   usePrivy.mockReturnValue({ ready: true, authenticated: true, login, logout });
-  useAccount.mockReturnValue({ address: ADDRESS, isConnected: true });
-  useChainId.mockReturnValue(activeChain.id);
+  useAccount.mockReturnValue({ address: ADDRESS, isConnected: true, chainId: activeChain.id });
   useSwitchChain.mockReturnValue({ switchChain });
   useReadContract.mockReturnValue({ data: undefined });
 });
@@ -74,7 +76,7 @@ describe("WalletProvider status", () => {
   // An authenticated Privy session does not guarantee a connected EOA — the two
   // can drift apart when a wallet is removed from the browser.
   it("reports disconnected when no wallet is attached to the session", () => {
-    useAccount.mockReturnValue({ address: undefined, isConnected: false });
+    useAccount.mockReturnValue({ address: undefined, isConnected: false, chainId: undefined });
 
     expect(renderWallet().result.current.status).toBe("disconnected");
   });
@@ -85,15 +87,30 @@ describe("WalletProvider status", () => {
    * anything at all.
    */
   it("reports wrong-network for a connected wallet on another chain", () => {
-    useChainId.mockReturnValue(activeChain.id + 1);
+    onAnotherChain();
 
     expect(renderWallet().result.current.status).toBe("wrong-network");
   });
 
   it("keeps the address available while on the wrong chain", () => {
-    useChainId.mockReturnValue(activeChain.id + 1);
+    onAnotherChain();
 
     expect(renderWallet().result.current.address).toBe(ADDRESS);
+  });
+
+  // wagmi remembers the last wallet and gives its address at the very first render. The server has rendered the
+  // page without it, so React would find a page that does not match and complain.
+  it.each([
+    ["the session has not resolved", { ready: false, authenticated: false }],
+    ["nobody is signed in", { ready: true, authenticated: false }],
+  ])("says no address as long as %s", (_, session) => {
+    usePrivy.mockReturnValue({ ...session, login, logout });
+    useReadContract.mockReturnValue({ data: 5_000_000n });
+
+    const { address, tokenBalance } = renderWallet().result.current;
+
+    expect(address).toBeUndefined();
+    expect(tokenBalance).toBeUndefined();
   });
 });
 
@@ -131,7 +148,7 @@ describe("WalletProvider actions", () => {
   });
 
   it("switches to the configured chain, not merely away from the current one", () => {
-    useChainId.mockReturnValue(activeChain.id + 1);
+    onAnotherChain();
     const { result } = renderWallet();
 
     result.current.switchNetwork();

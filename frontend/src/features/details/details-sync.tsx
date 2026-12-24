@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { useToast } from "@/shared/ui";
+import { Container, useToast } from "@/shared/ui";
 import { API_ENABLED } from "@/shared/config";
 import { startDetailsSync, type DetailsEvent } from "@/lib/details";
 import { useAllPendingDetails } from "@/lib/details/hooks";
@@ -60,25 +60,23 @@ function toastFor(event: DetailsEvent): Parameters<ReturnType<typeof useToast>["
   }
 }
 
-/** Shown on every page but the campaign's own, which has the full story. */
+/** Shown on every page but two that have the full story: the campaign's own, and the one it was created on. */
 function UnsignedReminder() {
   const pathname = usePathname();
   const unsigned = useAllPendingDetails()
     .filter((r) => r.stage === "signing" && !r.prompting)
     .pop();
-  if (!unsigned?.campaign || pathname?.toLowerCase().startsWith(`/campaign/${unsigned.campaign}`)) return null;
+  if (!unsigned?.campaign || pathname === "/create") return null;
+  if (pathname?.toLowerCase().startsWith(`/campaign/${unsigned.campaign}`)) return null;
 
   return (
-    <div role="status" className="border-b border-warning/15 bg-warning-soft">
-      <div className="mx-auto flex min-h-9 max-w-6xl items-center justify-center gap-2 px-4 py-1.5 text-[13px] text-warning">
+    <div role="status" className="bg-warning-soft">
+      <Container className="flex h-8 items-center justify-center gap-3 text-xs text-warning">
         <span className="truncate">“{unsigned.name}” is not published yet.</span>
-        <Link
-          href={`/campaign/${unsigned.campaign}`}
-          className="shrink-0 font-medium underline underline-offset-2 hover:opacity-80"
-        >
+        <Link href={`/campaign/${unsigned.campaign}`} className="shrink-0 underline underline-offset-2 hover:opacity-80">
           Finish
         </Link>
-      </div>
+      </Container>
     </div>
   );
 }

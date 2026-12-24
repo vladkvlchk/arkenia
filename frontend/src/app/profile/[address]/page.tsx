@@ -1,9 +1,8 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { ProfileScreen } from "@/features/profile/profile-screen";
+import { ProfileScreen } from "@/widgets/profile/profile-screen";
 
 export default function ProfilePage() {
-  const params = useParams();
-  return <ProfileScreen address={params.address as string} />;
+  return <ProfileScreen address={useParams().address as `0x${string}`} />;
 }

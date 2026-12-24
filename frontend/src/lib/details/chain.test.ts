@@ -1,5 +1,5 @@
 import { encodeAbiParameters, encodeEventTopics, pad } from "viem";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { campaignV4FactoryAbi } from "../abi/campaignV4Factory";
 import { FACTORY_ADDRESS, TOKEN_ADDRESS } from "../config";
 import { findCampaign } from "./chain";
@@ -29,6 +29,7 @@ const receipt = (logs: unknown[], status = "success") => waitForTransactionRecei
 
 describe("findCampaign", () => {
   beforeEach(() => vi.clearAllMocks());
+  afterEach(() => void vi.useRealTimers());
 
   it("reads the new campaign from the factory's event", async () => {
     receipt([created()]);
@@ -74,7 +75,10 @@ describe("findCampaign", () => {
   });
 
   it("does not call silence a failure", async () => {
+    vi.useFakeTimers();
     waitForTransactionReceipt.mockRejectedValue(new Error("timed out"));
-    await expect(findCampaign(TX, CREATOR)).rejects.not.toMatchObject({ name: "CreationFailed" });
+    const answer = findCampaign(TX, CREATOR).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(await answer).toMatchObject({ message: "timed out" });
   });
 });

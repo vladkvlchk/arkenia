@@ -1,14 +1,6 @@
 "use client";
 
-import { History } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/shared/ui";
+import { Dialog, DialogContent, DialogTrigger } from "@/shared/ui";
 import { fmtDate, fmtDateTimeYear } from "@/shared/lib/format";
 import type { DetailsChangeDto, DetailsField } from "@/lib/api/client";
 import { useApiDetailsHistory } from "@/lib/hooks/api";
@@ -26,24 +18,20 @@ export function DetailsHistory({ address }: { address: `0x${string}` }) {
 
   return (
     <Dialog>
-      <DialogTrigger className="flex items-center gap-1.5 rounded-sm underline decoration-line-strong underline-offset-2 transition-colors duration-150 hover:text-ink">
-        <History className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <DialogTrigger className="underline decoration-line-strong underline-offset-[3px] transition-colors duration-150 hover:text-ink">
         Edited {fmtDate(latest.savedAt)}
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Details history</DialogTitle>
-          <DialogDescription>
-            Every name, description and cover this campaign has had. The creator signed each change.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        title="Details history"
+        description="Every name, description and cover this campaign has had. The creator signed each change."
+      >
         <ol className="divide-y divide-line">
           {changes.map((change) => (
             <Entry key={change.id} change={change} />
           ))}
         </ol>
         {!data.complete && (
-          <p className="border-t border-line px-5 py-4 text-[13px] text-ink-muted">Older changes are not shown.</p>
+          <p className="border-t border-line pt-5 text-sm text-ink-subtle">Older changes are not shown.</p>
         )}
       </DialogContent>
     </Dialog>
@@ -55,9 +43,9 @@ const LABEL: Record<DetailsField, string> = { name: "Name", description: "Descri
 function Entry({ change }: { change: DetailsChangeDto }) {
   const { before, after, changed, savedAt } = change;
   return (
-    <li className="space-y-3 px-5 py-4">
+    <li className="space-y-3 py-5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h3 className="text-[13px] font-medium text-ink">
+        <h3 className="font-sans text-base text-ink">
           {before ? `${sentence(changed)} changed` : "Details published"}
         </h3>
         <time dateTime={savedAt} className="text-xs text-ink-subtle">
@@ -65,14 +53,14 @@ function Entry({ change }: { change: DetailsChangeDto }) {
         </time>
       </div>
       {changed.map((field) => (
-        <div key={field} className="text-[13px] leading-5">
+        <div key={field} className="text-sm leading-5">
           {/* With one change, the heading already says what it is about. */}
-          {before && changed.length > 1 && <h4 className="mb-1 text-ink-muted">{LABEL[field]}</h4>}
-          <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 [overflow-wrap:anywhere]">
+          {before && changed.length > 1 && <h4 className="mb-1 font-sans text-sm text-ink">{LABEL[field]}</h4>}
+          <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 [overflow-wrap:anywhere]">
             {before && (
               <>
                 <dt className="text-ink-subtle">Before</dt>
-                <dd className="text-ink-muted">
+                <dd className="text-ink-subtle">
                   <Value field={field} details={before} alt="Cover before" />
                 </dd>
               </>
@@ -99,7 +87,7 @@ function Value({ field, details, alt }: ValueProps) {
   if (!details.coverUrl) return <>None</>;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={details.coverUrl} alt={alt} className="h-16 w-48 max-w-full rounded-md border border-line object-cover" />
+    <img src={details.coverUrl} alt={alt} className="h-16 w-48 max-w-full rounded-md object-cover grayscale" />
   );
 }
 

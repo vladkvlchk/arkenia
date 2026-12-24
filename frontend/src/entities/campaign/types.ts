@@ -29,12 +29,16 @@ export interface Campaign {
   totalDeposited: number;
   /** Capital deployed by the creator = sum of cohort share supplies. */
   totalWithdrawn: number;
-  /** Profit returned to cohorts so far. */
-  totalReturned: number;
+  /** Profit returned to cohorts so far. Undefined where the server does not know the campaign, as for the next one. */
+  totalReturned?: number;
   cohortCount: number;
-  believers: number;
+  /** Accounts that have money here now. Only the server counts them: undefined until it knows the campaign. */
+  believers?: number;
+  /** Empty until the server knows the campaign: the chain does not say when. */
   createdAt: string;
   coverUrl?: string;
+  /** What was deposited during the last so many days. Only the server knows it. */
+  depositedWithin?: Record<"7" | "30" | "90", number>;
 }
 
 export interface Cohort {
@@ -46,14 +50,17 @@ export interface Cohort {
   totalShares: number;
   /** Total returned to this cohort so far. */
   returned: number;
-  /** Viewer's holdings; 0 when not a member. */
-  yourShares: number;
-  /** Viewer's unclaimed rewards in this cohort. */
-  yourClaimable: number;
+  /** Viewer's holdings; 0 when not a member. Without a wallet it is undefined, and until the network has said it. */
+  yourShares?: number;
+  /** Viewer's unclaimed rewards in this cohort, without what belongs to none (see `accrued` of useCohortsView). */
+  yourClaimable?: number;
 }
 
-/** `close`: the creator closed the pool (no amount). */
-export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close";
+/**
+ * `close`: the creator closed the pool (no amount). `buy` and `sell`: shares changed hands on the premarket. Those
+ * two are only told about an account, never about a campaign.
+ */
+export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close" | "buy" | "sell";
 
 export interface ActivityItem {
   id: string;

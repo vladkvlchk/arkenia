@@ -22,7 +22,12 @@ if (!Element.prototype.hasPointerCapture) {
   Element.prototype.releasePointerCapture = () => {};
 }
 
-// ResizeObserver — the ledger grid re-renders its canvas on container resize.
+// scrollIntoView — a list of options shows the chosen one as it opens.
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}
+
+// ResizeObserver — popovers follow what they belong to, and the money flow fits its card.
 if (!globalThis.ResizeObserver) {
   globalThis.ResizeObserver = class {
     observe() {}
@@ -31,7 +36,14 @@ if (!globalThis.ResizeObserver) {
   };
 }
 
-// IntersectionObserver — the ledger grid defers its reveal until it scrolls in.
+// :modal and :popover-open — whatever places a popover asks about them. There is no top layer here, and the
+// selector engine of jsdom (nwsapi 2.2.27) asks itself in turn until the stack is full, which takes seconds.
+const matches = Element.prototype.matches;
+Element.prototype.matches = function (selector: string) {
+  return selector !== ":modal" && selector !== ":popover-open" && matches.call(this, selector);
+};
+
+// IntersectionObserver — the money chart of the landing starts once it scrolls in.
 if (!globalThis.IntersectionObserver) {
   globalThis.IntersectionObserver = class {
     observe() {}

@@ -11,7 +11,7 @@ const listQuery = z.object({
 export function registerCampaignRoutes(app: FastifyInstance, deps: HttpDeps, dto: Dto): void {
   app.get("/api/v3/campaigns", async () => {
     const campaigns = await deps.queries.listCampaigns();
-    return { campaigns: campaigns.map(dto.campaign) };
+    return { campaigns: campaigns.map(dto.listedCampaign) };
   });
 
   app.get<{ Params: { address: string }; Querystring: Record<string, string> }>(

@@ -1,4 +1,9 @@
-import type { Hash, PublicClient } from "viem";
+import {
+  WaitForTransactionReceiptTimeoutError,
+  type Hash,
+  type PublicClient,
+  type WaitForTransactionReceiptParameters,
+} from "viem";
 
 /** The transaction is final, and it did not do what it was sent for. */
 export class TransactionStopped extends Error {
@@ -6,9 +11,7 @@ export class TransactionStopped extends Error {
 
   constructor(
     public readonly reason: "reverted" | "replaced",
-    public readonly txHash: Hash,
-    /** What it was for, when it was only a step of something larger. */
-    public readonly step?: string
+    public readonly txHash: Hash
   ) {
     super(reason === "reverted" ? "The contract refused the transaction." : "Another transaction took its place.");
   }
@@ -17,13 +20,41 @@ export class TransactionStopped extends Error {
 /** The transaction is out, and nobody could say what became of it. */
 export class TransactionUnconfirmed extends Error {
   name = "TransactionUnconfirmed";
+  /** For the person who waits. */
+  advice = "Check it before you try again.";
 
   constructor(
     public readonly txHash: Hash,
-    public readonly step?: string,
     cause?: unknown
   ) {
     super("The network has not confirmed the transaction yet.", { cause });
+  }
+}
+
+type Network = Pick<PublicClient, "waitForTransactionReceipt">;
+
+/** From the first question that got no answer, it is asked again for this long. */
+const PATIENCE_MS = 60_000;
+const PAUSE_MS = 2_000;
+
+/**
+ * Waits for the receipt of a transaction that is out.
+ *
+ * viem gives up at the first request that fails. That happens on a phone that comes back from the wallet app, and
+ * when one machine of the network is a few blocks behind another. It says nothing about the transaction.
+ */
+export async function waitForReceipt(client: Network, parameters: WaitForTransactionReceiptParameters) {
+  let until: number | undefined;
+  for (;;) {
+    try {
+      return await client.waitForTransactionReceipt(parameters);
+    } catch (error) {
+      // Here the network did answer, for minutes: the transaction is not in a block.
+      if (error instanceof WaitForTransactionReceiptTimeoutError) throw error;
+      until ??= Date.now() + PATIENCE_MS;
+      if (Date.now() >= until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    }
   }
 }
 
@@ -34,22 +65,19 @@ export class TransactionUnconfirmed extends Error {
  * transaction in their wallet, which puts another one in its place. One that was only sped up is
  * the same transaction under another hash.
  */
-export async function confirmTransaction(
-  client: Pick<PublicClient, "waitForTransactionReceipt"> | undefined,
-  hash: Hash,
-  step?: string
-): Promise<Hash> {
+export async function confirmTransaction(client: Network | undefined, hash: Hash): Promise<Hash> {
+  if (!client) throw new TransactionUnconfirmed(hash);
   let replaced = false;
   let receipt;
   try {
-    receipt = await client!.waitForTransactionReceipt({
+    receipt = await waitForReceipt(client, {
       hash,
       onReplaced: ({ reason }) => (replaced = reason !== "repriced"),
     });
   } catch (cause) {
-    throw new TransactionUnconfirmed(hash, step, cause);
+    throw new TransactionUnconfirmed(hash, cause);
   }
-  if (replaced) throw new TransactionStopped("replaced", receipt.transactionHash, step);
-  if (receipt.status === "reverted") throw new TransactionStopped("reverted", receipt.transactionHash, step);
+  if (replaced) throw new TransactionStopped("replaced", receipt.transactionHash);
+  if (receipt.status === "reverted") throw new TransactionStopped("reverted", receipt.transactionHash);
   return receipt.transactionHash;
 }

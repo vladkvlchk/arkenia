@@ -24,9 +24,18 @@ export function fmtNum(value: number, decimals?: number): string {
  * `1319.9999990000001`, and `fmtNum` with no `decimals` renders a float verbatim, which put
  * thirteen digits of IEEE noise in a headline claimable balance. Scaling to integers first
  * removes the error and nothing else: no real amount has more than six decimals.
+ *
+ * If one part of the sum is unknown, so is the sum.
  */
-export function sumTokens(values: number[]): number {
-  return values.reduce((micro, v) => micro + Math.round(v * 1e6), 0) / 1e6;
+export function sumTokens(values: number[]): number;
+export function sumTokens(values: (number | undefined)[]): number | undefined;
+export function sumTokens(values: (number | undefined)[]): number | undefined {
+  let micro = 0;
+  for (const v of values) {
+    if (v === undefined) return undefined;
+    micro += Math.round(v * 1e6);
+  }
+  return micro / 1e6;
 }
 
 /** Money-style: always two decimals — "1 250.00". */
@@ -37,14 +46,26 @@ export function fmtAmount(value: number): string {
   return `${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ")}.${decPart}`;
 }
 
-/** 1, "cohort" → "1 cohort", and 3 → "3 cohorts" */
-export function fmtCount(n: number, noun: string): string {
-  return `${fmtNum(n)} ${noun}${n === 1 ? "" : "s"}`;
+/**
+ * An amount in a sentence, a table or a headline: "1 250", "33.33", "<0.01".
+ *
+ * Whole amounts go without a fraction. The rest is cut to the cent, not rounded: a balance shown as
+ * 100.00 when it is 99.999 is money that cannot be moved.
+ */
+export function fmtMoney(value: number): string {
+  if (!Number.isFinite(value) || Number.isInteger(value)) return fmtNum(value);
+  if (value > 0 && value < 0.01) return "<0.01";
+  return fmtAmount(Math.trunc(Math.round(value * 1e6) / 1e4) / 100);
 }
 
-/** 0.0521 → "5.21%" */
-export function fmtPct(fraction: number, decimals = 2): string {
-  return `${(fraction * 100).toFixed(decimals)}%`;
+/** What one share costs: "1.05", "1.0375". Two decimals, and up to four where they say something. */
+export function fmtPrice(value: number): string {
+  return value.toFixed(4).replace(/0{1,2}$/, "");
+}
+
+/** 1, "round" → "1 round", and 3 → "3 rounds" */
+export function fmtCount(n: number, noun: string): string {
+  return `${fmtNum(n)} ${noun}${n === 1 ? "" : "s"}`;
 }
 
 /** 0x1234…abcd */
@@ -58,7 +79,7 @@ export function truncateAddress(address?: string | null, chars = 4): string {
 const NO_DATE = "—";
 
 /**
- * Cohorts built from chain reads alone carry no formation timestamp — the
+ * Rounds built from chain reads alone carry no formation timestamp — the
  * indexer supplies it — so an empty string reaches these formatters as a normal
  * case. Date rendering of an unparseable value produces the literal string
  * "Invalid Date", which is worse than admitting the value is missing.
@@ -79,11 +100,15 @@ export function fmtDate(iso: string): string {
   });
 }
 
+/** ISO date → "12 Mar", where there is little room */
+export function fmtDayMonth(iso: string): string {
+  return parseIso(iso)?.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) ?? NO_DATE;
+}
+
 /** ISO date → "12 Mar, 14:03" */
 export function fmtDateTime(iso: string): string {
   const date = parseIso(iso);
-  if (!date) return NO_DATE;
-  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${fmtTime(date)}`;
+  return date ? `${fmtDayMonth(iso)}, ${fmtTime(date)}` : NO_DATE;
 }
 
 /** ISO date → "12 Mar 2026, 14:03", for records that are read long after. */

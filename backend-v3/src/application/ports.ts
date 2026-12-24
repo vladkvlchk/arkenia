@@ -72,6 +72,10 @@ export interface CampaignQueryStore {
   listCohorts(campaign: Address): Promise<CohortState[]>;
   listActivityForCampaign(campaign: Address, limit: number): Promise<ActivityEntry[]>;
   listActivityForAccount(account: Address, limit: number): Promise<ActivityEntry[]>;
+  /** What was deposited into each campaign since then. Campaigns without a deposit are left out. */
+  sumDepositsSince(since: Date): Promise<Map<Address, bigint>>;
+  /** What the account has ever claimed, in all campaigns together. */
+  sumClaimed(account: Address): Promise<bigint>;
   /** Campaigns where the account has a position row or any share row. */
   listCampaignsForAccount(account: Address): Promise<Address[]>;
   getPosition(campaign: Address, account: Address): Promise<PositionState | null>;
@@ -83,9 +87,13 @@ export interface OrderStore {
   hasOrder(campaign: Address, orderHash: Hex): Promise<boolean>;
   /** Open orders for a campaign (optionally one cohort), newest first. */
   listOpenOrders(campaign: Address, cohortId?: number): Promise<StoredOrder[]>;
+  /** Open orders of one maker in all campaigns, newest first. */
+  listOpenOrdersOf(maker: Address): Promise<StoredOrder[]>;
   listOpenNonces(campaign: Address, maker: Address): Promise<bigint[]>;
   getMinValidNonce(campaign: Address, maker: Address): Promise<bigint>;
   listTrades(campaign: Address, cohortId: number | undefined, limit: number): Promise<TradeEntry[]>;
+  /** Trades that the account took part in, on either side, newest first. */
+  listTradesOf(account: Address, limit: number): Promise<TradeEntry[]>;
 }
 
 /** Every change is written together with its line in the log: both or neither. */

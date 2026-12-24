@@ -16,10 +16,15 @@
  */
 
 import { formatUnits } from "viem";
-import type { AccountCampaignPosition, CampaignView, CohortView } from "../../application/queries.js";
+import type {
+  AccountCampaignPosition,
+  CampaignView,
+  CohortView,
+  ListedCampaign,
+} from "../../application/queries.js";
 import type { DetailsChange } from "../../domain/details-log.js";
 import type {
-  ActivityEntry,
+  AccountActivityEntry,
   CampaignMetadata,
   StoredMetadata,
   StoredOrder,
@@ -49,6 +54,15 @@ export function makeDto(tokenDecimals: number) {
     lifetimeDeposited: n(c.lifetimeDeposited),
   });
 
+  const listedCampaign = (v: ListedCampaign) => ({
+    ...campaign(v),
+    depositedWithin: {
+      7: n(v.depositedWithin[7]),
+      30: n(v.depositedWithin[30]),
+      90: n(v.depositedWithin[90]),
+    },
+  });
+
   const cohort = (v: CohortView) => ({
     campaignAddress: v.cohort.campaign,
     index: v.cohort.cohortId,
@@ -59,7 +73,7 @@ export function makeDto(tokenDecimals: number) {
     yourClaimable: n(v.yourClaimable),
   });
 
-  const activity = (a: ActivityEntry) => ({
+  const activity = (a: AccountActivityEntry) => ({
     id: a.id,
     type: a.type,
     actor: a.actor,
@@ -150,7 +164,19 @@ export function makeDto(tokenDecimals: number) {
     ...(c.proof ? { proof: c.proof } : {}),
   });
 
-  return { campaign, cohort, activity, order, trade, bookLevel, position, metadata, detailsChange };
+  return {
+    amount: n,
+    campaign,
+    listedCampaign,
+    cohort,
+    activity,
+    order,
+    trade,
+    bookLevel,
+    position,
+    metadata,
+    detailsChange,
+  };
 }
 
 export type Dto = ReturnType<typeof makeDto>;

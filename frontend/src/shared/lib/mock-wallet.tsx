@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useAccount, useChainId, useReadContract, useSwitchChain } from "wagmi";
+import { useAccount, useReadContract, useSwitchChain } from "wagmi";
 import { formatUnits } from "viem";
 import { activeChain } from "@/lib/config";
 import { tokenContract } from "@/lib/contracts";
@@ -16,6 +16,7 @@ export type WalletStatus = "disconnected" | "connecting" | "wrong-network" | "co
 
 export interface WalletView {
   status: WalletStatus;
+  /** Only once somebody is known to be connected, on whatever network. */
   address?: `0x${string}`;
   /** Display balance of the fundraising token, already formatted units. */
   tokenBalance?: number;
@@ -28,8 +29,8 @@ const WalletContext = createContext<WalletView | null>(null);
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const { ready, authenticated, login, logout } = usePrivy();
-  const { address, isConnected } = useAccount();
-  const chainId = useChainId();
+  // The chain of the wallet itself. useChainId stays on ours when the wallet is on one we have not configured.
+  const { address, isConnected, chainId } = useAccount();
   const { switchChain } = useSwitchChain();
 
   const { data: balance } = useReadContract({
@@ -43,13 +44,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     let status: WalletStatus;
     if (!ready) status = "connecting";
     else if (!authenticated || !isConnected || !address) status = "disconnected";
-    else if (chainId !== activeChain.id) status = "wrong-network";
+    else if (chainId !== undefined && chainId !== activeChain.id) status = "wrong-network";
     else status = "connected";
 
+    // The browser remembers the last wallet, and says so before anyone has checked that it is still there. The
+    // server cannot know of it, so a page that showed it at once would not match what the server has sent.
+    const isKnown = status === "connected" || status === "wrong-network";
     return {
       status,
-      address,
-      tokenBalance: balance !== undefined ? Number(formatUnits(balance as bigint, 6)) : undefined,
+      address: isKnown ? address : undefined,
+      tokenBalance: isKnown && balance !== undefined ? Number(formatUnits(balance as bigint, 6)) : undefined,
       connect: () => login(),
       disconnect: () => logout(),
       switchNetwork: () => switchChain({ chainId: activeChain.id }),

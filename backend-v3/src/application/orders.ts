@@ -83,6 +83,16 @@ export function orderPrice(order: { usdcAmount: bigint; shareAmount: bigint }): 
   return Number(order.usdcAmount) / Number(order.shareAmount);
 }
 
+/** What an account has on offer now, in all campaigns. */
+export class GetAccountOrders {
+  constructor(private readonly orders: OrderStore) {}
+
+  async execute(account: Address): Promise<StoredOrder[]> {
+    const now = new Date();
+    return (await this.orders.listOpenOrdersOf(account)).filter((o) => isLive(o, now));
+  }
+}
+
 export class GetOrderBook {
   constructor(
     private readonly campaigns: CampaignQueryStore,

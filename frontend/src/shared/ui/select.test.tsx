@@ -1,20 +1,12 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
 
 /**
- * Covers the trigger, which is the part this wrapper owns. The popup is not covered, and that is
- * a real gap rather than an oversight: Radix measures the trigger and positions the content with
- * layout APIs jsdom does not implement, so the listbox never mounts here. Opening it with a
- * pointer, with the keyboard, and declaratively via `open` were all tried — the trigger renders
- * correctly as a combobox in every case and the popup appears in none of them.
- *
- * What that leaves unverified is Radix's own behaviour (roles inside the popup, typeahead, arrow
- * keys, Escape), which it tests upstream. What is verified here is the part that would silently
- * break if someone edited this file: the accessible name that replaced the removed visible label,
- * and the closed trigger showing the current value.
- *
- * The popup's appearance and keyboard handling need a real browser to confirm.
+ * What is checked is what would silently break if somebody edited this file: the accessible name that stands in
+ * for a visible label, the value shown while closed, and that an option reaches the page. Radix tests the rest
+ * upstream (typeahead, arrow keys, Escape). How the list looks needs a real browser.
  */
 const OPTIONS = [
   { value: "new", label: "Newest" },
@@ -22,9 +14,9 @@ const OPTIONS = [
   { value: "returned", label: "Most returned" },
 ];
 
-function renderSelect(value = "new") {
+function renderSelect(value = "new", onValueChange = vi.fn()) {
   render(
-    <Select value={value} onValueChange={vi.fn()}>
+    <Select value={value} onValueChange={onValueChange}>
       <SelectTrigger aria-label="Sort campaigns">
         <SelectValue />
       </SelectTrigger>
@@ -49,6 +41,19 @@ describe("Select trigger", () => {
 
     expect(screen.getByRole("combobox", { name: "Sort campaigns" })).toBeInTheDocument();
     expect(screen.queryByText("Sort")).not.toBeInTheDocument();
+  });
+
+  it("offers every option once it is opened, and reports the chosen one", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    renderSelect("new", onValueChange);
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox"));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(OPTIONS.map((o) => o.label));
+    await user.click(screen.getByRole("option", { name: "Most returned" }));
+
+    expect(onValueChange).toHaveBeenCalledWith("returned");
   });
 
   // A native select shows its selection for free; rendering it is now this component's job.

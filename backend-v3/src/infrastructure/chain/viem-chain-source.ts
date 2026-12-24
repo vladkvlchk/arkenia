@@ -122,7 +122,7 @@ export class ViemChainSource implements ChainSource {
 
   private toEvent(log: Log, blockTime: Date): ChainEvent | null {
     const decoded = log as Log & { eventName?: string; args?: Record<string, unknown> };
-    if (!decoded.eventName || !decoded.args) return null;
+    if (!decoded.eventName) return null;
     const base = {
       chainId: this.chainId,
       blockNumber: log.blockNumber!,
@@ -133,7 +133,8 @@ export class ViemChainSource implements ChainSource {
     const addr = (v: unknown) => String(v).toLowerCase() as Address;
     const big = (v: unknown) => BigInt(v as string | number | bigint);
     const contract = addr(log.address);
-    const a = decoded.args;
+    // viem leaves the arguments out when an event has none, as PoolClosed does.
+    const a = decoded.args ?? {};
 
     switch (decoded.eventName) {
       case "CampaignCreated":
