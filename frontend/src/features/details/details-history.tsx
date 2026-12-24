@@ -2,6 +2,7 @@
 
 import { Dialog, DialogContent, DialogTrigger } from "@/shared/ui";
 import { fmtDate, fmtDateTimeYear } from "@/shared/lib/format";
+import { LINK_LABEL, shortLink } from "@/entities/campaign";
 import type { DetailsChangeDto, DetailsField } from "@/lib/api/client";
 import { useApiDetailsHistory } from "@/lib/hooks/api";
 
@@ -23,7 +24,7 @@ export function DetailsHistory({ address }: { address: `0x${string}` }) {
       </DialogTrigger>
       <DialogContent
         title="Details history"
-        description="Every name, description and cover this campaign has had. The creator signed each change."
+        description="Every name, description, link and cover this campaign has had. The creator signed each change."
       >
         <ol className="divide-y divide-line">
           {changes.map((change) => (
@@ -38,7 +39,14 @@ export function DetailsHistory({ address }: { address: `0x${string}` }) {
   );
 }
 
-const LABEL: Record<DetailsField, string> = { name: "Name", description: "Description", cover: "Cover" };
+const LABEL: Record<DetailsField, string> = {
+  name: "Name",
+  description: "Description",
+  ...LINK_LABEL,
+  cover: "Cover",
+};
+/** The ones that keep their capital inside a sentence. */
+const PROPER: DetailsField[] = ["x", "discord"];
 
 function Entry({ change }: { change: DetailsChangeDto }) {
   const { before, after, changed, savedAt } = change;
@@ -83,7 +91,8 @@ interface ValueProps {
 }
 
 function Value({ field, details, alt }: ValueProps) {
-  if (field !== "cover") return <>{details[field] || "None"}</>;
+  if (field === "name" || field === "description") return <>{details[field] || "None"}</>;
+  if (field !== "cover") return <>{shortLink(details.links?.[field] ?? "None")}</>;
   if (!details.coverUrl) return <>None</>;
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -91,10 +100,9 @@ function Value({ field, details, alt }: ValueProps) {
   );
 }
 
-/** ["name", "description", "cover"] → "Name, description and cover" */
+/** ["name", "x", "cover"] → "Name, X and cover" */
 function sentence(fields: DetailsField[]): string {
-  const last = fields[fields.length - 1];
-  const rest = fields.slice(0, -1);
-  const text = rest.length > 0 ? `${rest.join(", ")} and ${last}` : last;
-  return text[0].toUpperCase() + text.slice(1);
+  const words = fields.map((field, i) => (i === 0 || PROPER.includes(field) ? LABEL[field] : LABEL[field].toLowerCase()));
+  const last = words.pop();
+  return words.length > 0 ? `${words.join(", ")} and ${last}` : `${last}`;
 }

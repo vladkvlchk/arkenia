@@ -5,7 +5,8 @@
  * call these degrade gracefully to on-chain reads.
  */
 import { API_V3_URL } from "@/shared/config";
-import type { Campaign, Cohort, ActivityItem } from "@/entities/campaign";
+import type { ActivityItem, Campaign, Cohort } from "@/entities/campaign";
+import { LINK_KINDS, type LinkKind, type Links } from "@/entities/campaign/links";
 
 type Addr = `0x${string}`;
 
@@ -104,6 +105,8 @@ export interface CampaignMetadataDto {
   campaignAddress: Addr;
   name: string;
   description: string;
+  /** Empty for none. A server that does not know links does not say. */
+  links?: Links;
   coverUrl?: string;
   /** ISO-8601; epoch (1970) marks a derived fallback, not a stored record. */
   updatedAt: string;
@@ -113,11 +116,12 @@ export interface CampaignMetadataDto {
   coverPending?: boolean;
 }
 
-export type DetailsField = "name" | "description" | "cover";
+export type DetailsField = "name" | "description" | LinkKind | "cover";
 
 interface DetailsSnapshot {
   name: string;
   description: string;
+  links?: Links;
   coverUrl?: string;
 }
 
@@ -132,10 +136,12 @@ export interface DetailsChangeDto {
   after: DetailsSnapshot;
 }
 
-/** Name, description and the choice of cover, signed by the campaign's creator. */
+/** Name, description, links and the choice of cover, signed by the campaign's creator. */
 export interface SignedDetails {
   name: string;
   description: string;
+  /** All of them: one that is not here is removed. Without any of this, the stored ones stay. */
+  links?: Links;
   /** `sha256:<hex>` of the image, `keep` or `none`. */
   cover: string;
   issuedAt: string;
@@ -219,11 +225,13 @@ async function request<T>(path: string, init: RequestInit & { timeout?: number }
 export function buildDetailsMessage(
   input: { chainId: number; campaign: Addr } & Omit<SignedDetails, "signature">
 ): string {
+  const { links } = input;
   return [
     "Arkenia campaign details",
     `chainId: ${input.chainId}`,
     `campaign: ${input.campaign.toLowerCase()}`,
     `name: ${input.name}`,
+    ...(links ? LINK_KINDS.map((kind) => `${kind}: ${links[kind] ?? "none"}`) : []),
     `description: ${input.description}`,
     `cover: ${input.cover}`,
     `issuedAt: ${input.issuedAt}`,
@@ -269,7 +277,7 @@ export const api = {
     request<{ metadata: CampaignMetadataDto; serverTime?: string }>(`/campaigns/${address}/metadata`, {
       timeout,
     }),
-  /** Publishes name and description. Safe to repeat: the same signed request is never an error. */
+  /** Publishes the words and the links. Safe to repeat: the same signed request is never an error. */
   saveDetails: (address: Addr, details: SignedDetails) =>
     request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/metadata`, {
       method: "PUT",

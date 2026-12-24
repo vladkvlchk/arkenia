@@ -120,6 +120,35 @@ describe("the history", () => {
     expect(within(entry).getByAltText("Cover after")).toBeInTheDocument();
   });
 
+  it("shows links as addresses, and names them as people do", async () => {
+    const links = { website: "https://aurora.xyz/", x: "https://x.com/aurora" };
+    const dialog = await open([
+      {
+        ...renamed,
+        id: "3",
+        changed: ["website", "x", "discord"],
+        before: { ...published.after, links: { discord: "https://discord.gg/aurora" } },
+        after: { ...published.after, links },
+      },
+      published,
+    ]);
+    const [entry] = dialog.getAllByRole("listitem");
+    expect(within(entry).getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Website, X and Discord changed",
+      "Website",
+      "X",
+      "Discord",
+    ]);
+    expect(pairs(entry)).toEqual([
+      ["Before", "None"],
+      ["After", "aurora.xyz"],
+      ["Before", "None"],
+      ["After", "x.com/aurora"],
+      ["Before", "discord.gg/aurora"],
+      ["After", "None"],
+    ]);
+  });
+
   it("says when there was nothing, or is nothing any more", async () => {
     const empty = { name: "Aurora", description: "" };
     const dialog = await open([

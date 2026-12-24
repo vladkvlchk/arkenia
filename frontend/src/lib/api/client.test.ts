@@ -279,6 +279,7 @@ describe("buildDetailsMessage", () => {
       campaign: "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
       name: "Aurora Compute",
       description: "Distributed GPU cycles.",
+      links: { website: "https://aurora.xyz/", discord: "https://discord.gg/aurora" },
       cover: "sha256:" + "ab".repeat(32),
       issuedAt: "2026-12-02T12:00:00.000Z",
     });
@@ -289,11 +290,20 @@ describe("buildDetailsMessage", () => {
         "chainId: 84532",
         "campaign: 0xabcdef1234567890abcdef1234567890abcdef12",
         "name: Aurora Compute",
+        "website: https://aurora.xyz/",
+        "x: none",
+        "discord: https://discord.gg/aurora",
         "description: Distributed GPU cycles.",
         "cover: sha256:abababababababababababababababababababababababababababababababab",
         "issuedAt: 2026-12-02T12:00:00.000Z",
       ].join("\n")
     );
+  });
+
+  // Three lines of "none" would remove what is stored: nobody was asked about links here.
+  it("says nothing of links that nobody was asked for", () => {
+    const message = buildDetailsMessage({ chainId: 1, campaign: "0xab", name: "n", description: "d", cover: "keep", issuedAt: "t" });
+    expect(message).toBe("Arkenia campaign details\nchainId: 1\ncampaign: 0xab\nname: n\ndescription: d\ncover: keep\nissuedAt: t");
   });
 
   // The address reaches this function in whatever casing the caller had — checksummed from viem,

@@ -59,7 +59,7 @@ describe("DetailsStatus", () => {
     ["the wallet is open", { prompting: true }, /Confirm in your wallet/, ["Ask again", "Discard"]],
     ["another wallet is connected", { problem: "wrong-wallet" }, /Connect 0x1234…5678/, ["Sign and publish", "Discard"]],
     ["the signature is too old", { problem: "expired" }, /sign once more/, ["Sign and publish", "Discard"]],
-    ["the text was refused", { problem: "text-rejected" }, /was not accepted/, ["Edit details", "Discard"]],
+    ["the text was refused", { problem: "text-rejected" }, /were not accepted/, ["Edit details", "Discard"]],
     ["on its way", { stage: "saving" }, /Publishing the name and description/, []],
     ["too new for the server", { stage: "saving", problem: "not-visible" }, /Publishing the name and description/, []],
     ["the server is down", { stage: "saving", problem: "unreachable" }, /safe in this browser/, []],

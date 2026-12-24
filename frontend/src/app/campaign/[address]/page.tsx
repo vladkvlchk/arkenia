@@ -19,6 +19,7 @@ import {
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { API_ENABLED } from "@/shared/config";
 import { sumTokens } from "@/shared/lib/format";
+import { CampaignLinks } from "@/entities/campaign";
 import { useRefundable } from "@/lib/hooks/campaign";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 import { useApiCampaignActivity } from "@/lib/hooks/api";
@@ -57,7 +58,8 @@ export default function CampaignPage() {
     );
   }
 
-  const { name, description } = campaign;
+  const { name, description, links } = campaign;
+  const hasLinks = !!links && Object.keys(links).length > 0;
   const refundable = inPool === undefined ? undefined : Number(formatUnits(inPool, 6));
   const isCreator = wallet.address?.toLowerCase() === campaign.creator.address.toLowerCase();
   const hasPosition = !!refundable || accrued > 0 || !!rounds?.some((r) => r.yourShares);
@@ -125,9 +127,14 @@ export default function CampaignPage() {
           </div>
 
           <TabsContent value="overview" className="mt-10 space-y-14 lg:mt-14">
-            {description && (
+            {(description || hasLinks) && (
               <Section title="About">
-                <p className="text-base leading-[24.8px] text-ink-muted [overflow-wrap:anywhere]">{description}</p>
+                {description && (
+                  <p className="mb-5 text-base leading-[24.8px] text-ink-muted [overflow-wrap:anywhere] last:mb-0">
+                    {description}
+                  </p>
+                )}
+                {hasLinks && <CampaignLinks links={links} />}
               </Section>
             )}
             {rounds ? (

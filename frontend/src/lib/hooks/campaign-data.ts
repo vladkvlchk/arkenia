@@ -215,7 +215,8 @@ export function useCampaignView(address?: Addr) {
     base = chain ?? indexed ?? (pending && fromPending(pending));
   }
 
-  const campaign = waiting ? undefined : base && withDetails(base, known, pending);
+  const links = pending?.links ?? metaQ.data?.links;
+  const campaign = waiting ? undefined : base && { ...withDetails(base, known, pending), links };
   const isAsking = waiting || (!campaign && (isLoading || (!isMissing && apiQ.isLoading)));
   return {
     campaign,

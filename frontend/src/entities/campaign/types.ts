@@ -4,6 +4,8 @@
  * TODO(onchain): map indexer/contract reads onto these shapes.
  */
 
+import type { Links } from "./links";
+
 export type CampaignStatus = "open" | "returning" | "closed";
 
 export interface AccountRef {
@@ -37,6 +39,8 @@ export interface Campaign {
   /** Empty until the server knows the campaign: the chain does not say when. */
   createdAt: string;
   coverUrl?: string;
+  /** Only the campaign's own page asks for them. Undefined until the server, if it knows links at all, has said it. */
+  links?: Links;
   /** What was deposited during the last so many days. Only the server knows it. */
   depositedWithin?: Record<"7" | "30" | "90", number>;
 }

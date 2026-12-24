@@ -84,6 +84,18 @@ describe("CampaignPage", () => {
     expect(screen.getByText("No activity yet")).toBeInTheDocument();
   });
 
+  it("says where else the campaign can be found, with or without words about it", () => {
+    campaign.links = { x: "https://x.com/aurora" };
+    page();
+    expect(within(section("About")).getByRole("link", { name: "X" })).toHaveAttribute("href", "https://x.com/aurora");
+  });
+
+  it("has nothing to say about a campaign without words and links", () => {
+    campaign.links = {};
+    page();
+    expect(screen.queryByRole("heading", { name: "About" })).not.toBeInTheDocument();
+  });
+
   // The contract itself keeps no such sum. The server does, and it may be down.
   it("adds up what was returned when the server does not say it", () => {
     campaign.totalReturned = undefined;

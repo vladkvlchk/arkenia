@@ -35,6 +35,8 @@ function open(props: Partial<React.ComponentProps<typeof EditDetailsDialog>> = {
   );
 }
 
+const linked = { ...named, links: { website: "https://aurora.xyz/", x: "https://x.com/aurora" } };
+
 const name = () => screen.getByLabelText("Campaign name");
 const description = () => screen.getByLabelText("Description");
 const publish = () => screen.getByRole("button", { name: "Save changes" });
@@ -113,6 +115,75 @@ describe("EditDetailsDialog", () => {
     await user.upload(screen.getByLabelText("Cover image file"), new File(["GIF89a"], "c.png", { type: "image/png" }));
     expect(await screen.findByText("Image type not supported")).toBeInTheDocument();
     expect(publish()).toBeDisabled();
+  });
+
+  describe("the links", () => {
+    const website = () => screen.getByLabelText("Website");
+    const x = () => screen.getByLabelText("X");
+    const discord = () => screen.getByLabelText("Discord");
+
+    // The signature would cover three lines that such a server does not know, and it would refuse it.
+    it("are not asked for while the server does not say that it knows them", async () => {
+      const user = userEvent.setup();
+      open();
+      expect(screen.queryByLabelText("Website")).not.toBeInTheDocument();
+      await user.type(name(), " two");
+      await user.click(publish());
+      expect(record()).not.toHaveProperty("links");
+    });
+
+    it("start from those that the campaign has", () => {
+      open({ campaign: linked });
+      expect([website(), x(), discord()].map((field) => (field as HTMLInputElement).value)).toEqual([
+        "aurora.xyz",
+        "x.com/aurora",
+        "",
+      ]);
+      expect(publish()).toBeDisabled();
+    });
+
+    it("are published as addresses, whatever way they were typed", async () => {
+      const user = userEvent.setup();
+      open({ campaign: { ...named, links: {} } });
+      await user.type(website(), "Aurora.xyz");
+      await user.type(x(), "@aurora");
+      await user.type(discord(), "discord.com/invite/aurora");
+      expect([website(), x()].map((field) => (field as HTMLInputElement).value)).toEqual(["aurora.xyz", "x.com/aurora"]);
+
+      await user.click(publish());
+      expect(record()?.links).toEqual({
+        website: "https://aurora.xyz/",
+        x: "https://x.com/aurora",
+        discord: "https://discord.gg/aurora",
+      });
+    });
+
+    it("are removed by emptying the field", async () => {
+      const user = userEvent.setup();
+      open({ campaign: linked });
+      await user.clear(x());
+      await user.click(publish());
+      expect(record()?.links).toEqual({ website: "https://aurora.xyz/" });
+    });
+
+    it("say what is wrong once the cursor has left, and hold the change back", async () => {
+      const user = userEvent.setup();
+      open({ campaign: linked });
+      await user.clear(discord());
+      await user.type(discord(), "our server");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(publish()).toBeDisabled();
+
+      await user.tab();
+      expect(screen.getByRole("alert")).toHaveTextContent("It should look like “discord.gg/aurora”.");
+      expect(discord()).toHaveAccessibleDescription("It should look like “discord.gg/aurora”.");
+      expect(discord()).toBeInvalid();
+
+      await user.clear(discord());
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await user.type(discord(), "discord.gg/aurora");
+      expect(publish()).toBeEnabled();
+    });
   });
 
   it("starts empty for a campaign without a name", () => {

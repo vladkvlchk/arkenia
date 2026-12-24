@@ -3,12 +3,13 @@
 import { useId, useState } from "react";
 import { Button, Dialog, DialogClose, DialogContent, Field, Input, Notice, Textarea } from "@/shared/ui";
 import { fmtDate } from "@/shared/lib/format";
-import type { Campaign } from "@/entities/campaign";
+import { LINK_KINDS, type Campaign } from "@/entities/campaign";
 import { changeDetails, discardDetails, type CoverChange } from "@/lib/details";
 import { useLostDetails, usePendingDetails } from "@/lib/details/hooks";
 import { isDerivedName } from "@/lib/metadata";
 import { CoverField } from "./cover-field";
 import { DESCRIPTION_LENGTH, NAME_LENGTH, NAME_MINIMUM } from "./limits";
+import { LinkFields, readLinks, typeLinks } from "./link-fields";
 import { useSignDetails } from "./use-sign-details";
 
 interface EditDetailsDialogProps {
@@ -41,6 +42,8 @@ function EditWindow({ campaign, stored, onOpenChange }: EditDetailsDialogProps) 
       before: {
         name: unnamed ? "" : campaign.name,
         description: campaign.description,
+        // Unknown while the server does not say, and then they are not asked for.
+        links: campaign.links,
         cover: pending?.cover ?? ({ kind: "keep" } as CoverChange),
       },
       // What was typed into the create form, when this campaign is still without a name.
@@ -49,10 +52,15 @@ function EditWindow({ campaign, stored, onOpenChange }: EditDetailsDialogProps) 
   });
   const [name, setName] = useState(draft?.name ?? before.name);
   const [description, setDescription] = useState(draft?.description ?? before.description);
+  const [typed, setTyped] = useState(() => typeLinks(before.links));
   const [cover, setCover] = useState<CoverChange>(draft?.cover ?? before.cover);
 
+  const links = readLinks(typed);
   const changed =
-    name.trim() !== before.name || description.trim() !== before.description || cover !== before.cover;
+    name.trim() !== before.name ||
+    description.trim() !== before.description ||
+    LINK_KINDS.some((kind) => links?.[kind] !== before.links?.[kind]) ||
+    cover !== before.cover;
 
   function save() {
     const record = changeDetails(
@@ -61,6 +69,7 @@ function EditWindow({ campaign, stored, onOpenChange }: EditDetailsDialogProps) 
         creator: campaign.creator.address.toLowerCase() as `0x${string}`,
         name: name.trim(),
         description: description.trim(),
+        ...(before.links && { links }),
         cover,
       },
       stored
@@ -81,7 +90,7 @@ function EditWindow({ campaign, stored, onOpenChange }: EditDetailsDialogProps) 
               Cancel
             </Button>
           </DialogClose>
-          <Button size="lg" onClick={save} disabled={name.trim().length < NAME_MINIMUM || !changed}>
+          <Button size="lg" onClick={save} disabled={name.trim().length < NAME_MINIMUM || !links || !changed}>
             Save changes
           </Button>
         </>
@@ -105,6 +114,7 @@ function EditWindow({ campaign, stored, onOpenChange }: EditDetailsDialogProps) 
           maxLength={DESCRIPTION_LENGTH}
         />
       </Field>
+      {before.links && <LinkFields typed={typed} onChange={setTyped} />}
       <Field label="Cover" hint="PNG, JPEG or WebP, up to 5 MB. 3:1 works best.">
         <CoverField value={cover} onChange={setCover} current={stored?.coverUrl} />
       </Field>
