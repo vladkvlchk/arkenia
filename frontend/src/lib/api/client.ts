@@ -27,6 +27,28 @@ export interface AccountPositions {
   claimed?: number;
 }
 
+/** An account that has money in a campaign now. */
+export interface HolderDto {
+  account: Addr;
+  /** In the pool. */
+  refundable: number;
+  /** At work, in all rounds together. */
+  shares: number;
+  claimable: number;
+  claimed: number;
+  /** Of all the money in the campaign, from 0 to 1. */
+  part: number;
+}
+
+/** GET /campaigns/:address/holders */
+export interface HoldersDto {
+  /** The largest ones, the largest first. */
+  holders: HolderDto[];
+  total: number;
+  /** How many of all have money in the pool. The next round takes a part of it from each. */
+  inPool: number;
+}
+
 /** The signed order struct a taker feeds verbatim to CampaignV4.fillOrder. */
 export interface SignedOrderDto {
   maker: Addr;
@@ -218,13 +240,15 @@ export const api = {
     request<{ activity: ApiActivityItem[] }>(
       `/campaigns/${address}/activity?limit=${limit}`
     ).then((r) => r.activity),
+  campaignHolders: (address: Addr, limit: number) =>
+    request<HoldersDto>(`/campaigns/${address}/holders?limit=${limit}`),
   accountPositions: (address: Addr) => request<AccountPositions>(`/accounts/${address}/positions`),
   /** The live ones that it has placed, in all campaigns. */
   accountOrders: (address: Addr) =>
     request<{ orders: ApiOrder[] }>(`/accounts/${address}/orders`).then((r) => r.orders),
   accountActivity: (address: Addr, limit = 50) =>
     request<{ activity: ApiActivityItem[] }>(
-      `/accounts/${address}/activity?limit=${limit}`
+      `/accounts/${address}/activity?limit=${limit}&include=orders`
     ).then((r) => r.activity),
   orderBook: (address: Addr, cohort?: number) =>
     request<ApiOrderBook>(`/campaigns/${address}/orders${cohort ? `?cohort=${cohort}` : ""}`),

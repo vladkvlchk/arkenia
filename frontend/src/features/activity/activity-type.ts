@@ -9,6 +9,7 @@ export const ACTIVITY: Record<ActivityType, string> = {
   close: "Deposits closed",
   buy: "Bought shares",
   sell: "Sold shares",
+  order: "Order listed",
 };
 
 /**

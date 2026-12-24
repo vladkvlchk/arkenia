@@ -57,10 +57,10 @@ export interface Cohort {
 }
 
 /**
- * `close`: the creator closed the pool (no amount). `buy` and `sell`: shares changed hands on the premarket. Those
- * two are only told about an account, never about a campaign.
+ * `close`: the creator closed the pool (no amount). The last three are of the premarket, and only told about an
+ * account, never about a campaign: `buy` and `sell` when shares changed hands, `order` when it put an order up.
  */
-export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close" | "buy" | "sell";
+export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close" | "buy" | "sell" | "order";
 
 export interface ActivityItem {
   id: string;
@@ -69,6 +69,7 @@ export interface ActivityItem {
   amount: number;
   /** Present for cohort-scoped events (withdraw mints, returns, claims). */
   cohortIndex?: number;
-  txHash: `0x${string}`;
+  /** An order has none: it is signed, not sent. */
+  txHash?: `0x${string}`;
   at: string;
 }

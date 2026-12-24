@@ -370,6 +370,22 @@ describe("ProfileScreen tabs", () => {
     expect(screen.queryByText(/undefined/)).not.toBeInTheDocument();
   });
 
+  it("leads from an order to the premarket, because an order has no transaction", () => {
+    window.history.replaceState(null, "", "/profile/me?tab=history");
+    const at = "2026-03-15T10:00:00.000Z";
+    const sold = { actor: ME, amount: 55, cohortIndex: 2, at, campaignAddress: AURORA };
+    history = [
+      { ...sold, id: "2", type: "sell", txHash: "0xabc" },
+      { ...sold, id: "1", type: "order" },
+    ];
+    profile();
+
+    const links = rows().map((tr) => within(tr).getByRole("link", { name: /^View/ }));
+    expect(rows()[1]).toHaveTextContent(/Order listed round 2.*55/);
+    expect(links[0]).toHaveAttribute("href", expect.stringMatching(/\/tx\/0xabc$/));
+    expect(links[1]).toHaveAttribute("href", `/campaign/${AURORA}/premarket`);
+  });
+
   it("lists the campaigns that the account has created, to manage them", async () => {
     campaigns = [campaign(AURORA, "Aurora Compute", { creator: { address: ME } }), campaign(QUARRY, "Quarry Rail")];
     profile();

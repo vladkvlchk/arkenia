@@ -35,8 +35,8 @@ interface ActivityTableProps {
   atLeast?: boolean;
 }
 
-/** Trades are a matter of the premarket, and no part of what is told about a campaign. */
-const TYPES = Object.entries(ACTIVITY).filter(([type]) => type !== "buy" && type !== "sell");
+/** The premarket has a page of its own, and is no part of what is told about a campaign. */
+const TYPES = Object.entries(ACTIVITY).filter(([type]) => !["buy", "sell", "order"].includes(type));
 
 /** Everything that has happened with the money, newest first. Each row leads to its transaction. */
 export function ActivityTable({ items, step, atLeast }: ActivityTableProps) {
@@ -111,7 +111,7 @@ export function ActivityTable({ items, step, atLeast }: ActivityTableProps) {
                     <span aria-hidden className="mr-2 inline-block h-[18px] w-[18px] rounded-full bg-surface-2 align-[-4px]" />
                     {truncateAddress(item.actor)}
                   </Td>
-                  <TdLink href={explorerTxUrl(item.txHash)} label="View transaction" />
+                  <TdLink href={item.txHash && explorerTxUrl(item.txHash)} label="View transaction" />
                 </Tr>
               ))}
             </TBody>
