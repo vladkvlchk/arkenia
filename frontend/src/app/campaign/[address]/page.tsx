@@ -144,7 +144,7 @@ export default function CampaignPage() {
             )}
             {table(3)}
             {events(6)}
-            {API_ENABLED && <CampaignCommunity campaign={campaign} />}
+            {API_ENABLED && <CampaignCommunity key={address} campaign={campaign} />}
           </TabsContent>
           <TabsContent value="rounds" className="mt-10 lg:mt-14">
             {table(10)}

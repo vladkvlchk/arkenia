@@ -110,6 +110,60 @@ describe("request transport", () => {
   });
 });
 
+describe("comments", () => {
+  const TOKEN = "secret";
+  const bearer = { authorization: `Bearer ${TOKEN}` };
+  const read = async (what: () => Promise<unknown>) => {
+    const fetchMock = mockFetch({});
+    await what();
+    const { url, init } = lastRequest(fetchMock);
+    const { pathname, searchParams } = new URL(url, "http://here");
+    return { path: pathname.slice(new URL(API_V3_URL, "http://here").pathname.length), asks: Object.fromEntries(searchParams), init };
+  };
+
+  it("asks for a page of them, for the one who reads", async () => {
+    const { path, asks } = await read(() =>
+      api.comments(ADDRESS, { sort: "top", holdersOnly: true, account: ADDRESS, cursor: "7_12" })
+    );
+    expect(path).toBe(`/campaigns/${ADDRESS}/comments`);
+    expect(asks).toEqual({ limit: "10", sort: "top", holders: "only", account: ADDRESS, cursor: "7_12" });
+  });
+
+  it("does not say what there is nothing to say about", async () => {
+    const { asks } = await read(() => api.comments(ADDRESS, { sort: "newest", holdersOnly: false }));
+    expect(asks).toEqual({ limit: "10", sort: "newest" });
+  });
+
+  it("asks for the replies that come after one", async () => {
+    const { path, asks } = await read(() => api.replies("5", { holdersOnly: false, account: ADDRESS, after: "9" }));
+    expect(path).toBe("/comments/5/replies");
+    expect(asks).toEqual({ limit: "50", account: ADDRESS, after: "9" });
+  });
+
+  it.each<[string, () => Promise<unknown>, { method: string; path: string; body?: unknown }]>([
+    ["posts a comment", () => api.postComment(TOKEN, ADDRESS, "Hi"), { method: "POST", path: `/campaigns/${ADDRESS}/comments`, body: { body: "Hi" } }],
+    ["posts a reply", () => api.postComment(TOKEN, ADDRESS, "Hi", "5"), { method: "POST", path: `/campaigns/${ADDRESS}/comments`, body: { body: "Hi", replyTo: "5" } }],
+    ["removes one", () => api.removeComment(TOKEN, "5"), { method: "DELETE", path: "/comments/5" }],
+    ["likes one", () => api.likeComment(TOKEN, "5", true), { method: "PUT", path: "/comments/5/like" }],
+    ["takes a like back", () => api.likeComment(TOKEN, "5", false), { method: "DELETE", path: "/comments/5/like" }],
+    ["signs out", () => api.signOut(TOKEN), { method: "DELETE", path: "/session" }],
+  ])("%s with the token of the session", async (_, what, { method, path, body }) => {
+    const { path: asked, init } = await read(what);
+    expect(asked).toBe(path);
+    expect(init?.method).toBe(method);
+    expect(init?.headers).toMatchObject(bearer);
+    expect(init?.body && JSON.parse(init.body as string)).toEqual(body);
+  });
+
+  it("signs in without one", async () => {
+    const { path, init } = await read(() => api.signIn("the message", "0xsig"));
+    expect(path).toBe("/session");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).not.toHaveProperty("authorization");
+    expect(JSON.parse(init?.body as string)).toEqual({ message: "the message", signature: "0xsig" });
+  });
+});
+
 describe("time limits", () => {
   /** A server that takes the connection and then says nothing. */
   function silentFetch() {

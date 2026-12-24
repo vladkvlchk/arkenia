@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fmtAgo,
   fmtAmount,
   fmtCount,
   fmtDate,
@@ -236,5 +237,38 @@ describe("fmtDateTimeYear", () => {
 
   it("renders a placeholder for a missing date", () => {
     expect(fmtDateTimeYear("")).toBe("—");
+  });
+});
+
+describe("fmtAgo", () => {
+  const NOW = Date.parse("2026-03-12T14:03:00.000Z");
+  const ago = (ms: number) => fmtAgo(new Date(NOW - ms).toISOString(), NOW);
+  const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+
+  it.each([
+    [0, "just now"],
+    [MINUTE - 1, "just now"],
+    [MINUTE, "1m ago"],
+    [HOUR - 1, "59m ago"],
+    [HOUR, "1h ago"],
+    [DAY - 1, "23h ago"],
+    [DAY, "1d ago"],
+    [7 * DAY - 1, "6d ago"],
+    [7 * DAY, "5 Mar"],
+  ])("says of %d ms ago: %s", (ms, words) => {
+    expect(ago(ms)).toBe(words);
+  });
+
+  it("has the year when it was another one", () => {
+    expect(fmtAgo("2025-12-30T10:00:00.000Z", NOW)).toBe("30 Dec 2025");
+  });
+
+  // The clock of a device is often a little behind that of the server.
+  it("does not speak of the future", () => {
+    expect(ago(-5 * MINUTE)).toBe("just now");
+  });
+
+  it("renders a placeholder for a missing date", () => {
+    expect(fmtAgo("", NOW)).toBe("—");
   });
 });

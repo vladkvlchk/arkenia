@@ -9,7 +9,7 @@ import { WalletProvider, useWallet } from "./mock-wallet";
  * signing then succeeds and the transaction lands somewhere the campaign
  * address means something else, or nothing at all.
  */
-const { usePrivy, useAccount, useSwitchChain, useReadContract, login, logout, switchChain } =
+const { usePrivy, useAccount, useSwitchChain, useReadContract, login, logout, switchChain, end } =
   vi.hoisted(() => ({
     usePrivy: vi.fn(),
     useAccount: vi.fn(),
@@ -18,9 +18,11 @@ const { usePrivy, useAccount, useSwitchChain, useReadContract, login, logout, sw
     login: vi.fn(),
     logout: vi.fn(),
     switchChain: vi.fn(),
+    end: vi.fn(),
   }));
 
 vi.mock("@privy-io/react-auth", () => ({ usePrivy }));
+vi.mock("@/lib/session", () => ({ sessions: { end } }));
 vi.mock("wagmi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wagmi")>()),
   useAccount,
@@ -145,6 +147,13 @@ describe("WalletProvider actions", () => {
 
     expect(login).toHaveBeenCalledTimes(1);
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  // Whoever disconnects on a computer that others use does not expect to leave a key to their comments there.
+  it("signs the account out of the comments too", () => {
+    renderWallet().result.current.disconnect();
+
+    expect(end).toHaveBeenCalledWith(ADDRESS);
   });
 
   it("switches to the configured chain, not merely away from the current one", () => {

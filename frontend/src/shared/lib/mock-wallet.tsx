@@ -6,6 +6,7 @@ import { useAccount, useReadContract, useSwitchChain } from "wagmi";
 import { formatUnits } from "viem";
 import { activeChain } from "@/lib/config";
 import { tokenContract } from "@/lib/contracts";
+import { sessions } from "@/lib/session";
 
 /**
  * Real wallet session, exposed as the WalletView shape the UI already consumes.
@@ -55,7 +56,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       address: isKnown ? address : undefined,
       tokenBalance: isKnown && balance !== undefined ? Number(formatUnits(balance as bigint, 6)) : undefined,
       connect: () => login(),
-      disconnect: () => logout(),
+      disconnect: () => {
+        if (address) sessions.end(address);
+        void logout();
+      },
       switchNetwork: () => switchChain({ chainId: activeChain.id }),
     };
   }, [ready, authenticated, isConnected, address, chainId, balance, login, logout, switchChain]);

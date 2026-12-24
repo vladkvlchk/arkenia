@@ -117,6 +117,21 @@ export function fmtDateTimeYear(iso: string): string {
   return date ? `${fmtDate(iso)}, ${fmtTime(date)}` : NO_DATE;
 }
 
+/** ISO date → "2h ago", and "12 Mar" once it is a week ago. */
+export function fmtAgo(iso: string, now: number): string {
+  const date = parseIso(iso);
+  if (!date) return NO_DATE;
+  const minutes = Math.floor((now - date.getTime()) / 60_000);
+  // Less than that is the clock of this device being a little late.
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return date.getFullYear() === new Date(now).getFullYear() ? fmtDayMonth(iso) : fmtDate(iso);
+}
+
 function fmtTime(date: Date): string {
   return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }

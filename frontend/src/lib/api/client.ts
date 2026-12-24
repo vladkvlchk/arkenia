@@ -50,6 +50,67 @@ export interface HoldersDto {
   inPool: number;
 }
 
+export interface CommentDto {
+  id: string;
+  createdAt: string;
+  author: Addr;
+  /** Has money in the campaign now. */
+  byHolder: boolean;
+  byCreator: boolean;
+  body: string;
+  likes: number;
+  /** By the account that asks. */
+  liked: boolean;
+  /** Of a reply: what it answers. */
+  replyTo?: { id: string; author: Addr };
+  removedBy?: undefined;
+}
+
+/** What is left of a comment that was taken away. */
+export interface RemovedCommentDto {
+  id: string;
+  createdAt: string;
+  removedBy: "author" | "creator" | "moderator";
+}
+
+/** A comment and the first of its replies, oldest first. */
+export type ThreadDto = (CommentDto | RemovedCommentDto) & {
+  replies: (CommentDto | RemovedCommentDto)[];
+  replyCount: number;
+};
+
+export type CommentSort = "newest" | "oldest" | "top";
+
+/** Which comments somebody reads, and who that is. */
+interface CommentReader {
+  holdersOnly: boolean;
+  account?: Addr;
+}
+
+/** GET /campaigns/:address/comments */
+export interface CommentsDto {
+  comments: ThreadDto[];
+  /** Comments and replies of the campaign, whatever was asked for. */
+  total: number;
+  /** The cursor of the next page, if there is one. */
+  next?: string;
+}
+
+/** GET /comments/:id/replies */
+export interface RepliesDto {
+  replies: (CommentDto | RemovedCommentDto)[];
+  next?: string;
+}
+
+/** What a wallet gets for signing in. The token writes comments, and can do nothing else. */
+export interface SessionDto {
+  token: string;
+  account: Addr;
+  expiresAt: string;
+  /** Looks after the site: may take away any comment. */
+  moderator: boolean;
+}
+
 /** The signed order struct a taker feeds verbatim to CampaignV4.fillOrder. */
 export interface SignedOrderDto {
   maker: Addr;
@@ -238,6 +299,20 @@ export function buildDetailsMessage(
   ].join("\n");
 }
 
+/** "?a=1&b=2", of what is given. */
+function query(params: Record<string, string | number | undefined>): string {
+  const given = Object.entries(params).flatMap(([key, value]) => (value === undefined ? [] : [[key, `${value}`]]));
+  return given.length > 0 ? `?${new URLSearchParams(given)}` : "";
+}
+
+const readBy = ({ holdersOnly, account }: CommentReader) => ({ holders: holdersOnly ? "only" : undefined, account });
+
+const signedIn = (token: string) => ({ authorization: `Bearer ${token}` });
+
+const COMMENTS_LIMIT = 10;
+/** As many as the server gives at once: whoever wants more replies than the first ones wants them all. */
+const REPLIES_LIMIT = 50;
+
 export const api = {
   listCampaigns: () => request<{ campaigns: ApiCampaign[] }>(`/campaigns`).then((r) => r.campaigns),
   getCampaign: (address: Addr, account?: Addr) =>
@@ -291,4 +366,28 @@ export const api = {
       headers: { "content-type": type },
       timeout: UPLOAD_TIMEOUT_MS,
     }).then((r) => r.metadata),
+  comments: (address: Addr, { sort, cursor, ...reader }: CommentReader & { sort: CommentSort; cursor?: string }) =>
+    request<CommentsDto>(
+      `/campaigns/${address}/comments${query({ limit: COMMENTS_LIMIT, sort, ...readBy(reader), cursor })}`
+    ),
+  /** All the replies to a comment, page by page. `after` is the last one of the page before. */
+  replies: (id: string, { after, ...reader }: CommentReader & { after?: string }) =>
+    request<RepliesDto>(`/comments/${id}/replies${query({ limit: REPLIES_LIMIT, ...readBy(reader), after })}`),
+  signIn: (message: string, signature: Addr) =>
+    request<SessionDto>("/session", { method: "POST", body: JSON.stringify({ message, signature }) }),
+  signOut: (token: string) => request<unknown>("/session", { method: "DELETE", headers: signedIn(token) }),
+  /** Safe to repeat for a while: the same words in the same place are the same comment. */
+  postComment: (token: string, address: Addr, body: string, replyTo?: string) =>
+    request<{ comment: CommentDto }>(`/campaigns/${address}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ body, replyTo }),
+      headers: signedIn(token),
+    }).then((r) => r.comment),
+  removeComment: (token: string, id: string) =>
+    request<{ removedBy: string }>(`/comments/${id}`, { method: "DELETE", headers: signedIn(token) }),
+  likeComment: (token: string, id: string, liked: boolean) =>
+    request<{ likes: number; liked: boolean }>(`/comments/${id}/like`, {
+      method: liked ? "PUT" : "DELETE",
+      headers: signedIn(token),
+    }),
 };

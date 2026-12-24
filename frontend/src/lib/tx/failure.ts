@@ -25,9 +25,12 @@ export interface Explanation {
   details?: string;
 }
 
-/** With a noun for what it was, as in "Deposit cancelled" and "Deposit failed". */
-export function failureToast(noun: string, error: unknown): ToastOptions {
-  const { outcome, text, ...rest } = explain(error);
+/**
+ * With a noun for what it was, as in "Deposit cancelled" and "Deposit failed". `isHarmless`: it can be done twice, as
+ * a like can, so there is no doubt to tell about when no answer comes.
+ */
+export function failureToast(noun: string, error: unknown, isHarmless = false): ToastOptions {
+  const { outcome, text, ...rest } = isHarmless ? explainHarmless(error) : explain(error);
   const { is, intent } = OUTCOME[outcome];
   return { title: `${noun} ${is}`, description: text, intent, ...rest };
 }
@@ -73,6 +76,14 @@ export function explain(error: unknown): Explanation {
       : "Something went wrong. Check the activity in your wallet before you try again.",
     details: report(error),
   };
+}
+
+/** For what can be done twice without harm. There, no answer is a failure like any other. */
+export function explainHarmless(error: unknown): Explanation {
+  const found = explain(error);
+  return found.outcome === "unknown"
+    ? { outcome: "failed", text: "Our server did not answer. Try again in a minute." }
+    : found;
 }
 
 const says = (e: Cause, pattern: RegExp) =>
@@ -140,6 +151,8 @@ function fromServer(error: ApiError): Explanation {
       text: "Our server did not answer, so we do not know if it arrived. Check before you try again.",
     };
   }
+  // It has more than one limit for these, and only it knows which one this is.
+  if (error.code === "too_many_comments") return { outcome: "failed", text: sentence(error.message) };
   if (error.status === 429) return { outcome: "failed", text: "That was too many at once. Wait a minute and try again." };
   const text = SERVER[error.code];
   return { outcome: "failed", text: text ?? "Our server did not accept it.", ...(!text && { details: report(error) }) };
@@ -153,7 +166,13 @@ const SERVER: Record<string, string> = {
   duplicate_order: "You have already placed this order.",
   duplicate_nonce: "You have already placed this order.",
   invalid_signature: "The signature is not from the connected wallet. Check which account is chosen there.",
+  stale_auth: "The message you signed is not valid any more. Check the date of this device, then try again.",
+  invalid_comment: "A comment needs 1 to 500 characters that can be read.",
+  unknown_comment: "This comment is not there any more.",
+  not_allowed: "Only its author and the campaign's creator can take a comment away.",
 };
+
+const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 
 function report(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
