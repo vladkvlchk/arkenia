@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { WalletStatus } from "@/shared/lib/mock-wallet";
+import { ApiError } from "@/lib/api/client";
 import { TransactionDialog } from "./transaction-dialog";
 import { useTransaction, type Step } from "./use-transaction";
 
@@ -148,6 +149,23 @@ describe("TransactionDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Not confirmed yet" });
     expect(within(dialog).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "View on BaseScan" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["in the window", false],
+    ["in a notice, when the window is closed", true],
+  ])("offers to repeat what can be done twice without harm, %s", async (_, isClosed) => {
+    const answer = later<void>();
+    send.mockReturnValue(answer.promise);
+    const { user } = await openPage([{ ...deposit, noun: "Update", signature: true, harmless: true }]);
+    await press(user, "Confirm deposit");
+    if (isClosed) await press(user, "Cancel");
+
+    await act(async () => answer.reject(new ApiError("timeout", "The server did not answer in time", 0)));
+
+    expect(await screen.findByText("Update failed")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: isClosed ? "Retry" : "Try again" }));
+    expect(await screen.findByRole("button", { name: "Confirm deposit" })).toBeEnabled();
   });
 
   it("speaks of a signature, not of a transaction, where nothing is sent", async () => {

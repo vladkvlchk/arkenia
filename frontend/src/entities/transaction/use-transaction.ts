@@ -7,7 +7,7 @@ import type { Hash } from "viem";
 import { useToast, type ToastOptions } from "@/shared/ui";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { confirmTransaction } from "@/lib/tx/confirm";
-import { explain, failureToast, type Explanation } from "@/lib/tx/failure";
+import { explain, explainHarmless, failureToast, type Explanation } from "@/lib/tx/failure";
 
 /** One request to the wallet. What a person starts may take several, and each has a button of its own. */
 export interface Step {
@@ -29,6 +29,8 @@ export interface Step {
   confirm?: (hash: Hash) => Promise<Hash>;
   /** Free, and it moves no money. */
   signature?: boolean;
+  /** It can be done twice. So when no answer comes, there is no doubt to tell about: it is simply tried again. */
+  harmless?: boolean;
   /** Lets a contract take the token. The person may allow less in their wallet than they were asked for. */
   approval?: boolean;
   onDone?: () => void;
@@ -145,8 +147,8 @@ export function useTransaction() {
       // There may be more to do, and the window that would say so is closed.
       if (!seen.current) toast({ ...notice, action: isFromPage || step.result ? undefined : again("Continue") });
     } catch (error) {
-      const failure = explain(error);
-      const notice: ToastOptions = { id, ...failureToast(step.noun, error) };
+      const failure = step.harmless ? explainHarmless(error) : explain(error);
+      const notice: ToastOptions = { id, ...failureToast(step.noun, error, step.harmless) };
       if (failure.outcome === "stopped") {
         review();
         toast(notice);

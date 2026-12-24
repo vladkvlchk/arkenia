@@ -5,9 +5,9 @@ import { flushSync } from "react-dom";
 import { Button, CopyDetails } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
+import { useDraft } from "@/shared/lib/use-draft";
 import { explainHarmless, type Explanation } from "@/lib/tx/failure";
 import { EmojiPicker } from "./emoji-picker";
-import { useDraft } from "./use-draft";
 
 /** The most that the server takes. */
 const MAX = 500;

@@ -1,4 +1,4 @@
-import type { QueryObserverResult } from "@tanstack/react-query";
+import type { InfiniteQueryObserverResult, QueryObserverResult } from "@tanstack/react-query";
 
 /**
  * What a page needs to know of a question that is asked again every few seconds.
@@ -14,5 +14,15 @@ export function toAnswer<T>({ data, error, isLoading, isError, isFetched, refetc
     isLoading: isLoading && !isFetched,
     isError: isError || (isFetched && data === undefined),
     refetch,
+  };
+}
+
+/** Of a list that comes page by page: whether there is more of it, and how to get that. */
+export function toPages<T>(query: InfiniteQueryObserverResult<T, Error>) {
+  return {
+    hasMore: query.hasNextPage,
+    isLoadingMore: query.isFetchingNextPage,
+    isMoreFailed: query.isFetchNextPageError,
+    loadMore: () => void query.fetchNextPage(),
   };
 }

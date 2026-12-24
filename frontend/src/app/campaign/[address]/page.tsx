@@ -23,6 +23,7 @@ import { CampaignLinks } from "@/entities/campaign";
 import { useRefundable } from "@/lib/hooks/campaign";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 import { useApiCampaignActivity } from "@/lib/hooks/api";
+import { useUpdates } from "@/lib/hooks/updates";
 import { ActivityTable } from "@/features/activity/activity-table";
 import { ManagePanel } from "@/features/creator/manage-panel";
 import { DetailsStatus } from "@/features/details/details-status";
@@ -32,6 +33,8 @@ import { PositionCard } from "@/features/investor/position-card";
 import { RoundsTable } from "@/features/investor/rounds-table";
 import { MoneyFlow } from "@/features/money-flow/money-flow";
 import { SellTicket } from "@/features/premarket/sell-ticket";
+import { Updates } from "@/features/updates/updates";
+import { UpdatesTab } from "@/features/updates/updates-tab";
 import { CampaignCommunity } from "@/widgets/campaign-community/campaign-community";
 import { CampaignHeader, CampaignNotFound } from "@/widgets/campaign-header/campaign-header";
 
@@ -49,6 +52,7 @@ export default function CampaignPage() {
   const { cohorts: rounds, accrued, ...roundsQ } = useCohortsView(address, wallet.address, BigInt(roundCount));
   const inPool = useRefundable(address, wallet.address);
   const { data: activity, ...activityQ } = useApiCampaignActivity(address, ACTIVITY_LIMIT);
+  const updates = useUpdates(address);
 
   if (!campaign) {
     return (
@@ -124,6 +128,7 @@ export default function CampaignPage() {
             >
               Premarket
             </Link>
+            {API_ENABLED && <UpdatesTab updates={updates} isCreator={isCreator} />}
           </div>
 
           <TabsContent value="overview" className="mt-10 space-y-14 lg:mt-14">
@@ -151,6 +156,9 @@ export default function CampaignPage() {
           </TabsContent>
           <TabsContent value="activity" className="mt-10 lg:mt-14">
             {events(20)}
+          </TabsContent>
+          <TabsContent value="updates" className="mt-10 lg:mt-14">
+            <Updates key={address} campaign={campaign} updates={updates} isCreator={isCreator} />
           </TabsContent>
         </Tabs>
 

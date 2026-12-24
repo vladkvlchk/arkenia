@@ -176,9 +176,16 @@ describe("what can be done twice without harm", () => {
     expect(explainHarmless(new ApiError("unknown_comment", "", 404)).text).toBe("This comment is not there any more.");
   });
 
-  it("says which of its limits the server means", () => {
-    const error = new ApiError("too_many_comments", "at most 5 comments a minute and 50 a day", 429);
-    expect(explainHarmless(error).text).toBe("At most 5 comments a minute and 50 a day.");
+  it.each([
+    ["too_many_comments", "at most 5 comments a minute and 50 a day", "At most 5 comments a minute and 50 a day."],
+    ["too_many_updates", "a campaign can have at most 10 updates a day", "A campaign can have at most 10 updates a day."],
+    ["too_many_requests", "slow down", "That was too many at once. Wait a minute and try again."],
+  ])("says which of its limits the server means with %s", (code, message, text) => {
+    expect(explainHarmless(new ApiError(code, message, 429)).text).toBe(text);
+  });
+
+  it("says that the wallet has signed as somebody else", () => {
+    expect(explainHarmless(new ApiError("not_creator", "", 403)).text).toMatch(/not from the wallet that created this campaign/);
   });
 });
 

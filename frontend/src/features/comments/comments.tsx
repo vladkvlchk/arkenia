@@ -11,8 +11,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  ShowMore,
 } from "@/shared/ui";
-import { ChevronDown } from "@/shared/ui/icons";
 import { useNow } from "@/shared/lib/use-now";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { api, type CommentSort, type ThreadDto } from "@/lib/api/client";
@@ -111,19 +111,7 @@ export function Comments({ campaign, comments, view, onViewChange }: CommentsPro
             ))}
           </ul>
         )}
-        {comments.hasMore && (
-          <div className="mt-7 text-center">
-            <Button variant="secondary" onClick={comments.loadMore} loading={comments.isLoadingMore}>
-              Show more
-              <ChevronDown />
-            </Button>
-            {comments.isMoreFailed && (
-              <p role="alert" className="mt-2 text-xs text-danger">
-                Our server did not answer. Try again in a minute.
-              </p>
-            )}
-          </div>
-        )}
+        <ShowMore of={comments} />
       </div>
     </div>
   );

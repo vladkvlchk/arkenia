@@ -102,6 +102,27 @@ export interface RepliesDto {
   next?: string;
 }
 
+/** What the creator has told the investors. Nobody can change it later. */
+export interface UpdateDto {
+  id: string;
+  createdAt: string;
+  body: string;
+}
+
+/** GET /campaigns/:address/updates */
+export interface UpdatesDto {
+  /** Newest first. */
+  updates: UpdateDto[];
+  /** What to ask for the page after this one with, if there is one. */
+  next?: string;
+}
+
+export interface SignedUpdate {
+  body: string;
+  issuedAt: string;
+  signature: Addr;
+}
+
 /** What a wallet gets for signing in. The token writes comments, and can do nothing else. */
 export interface SessionDto {
   token: string;
@@ -299,6 +320,21 @@ export function buildDetailsMessage(
   ].join("\n");
 }
 
+/**
+ * The exact string the creator personal-signs to post an update. Must match backend-v3 `updateMessage()` byte for
+ * byte. The words come last, because they may have lines of their own.
+ */
+export function buildUpdateMessage(input: { chainId: number; campaign: Addr } & Omit<SignedUpdate, "signature">): string {
+  return [
+    "Arkenia campaign update",
+    `chainId: ${input.chainId}`,
+    `campaign: ${input.campaign.toLowerCase()}`,
+    `issuedAt: ${input.issuedAt}`,
+    "",
+    input.body,
+  ].join("\n");
+}
+
 /** "?a=1&b=2", of what is given. */
 function query(params: Record<string, string | number | undefined>): string {
   const given = Object.entries(params).flatMap(([key, value]) => (value === undefined ? [] : [[key, `${value}`]]));
@@ -373,6 +409,13 @@ export const api = {
   /** All the replies to a comment, page by page. `after` is the last one of the page before. */
   replies: (id: string, { after, ...reader }: CommentReader & { after?: string }) =>
     request<RepliesDto>(`/comments/${id}/replies${query({ limit: REPLIES_LIMIT, ...readBy(reader), after })}`),
+  updates: (address: Addr, before?: string) => request<UpdatesDto>(`/campaigns/${address}/updates${query({ before })}`),
+  /** Safe to repeat for a day: the same words are the same update. */
+  postUpdate: (address: Addr, update: SignedUpdate) =>
+    request<{ update: UpdateDto }>(`/campaigns/${address}/updates`, {
+      method: "POST",
+      body: JSON.stringify(update),
+    }).then((r) => r.update),
   signIn: (message: string, signature: Addr) =>
     request<SessionDto>("/session", { method: "POST", body: JSON.stringify({ message, signature }) }),
   signOut: (token: string) => request<unknown>("/session", { method: "DELETE", headers: signedIn(token) }),

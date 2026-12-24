@@ -151,8 +151,10 @@ function fromServer(error: ApiError): Explanation {
       text: "Our server did not answer, so we do not know if it arrived. Check before you try again.",
     };
   }
-  // It has more than one limit for these, and only it knows which one this is.
-  if (error.code === "too_many_comments") return { outcome: "failed", text: sentence(error.message) };
+  // It has more than one limit, and only it knows which one this is.
+  if (error.code === "too_many_comments" || error.code === "too_many_updates") {
+    return { outcome: "failed", text: sentence(error.message) };
+  }
   if (error.status === 429) return { outcome: "failed", text: "That was too many at once. Wait a minute and try again." };
   const text = SERVER[error.code];
   return { outcome: "failed", text: text ?? "Our server did not accept it.", ...(!text && { details: report(error) }) };
@@ -170,6 +172,8 @@ const SERVER: Record<string, string> = {
   invalid_comment: "A comment needs 1 to 500 characters that can be read.",
   unknown_comment: "This comment is not there any more.",
   not_allowed: "Only its author and the campaign's creator can take a comment away.",
+  invalid_update: "An update needs 1 to 2000 characters that can be read.",
+  not_creator: "The signature is not from the wallet that created this campaign. Check which account is chosen there.",
 };
 
 const sentence = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;

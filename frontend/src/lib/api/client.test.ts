@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { API_V3_URL } from "@/shared/config";
-import { ApiError, api, buildDetailsMessage } from "./client";
+import { ApiError, api, buildDetailsMessage, buildUpdateMessage } from "./client";
 
 /**
  * The transport is mocked at `fetch` rather than at the module boundary: these
@@ -161,6 +161,49 @@ describe("comments", () => {
     expect(init?.method).toBe("POST");
     expect(init?.headers).not.toHaveProperty("authorization");
     expect(JSON.parse(init?.body as string)).toEqual({ message: "the message", signature: "0xsig" });
+  });
+});
+
+describe("updates", () => {
+  it("come page by page", async () => {
+    const fetchMock = mockFetch({ json: async () => ({ updates: [] }) });
+    await api.updates(ADDRESS);
+    expect(lastRequest(fetchMock).url).toBe(`${API_V3_URL}/campaigns/${ADDRESS}/updates`);
+    await api.updates(ADDRESS, "7");
+    expect(lastRequest(fetchMock).url).toBe(`${API_V3_URL}/campaigns/${ADDRESS}/updates?before=7`);
+  });
+
+  it("are posted with the signature of their own", async () => {
+    const update = { id: "1", createdAt: "t", body: "Hello" };
+    const fetchMock = mockFetch({ json: async () => ({ update }) });
+    const signed = { body: "Hello", issuedAt: "2026-12-24T09:00:00.000Z", signature: "0xsig" } as const;
+    expect(await api.postUpdate(ADDRESS, signed)).toEqual(update);
+    const { url, init } = lastRequest(fetchMock);
+    expect([init?.method, url]).toEqual(["POST", `${API_V3_URL}/campaigns/${ADDRESS}/updates`]);
+    expect(JSON.parse(init?.body as string)).toEqual(signed);
+  });
+
+  // The same literal is pinned in backend-v3's updates.test.ts. Any drift, and every update is refused.
+  it("are signed as the message that the backend re-derives", () => {
+    expect(
+      buildUpdateMessage({
+        chainId: 84532,
+        campaign: "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
+        issuedAt: "2026-12-24T09:00:00.000Z",
+        body: "Round 1 is at work.\n\nThe racks are in.",
+      })
+    ).toBe(
+      [
+        "Arkenia campaign update",
+        "chainId: 84532",
+        "campaign: 0xabcdef1234567890abcdef1234567890abcdef12",
+        "issuedAt: 2026-12-24T09:00:00.000Z",
+        "",
+        "Round 1 is at work.",
+        "",
+        "The racks are in.",
+      ].join("\n")
+    );
   });
 });
 

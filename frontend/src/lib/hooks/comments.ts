@@ -5,7 +5,7 @@ import { useCallback, useMemo } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { API_ENABLED } from "@/shared/config";
 import { api, type CommentSort } from "../api/client";
-import { toAnswer } from "./answer";
+import { toAnswer, toPages } from "./answer";
 
 type Addr = `0x${string}`;
 
@@ -44,7 +44,7 @@ export function useComments(campaign: Addr, view: CommentsView, viewer?: Addr) {
     threads: useMemo(() => data && once(data.pages.flatMap((page) => page.comments)), [data]),
     /** Replies too, and whatever the view leaves out. */
     total: data?.pages.at(-1)?.total,
-    ...more(query),
+    ...toPages(query),
   };
 }
 
@@ -61,7 +61,7 @@ export function useReplies(campaign: Addr, thread: string, view: CommentsView, v
   return {
     ...toAnswer(query),
     replies: useMemo(() => data && once(data.pages.flatMap((page) => page.replies)), [data]),
-    ...more(query),
+    ...toPages(query),
   };
 }
 
@@ -79,13 +79,6 @@ export function useOutdateComments() {
   const queryClient = useQueryClient();
   return useCallback(() => void queryClient.invalidateQueries({ queryKey: ALL, refetchType: "none" }), [queryClient]);
 }
-
-const more = (query: Pick<ReturnType<typeof useInfiniteQuery>, "hasNextPage" | "isFetchingNextPage" | "isFetchNextPageError"> & { fetchNextPage: () => Promise<unknown> }) => ({
-  hasMore: query.hasNextPage,
-  isLoadingMore: query.isFetchingNextPage,
-  isMoreFailed: query.isFetchNextPageError,
-  loadMore: () => query.fetchNextPage(),
-});
 
 /** Likes move comments between pages while they are read, so that one may come twice. */
 function once<T extends { id: string }>(items: T[]): T[] {
