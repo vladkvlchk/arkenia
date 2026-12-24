@@ -16,6 +16,7 @@
  */
 
 import { formatUnits } from "viem";
+import type { CommentView, ThreadView } from "../../application/comments.js";
 import type {
   AccountCampaignPosition,
   CampaignView,
@@ -185,6 +186,29 @@ export function makeDto(tokenDecimals: number) {
     ...(c.proof ? { proof: c.proof } : {}),
   });
 
+  const comment = ({ comment: c, byHolder, byCreator, liked, replyToAuthor }: CommentView) => ({
+    id: String(c.id),
+    createdAt: c.createdAt.toISOString(),
+    // Of a comment that was taken away, neither its words nor its author are given out.
+    ...(c.removedAs
+      ? { removedBy: c.removedAs }
+      : {
+          author: c.author,
+          byHolder,
+          byCreator,
+          body: c.body,
+          likes: c.likes,
+          liked,
+          ...(c.replyToId !== undefined ? { replyTo: { id: String(c.replyToId), author: replyToAuthor } } : {}),
+        }),
+  });
+
+  const thread = (t: ThreadView) => ({
+    ...comment(t),
+    replyCount: t.replyCount,
+    replies: t.replies.map(comment),
+  });
+
   return {
     amount: n,
     campaign,
@@ -198,6 +222,8 @@ export function makeDto(tokenDecimals: number) {
     holders,
     metadata,
     detailsChange,
+    comment,
+    thread,
   };
 }
 

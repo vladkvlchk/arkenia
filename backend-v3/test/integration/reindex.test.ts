@@ -31,6 +31,8 @@ const TABLES = {
   chainEvents: t.chainEvents,
   orders: t.orders,
   campaignMetadata: t.campaignMetadata,
+  comments: t.comments,
+  commentLikes: t.commentLikes,
 };
 
 let db: DbHandle;
@@ -67,6 +69,8 @@ beforeEach(async () => {
     updatedAt: new Date(),
     authIssuedAt: new Date(),
   });
+  await db.insert(t.comments).values({ campaign: CAMPAIGN, author: B, body: "Hello", likes: 1, createdAt: new Date() });
+  await db.insert(t.commentLikes).values({ commentId: 1, account: A });
 
   const fill = (orderHash: `0x${string}`, shares: bigint) =>
     script.nextBlock().emit({
@@ -138,12 +142,12 @@ it("gives back everything that was there", async () => {
   });
 });
 
-it("keeps what people have signed, and cancelled orders out of the book, until the replay is there", async () => {
-  const { campaignMetadata } = await everything();
+it("keeps what people have written, and cancelled orders out of the book, until the replay is there", async () => {
+  const { campaignMetadata, comments, commentLikes } = await everything();
 
   await clearProjections(db);
 
-  expect((await everything()).campaignMetadata).toEqual(campaignMetadata);
+  expect(await everything()).toMatchObject({ campaignMetadata, comments, commentLikes });
   expect(await book()).toEqual({
     "0xpart": ["open", 0n],
     "0xfull": ["open", 0n],

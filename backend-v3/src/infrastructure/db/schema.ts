@@ -209,6 +209,50 @@ export const campaignMetadata = pgTable("campaign_metadata", {
   pendingCoverDigest: text("pending_cover_digest"),
 });
 
+/** What people say about a campaign. Rows stay, also those of comments that were taken away. */
+export const comments = pgTable(
+  "comments",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    campaign: addr("campaign").notNull(),
+    author: addr("author").notNull(),
+    body: text("body").notNull(),
+    // Of a reply: the comment that began the thread, and the one that it answers.
+    threadId: bigint("thread_id", { mode: "number" }),
+    replyToId: bigint("reply_to_id", { mode: "number" }),
+    // The number of rows in `comment_likes`, here to sort by.
+    likes: integer("likes").notNull().default(0),
+    createdAt: ts("created_at").notNull(),
+    removedAt: ts("removed_at"),
+    removedBy: addr("removed_by"),
+    removedAs: text("removed_as"), // author | creator | moderator
+  },
+  (t) => [
+    index("comments_campaign_idx").on(t.campaign, t.id),
+    index("comments_thread_idx").on(t.threadId, t.id),
+    index("comments_author_idx").on(t.author, t.createdAt),
+  ]
+);
+
+export const commentLikes = pgTable(
+  "comment_likes",
+  {
+    commentId: bigint("comment_id", { mode: "number" }).notNull(),
+    account: addr("account").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.account] })]
+);
+
+export const sessions = pgTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  account: addr("account").notNull(),
+  // A signed message counts once.
+  nonce: text("nonce").notNull().unique(),
+  createdAt: ts("created_at").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+});
+
 /**
  * Every state `campaign_metadata` has been in, one row each. Rows are only ever added, and always in
  * the transaction that makes the change.

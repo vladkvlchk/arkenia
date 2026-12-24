@@ -1,7 +1,7 @@
 # Arkenia backend
 
 Indexer + API for **CampaignV4** (pool → cohorts → premarket). The `v3` in the folder name, the
-pm2 names and the `/api/v3` paths is the version of this API, not of the contract. Three concerns, one service:
+pm2 names and the `/api/v3` paths is the version of this API, not of the contract. Four concerns, one service:
 
 1. **Indexer** (separate worker process) — replays factory + campaign events into Postgres
    projections: campaign aggregates, cohorts, per-account positions, activity log, premarket
@@ -12,6 +12,8 @@ pm2 names and the `/api/v3` paths is the version of this API, not of the contrac
 3. **Campaign details** — name, description and cover live off-chain. Only the campaign's
    creator can write them, with a signature, and every change is logged. Covers go to
    Cloudflare R2.
+4. **Comments** — what people say about a campaign. Anybody can write after signing in with a
+   wallet, and holders are marked.
 
 Fully env-driven: the same build serves Base Sepolia and Base mainnet, and nothing in the code
 branches on environment.
@@ -65,7 +67,7 @@ It takes seconds, and browsers try again by themselves. nginx sits in front (`de
 Other commands: `npm test` (unit + integration, hermetic — PGlite, no external DB),
 `npm run typecheck`, `npm run generate` (new migration from schema changes),
 `npm run reindex` (wipe chain projections and replay from the deploy block — stop the
-indexer first; signed orders and metadata are preserved).
+indexer first; signed orders, metadata and comments are preserved).
 
 ## Architecture (clean, dependency-inverted)
 
@@ -76,10 +78,13 @@ src/
                      settle checkpoints, reward debt, claim clamps)
     order-rules.ts   fillOrder's pure predicates applied at submission time
     details-log.ts   what each version of a campaign's details changed
+    comments.ts      what is kept of a text, and who may take a comment away
   application/     use cases + ports (interfaces the outer layers implement)
     chain-sync.ts    the indexer: pull logs → project → persist, one tx per batch
     orders.ts        submit-order validation pipeline, order-book assembly
     metadata.ts      campaign details: signed text, then the cover that the signature names
+    sessions.ts      signing in with a wallet
+    comments.ts      comments, replies and likes, and how many of them anybody may write
     queries.ts       read-side composition (settle-aware views)
   infrastructure/  Drizzle/Postgres stores, viem chain source + verifiers, R2, config
   presentation/    Fastify server + DTO mappers (bigint → display numbers happens here)
@@ -120,6 +125,12 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | GET | `/api/v3/campaigns/:address/metadata/history?limit=` | what each version of the details changed (below) |
 | PUT | `/api/v3/campaigns/:address/metadata` | creator-signed name, description and links (below) |
 | PUT | `/api/v3/campaigns/:address/cover` | the image the creator signed (below) |
+| POST, DELETE | `/api/v3/session` | sign in with a wallet, sign out (below) |
+| GET | `/api/v3/campaigns/:address/comments?sort=&holders=only&account=&cursor=&limit=` | comments with their first replies (below) |
+| GET | `/api/v3/comments/:id/replies?after=&holders=only&account=&limit=` | the other replies to a comment |
+| POST | `/api/v3/campaigns/:address/comments` | write a comment or a reply |
+| DELETE | `/api/v3/comments/:id` | take a comment away |
+| PUT, DELETE | `/api/v3/comments/:id/like` | like a comment, take the like back |
 
 Errors: `{ error: { code, message } }` — e.g. `unknown_campaign` 404, `invalid_signature`
 401, `duplicate_nonce` 409, `not_creator` 403, `stale_auth` 401.
@@ -251,6 +262,79 @@ change: there is no change without a line, and no line without a change. Lines a
 - A campaign may have 50 versions within 24 hours. Every version stays and signing is free, so without
   a limit one script could fill the disk.
 
+### Signing in
+
+Not every word needs a signature. A wallet signs one message in the form of
+[EIP-4361](https://eips.ethereum.org/EIPS/eip-4361), and its browser gets a token for 30 days:
+
+```
+POST /api/v3/session   { message, signature }   →   { token, account, expiresAt, moderator }
+```
+
+Requests that write then carry `Authorization: Bearer <token>`. A token is good for comments and
+nothing else: orders and campaign details have a signature of their own, each.
+
+- The message has the EIP's required fields and a statement, and nothing more. Its domain has to be
+  the host of one of the `CORS_ORIGIN` sites, and its chain ours.
+- It counts once. The client makes the nonce, and the server remembers it.
+- `Issued At` may be a day off in either direction, because clocks are.
+- The database has only a hash of the token. `DELETE /api/v3/session` ends the session.
+- Contract wallets can sign in too, also before their first transaction (ERC-6492).
+
+### Comments
+
+```jsonc
+// GET /api/v3/campaigns/0x…/comments?sort=newest&limit=20&account=0x…
+{
+  "total": 128,                                      // comments and replies, whatever is asked for
+  "comments": [{
+    "id": "17",
+    "author": "0x…", "byHolder": true, "byCreator": false,
+    "body": "When is the next round?",
+    "createdAt": "2026-12-24T09:41:07.120Z",
+    "likes": 3, "liked": false,                      // liked: by `account`
+    "replyCount": 1,
+    "replies": [{ "id": "18", "replyTo": { "id": "17", "author": "0x…" }, … }]
+  }],
+  "next": "3.17"                                     // the `cursor` of the next page, if there is one
+}
+```
+
+- `sort` is `newest`, `oldest` or `top` (the most liked). `holders=only` leaves the holders and the
+  creator, who answers them.
+- `byHolder` says whether the author has money in the campaign now, as in `believers`.
+- A comment comes with its first 3 replies. The others are behind `/comments/:id/replies?after=<id>`.
+  A thread has one level: a reply to a reply stands in the same thread, and `replyTo` says whom it
+  answers.
+- `POST` takes `{ body, replyTo? }`. A text has 1 to 500 characters after everything that cannot be
+  seen is taken out of it. It is safe to send again when no answer has come: the same words in the
+  same place are one comment for 10 minutes.
+
+Who may take a comment away, and what is left of it:
+
+| By | What others see |
+|---|---|
+| its author | nothing, or `removedBy: "author"` if somebody has answered it |
+| the campaign's creator | `removedBy: "creator"`: believers can see that something was said |
+| an account in `MODERATORS` | nothing, or `removedBy: "moderator"` if somebody has answered it |
+
+Neither the words nor the author of such a comment are given out. Both stay in the database.
+
+Limits: an account may write 5 comments a minute and 50 a day. A campaign takes 300 an hour, and after
+that only from its holders and its creator, because another wallet costs nothing. One address on the
+internet has 10 sign-ins a minute, and 60 requests a minute to each route that writes. Those last two
+are counted in the memory of the API, which is one process.
+
+| Error | Status | Meaning for the client |
+|---|---|---|
+| `signed_out` | 401 | sign in, then send it again |
+| `stale_auth`, `invalid_signature` | 401 | the sign-in failed: sign a new message |
+| `invalid_sign_in` | 400 | the message is not ours, or for another site or chain |
+| `invalid_comment` | 400 | nothing to read, or more than 500 characters |
+| `unknown_comment` | 404 | it is not there, or not any more |
+| `not_allowed` | 403 | somebody else's comment |
+| `too_many_comments`, `too_many_requests` | 429 | wait |
+
 What happens on-chain is in `chain_events` (every event) and `activity` (the readable part).
 
 For whoever runs the server, the API writes one line for each change it accepted and for each write
@@ -261,13 +345,14 @@ it refused, with the reason (`pm2 logs arkenia-v3-api-mainnet`).
 See `.env.example`. Required: `CHAIN_ID`, `RPC_URL`, `FACTORY_ADDRESS`, `DATABASE_URL`.
 Optional: `START_BLOCK` (auto-discovered via binary search on `eth_getCode` when unset),
 `PORT` (3002), `CONFIRMATIONS`, `LOG_BLOCK_RANGE`, `POLL_INTERVAL_MS`, `CORS_ORIGIN`,
-`TOKEN_DECIMALS`, `R2_*` (cover upload disabled when unset), `MAX_COVER_BYTES`, `LOG_LEVEL`.
+`TOKEN_DECIMALS`, `R2_*` (cover upload disabled when unset), `MAX_COVER_BYTES`, `MODERATORS`,
+`LOG_LEVEL`.
 
 ## Backups
 
-Most of a database can be rebuilt from the chain (`npm run reindex`). Campaign details and signed
-orders exist nowhere else. `deploy/backup/` dumps both databases every night, checks the dumps, and
-keeps them for 14 days in `/var/lib/arkenia-backup`. To install, from the root of the repo:
+Most of a database can be rebuilt from the chain (`npm run reindex`). Campaign details, signed
+orders and comments exist nowhere else. `deploy/backup/` dumps both databases every night, checks the
+dumps, and keeps them for 14 days in `/var/lib/arkenia-backup`. To install, from the root of the repo:
 
 ```bash
 sudo install -m 755 deploy/backup/arkenia-backup /usr/local/sbin/
@@ -276,7 +361,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now arkenia-backup@arkenia.timer arkenia-backup@arkenia_testnet.timer
 ```
 
-`systemctl --failed` lists a backup that went wrong, and `journalctl -u 'arkenia-backup@*'` says why.
+The script expects every table that it names, so install a newer one only after both databases have
+been migrated. `systemctl --failed` lists a backup that went wrong, and `journalctl -u 'arkenia-backup@*'` says why.
 
 These dumps are lost together with the machine. To have them copied elsewhere too, put
 `BACKUP_ENDPOINT`, `BACKUP_BUCKET`, `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY` into

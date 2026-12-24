@@ -3,15 +3,15 @@
 # Dumps one database, checks the dump, sends a copy off this machine and removes old dumps.
 # Started every night by arkenia-backup@<database>.timer.
 #
-# Most of a database can be rebuilt from the chain. Campaign details and signed orders cannot: what is
-# lost here is lost for good. So any problem ends this with an error (`systemctl --failed` lists it),
-# and nothing old is removed until the new dump has proved to be good.
+# Most of a database can be rebuilt from the chain. Campaign details, signed orders and comments cannot:
+# what is lost here is lost for good. So any problem ends this with an error (`systemctl --failed` lists
+# it), and nothing old is removed until the new dump has proved to be good.
 set -euo pipefail
 umask 077
 
 readonly KEEP_DAYS=14
 # The tables that exist nowhere else.
-readonly PRECIOUS=(campaign_metadata campaign_metadata_log orders)
+readonly PRECIOUS=(campaign_metadata campaign_metadata_log orders comments)
 
 db=${1:?usage: arkenia-backup <database>}
 dir=${STATE_DIRECTORY:?set by systemd}/$db

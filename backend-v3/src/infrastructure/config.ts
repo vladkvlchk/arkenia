@@ -12,6 +12,12 @@ const address = z
   .regex(/^0x[0-9a-fA-F]{40}$/, "expected a 0x-prefixed 20-byte address")
   .transform((a) => a.toLowerCase() as `0x${string}`);
 
+/** Values with commas between them. */
+const list = z
+  .string()
+  .default("")
+  .transform((s) => s.split(",").flatMap((value) => value.trim() || []));
+
 const schema = z.object({
   CHAIN_ID: z.coerce.number().int().positive(),
   RPC_URL: z.string().url(),
@@ -30,6 +36,8 @@ const schema = z.object({
   POLL_INTERVAL_MS: z.coerce.number().int().min(250).default(3000),
 
   CORS_ORIGIN: z.string().default("*"),
+  /** Accounts that may remove any comment. */
+  MODERATORS: list.pipe(z.array(address)),
   MAX_COVER_BYTES: z.coerce.number().int().positive().default(5 * 1024 * 1024),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 
@@ -72,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     logBlockRange: parsed.LOG_BLOCK_RANGE,
     pollIntervalMs: parsed.POLL_INTERVAL_MS,
     corsOrigin: parsed.CORS_ORIGIN,
+    moderators: parsed.MODERATORS,
     maxCoverBytes: parsed.MAX_COVER_BYTES,
     logLevel: parsed.LOG_LEVEL,
     r2,

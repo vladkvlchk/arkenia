@@ -76,7 +76,7 @@ describe("HTTP API", () => {
         verifyMessage: async () => false,
       }),
       files: new DisabledFileStore(),
-      config: { chainId: CHAIN_ID, tokenDecimals: 6, maxCoverBytes: 1024 * 1024, corsOrigin: "*" },
+      config: { chainId: CHAIN_ID, tokenDecimals: 6, maxCoverBytes: 1024 * 1024, corsOrigin: "*", moderators: [] },
       log: silent,
     });
     await app.ready();

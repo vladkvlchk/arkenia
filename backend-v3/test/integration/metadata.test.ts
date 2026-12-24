@@ -99,7 +99,13 @@ describe("campaign details", () => {
           answer(contractWallets.get(address.toLowerCase()) === signature),
       } as never),
       files,
-      config: { chainId: CHAIN_ID, tokenDecimals: 6, maxCoverBytes: MAX_COVER_BYTES, corsOrigin: "https://app.test" },
+      config: {
+        chainId: CHAIN_ID,
+        tokenDecimals: 6,
+        maxCoverBytes: MAX_COVER_BYTES,
+        corsOrigin: "https://app.test",
+        moderators: [],
+      },
       log,
     });
     await app.ready();

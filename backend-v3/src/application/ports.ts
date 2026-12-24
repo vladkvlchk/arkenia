@@ -3,6 +3,8 @@
  * interfaces. Infrastructure implements these; domain knows none of them.
  */
 
+import type { Comment, Remover } from "../domain/comments.js";
+import type { Session, SignIn } from "../domain/session.js";
 import type {
   ActivityEntry,
   Address,
@@ -120,6 +122,76 @@ export interface MetadataStore {
   countVersions(campaign: Address, since: Date): Promise<number>;
 }
 
+export type NewComment = Omit<Comment, "id" | "likes" | "removedAs">;
+
+export type CommentOrder = "newest" | "oldest" | "top";
+
+/** Which comments of a campaign somebody reads. */
+export interface CommentFilter {
+  campaign: Address;
+  /** Only what those with money in the campaign say, and `creator`, who answers them. */
+  holdersOnly: boolean;
+  creator: Address;
+  /** Whose likes to point out. */
+  viewer?: Address;
+}
+
+/** A comment, with what has to be looked up beside it. */
+export interface FoundComment {
+  comment: Comment;
+  /** Its author has money in the campaign now. */
+  byHolder: boolean;
+  /** The viewer likes it. */
+  liked: boolean;
+  /** Who wrote the comment that this one answers. */
+  replyToAuthor?: Address;
+}
+
+export interface CommentStore {
+  /**
+   * The comments that begin a thread. One that was taken away is among them if the creator did it, or if somebody
+   * has answered it.
+   */
+  listThreads(
+    filter: CommentFilter,
+    order: CommentOrder,
+    limit: number,
+    after?: Pick<Comment, "id" | "likes">
+  ): Promise<FoundComment[]>;
+  /** The first replies of each of these threads, oldest first. `replyCount` is how many the thread has. */
+  listFirstReplies(
+    filter: CommentFilter,
+    threads: number[],
+    limit: number
+  ): Promise<(FoundComment & { replyCount: number })[]>;
+  /** The replies of one thread, oldest first. */
+  listReplies(filter: CommentFilter, thread: number, limit: number, after?: number): Promise<FoundComment[]>;
+  /** Comments and replies that can be read. */
+  countReadable(campaign: Address): Promise<number>;
+
+  get(id: number): Promise<Comment | null>;
+  /** The same words by the same author in the same place, written since then and still there. */
+  findSame(comment: Omit<NewComment, "createdAt">, since: Date): Promise<Comment | null>;
+  add(comment: NewComment): Promise<Comment>;
+  remove(id: number, by: Address, as: Remover): Promise<void>;
+  /** Gives or takes back the like of an account, and says how many there are now. */
+  like(id: number, account: Address, isLiked: boolean): Promise<number>;
+
+  /** How many an account has written since then, also those that were taken away. */
+  countBy(author: Address, since: Date): Promise<number>;
+  countIn(campaign: Address, since: Date): Promise<number>;
+}
+
+export interface SessionStore {
+  /** Keeps a new session. False when there has been one with its nonce. */
+  add(session: Session): Promise<boolean>;
+  find(tokenHash: string): Promise<Session | null>;
+  /** Ends a session. It stays known until `forget`, so that its message cannot begin another one. */
+  end(tokenHash: string, at: Date): Promise<void>;
+  /** Forgets the sessions that ended before then. */
+  forget(endedBefore: Date): Promise<void>;
+}
+
 // ─────────────────────────── chain access ───────────────────────────
 
 export interface ChainSource {
@@ -152,10 +224,16 @@ export interface OrderSignatureVerifier {
 export interface PersonalSignVerifier {
   /**
    * True when `signature` is `account`'s EIP-191 signature over `message`. Covers ordinary
-   * accounts and contract wallets (ERC-1271). Throws when the chain had to be asked and did not
-   * answer: "cannot check" is not the same as "wrong signature".
+   * accounts and contract wallets (ERC-1271), also those not deployed yet (ERC-6492). Throws when
+   * the chain had to be asked and did not answer: "cannot check" is not the same as "wrong
+   * signature".
    */
   verify(account: Address, message: string, signature: Hex): Promise<boolean>;
+}
+
+export interface SignInReader {
+  /** What an EIP-4361 message says, or null when it is not one, or says more than we would check. */
+  read(message: string): SignIn | null;
 }
 
 // ─────────────────────────── file storage ───────────────────────────
