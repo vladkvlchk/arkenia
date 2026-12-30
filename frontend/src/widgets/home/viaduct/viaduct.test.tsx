@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { at, BAY, groundAt, PARAPET, SKYLINE, VANISHING } from "./bridge";
 import { drawChain, drawViaduct, PAPER } from "./drawing";
@@ -58,7 +59,7 @@ describe("the drawing", () => {
     const paths = [
       body,
       ...Object.values(names).flatMap(linesOf),
-      ...[bridge, drawChain(-1, 8).lines].flatMap((lines) => Object.values(lines)),
+      ...[bridge, drawChain(-1, 13).lines].flatMap((lines) => Object.values(lines)),
     ];
 
     for (const path of paths) expect(path).toMatch(/^(M-?\d+[ -]\d+(l-?\d+[ -]\d+)+)+$/);
@@ -90,7 +91,7 @@ describe.each(Object.entries(drawViaduct().names))("the name on a %s", (_, name)
     }
   });
 
-  it("is empty inside", () => {
+  it("has no lines on the letters themselves", () => {
     for (const line of [...fromPath(name.shade), ...fromPath(name.back)]) {
       for (let i = 1; i < line.length; i++) expect(contains(letters, between(line[i - 1], line[i], 0.5))).toBe(false);
     }
@@ -151,12 +152,41 @@ describe("Viaduct", () => {
     }
   });
 
+  it("washes the letters last, because the lines at their sides end under them", () => {
+    const { container } = render(<Viaduct />);
+    const drawn = [...container.querySelectorAll("path")].map((path) => path.getAttribute("d"));
+
+    for (const { front, back, shade } of Object.values(drawViaduct().names)) {
+      expect(drawn.indexOf(front)).toBeGreaterThan(drawn.indexOf(back));
+      expect(drawn.indexOf(front)).toBeGreaterThan(drawn.indexOf(shade));
+    }
+  });
+
+  it("has a wash for each name, because one of the two is always hidden and lends nothing", () => {
+    const { container } = render(<Viaduct />);
+    const washed = [...container.querySelectorAll("path[fill]")];
+
+    expect(washed.map((letters) => letters.getAttribute("d"))).toEqual(
+      Object.values(drawViaduct().names).map(({ front }) => front),
+    );
+    for (const letters of washed) {
+      const [, id] = letters.getAttribute("fill")!.match(/^url\(#(.+)\)$/)!;
+      expect(letters).toHaveAttribute("stroke", `url(#${id})`);
+      expect(letters.closest("svg")!.querySelector(`#${id}`)).toBe(container.querySelector(`#${id}`));
+    }
+  });
+
   it("has no colours but those of the theme", () => {
     const { container } = render(<Viaduct />);
-    const paths = [...container.querySelectorAll("path")];
+    const lines = [...container.querySelectorAll("path:not([fill])")];
+    // Not from the document: jsdom drops the colours that it does not know.
+    const markup = renderToStaticMarkup(<Viaduct />);
+    const washes = markup.match(/stop-color:[^;"]+/g)!;
 
-    expect(paths.length).toBeGreaterThan(0);
-    for (const path of paths) expect(path).toHaveClass(/^(stroke-ink|fill-bg)/);
-    expect(container.innerHTML).not.toMatch(/(stroke|fill|color)[=:]"?\s*(#|rgb|hsl|black|white)/);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line).toHaveClass(/^(stroke-ink|fill-bg)/);
+    expect(washes).toHaveLength(4);
+    for (const wash of washes) expect(wash).toMatch(/color-mix\(in srgb, hsl\(var\(--ink\)\) \d+%, hsl\(var\(--bg\)\)\)$/);
+    expect(markup).not.toMatch(/(stroke|fill|color)[=:]"?\s*(#|rgb|hsl|black|white)/);
   });
 });

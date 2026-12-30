@@ -1,7 +1,6 @@
 /**
- * The outlines of the letters of "Arkenia", each at its place in the word, as large as a screen shows them and standing
- * on 0. They are Source Serif 4, the serif of the site, a little bolder: thinner letters have no room to be empty
- * inside.
+ * The outlines of the letters of "Arkenia", each at its place in the word, about as large as a screen shows them and
+ * standing on 0. They are Source Serif 4, the serif of the site, in semibold.
  *
  * Their feet are behind the bridge, and are drawn for that. The bar of the "A" is higher than in the font, or the
  * parapet would hide it. The "e" and the last "a" have no tails, because only the tips of them would look over it.

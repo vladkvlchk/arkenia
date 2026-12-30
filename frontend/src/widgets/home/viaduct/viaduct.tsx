@@ -20,10 +20,10 @@ const { names, body, bridge } = drawViaduct();
 
 /** The distances go as far as the name. The wider the screen, the further along the bridge that is. */
 const CHAINS = [
-  { className: undefined, ...drawChain(-1, 3) },
-  { className: "max-2xl:hidden", ...drawChain(3, 4) },
-  { className: "max-[1919px]:hidden", ...drawChain(4, 6) },
-  { className: "max-[2559px]:hidden", ...drawChain(6, 11) },
+  { className: undefined, ...drawChain(-1, 4) },
+  { className: "max-2xl:hidden", ...drawChain(4, 5) },
+  { className: "max-[1919px]:hidden", ...drawChain(5, 8) },
+  { className: "max-[2559px]:hidden", ...drawChain(8, 13) },
 ];
 
 /** So many pixels of the last letter are behind the parapet, and more of the first ones: it is higher there. */
@@ -53,17 +53,33 @@ function Sheet({ delay, children }: { delay: number; children: React.ReactNode }
   );
 }
 
-/** The name lies between the sheets: over the distances, under the bridge. */
-function Name({ name, className }: { name: (typeof names)["screen"]; className: string }) {
+/** Ink with water, on the paper. It is not transparent: the lines at the sides of the letters end under it. */
+const wash = (ink: number) => ({ stopColor: `color-mix(in srgb, hsl(var(--ink)) ${ink}%, hsl(var(--bg)))` });
+
+/**
+ * The name lies between the sheets: over the distances, under the bridge. Its letters are washed, with less and less ink
+ * towards the bridge, which stands out in front of them that way.
+ */
+function Name({ size, className }: { size: keyof typeof names; className: string }) {
+  const { box, back, shade, front } = names[size];
+  // One of the two names is always hidden, and what is hidden has no gradient to lend. So each has its own.
+  const id = `wash-${size}`;
+  const washed = `url(#${id})`;
+
   return (
     <svg
-      viewBox={name.box}
+      viewBox={box}
       style={{ animationDelay: "600ms" }}
       className={`absolute bottom-[calc(100%-var(--feet))] motion-safe:animate-draw ${LINES} ${className}`}
     >
-      <Drawn pen="edge" d={name.back} />
-      <Drawn pen="middle" d={name.front} />
-      <Drawn pen="shade" d={name.shade} />
+      <linearGradient id={id} x2="0" y2="1">
+        <stop style={wash(85)} />
+        <stop offset="1" style={wash(56)} />
+      </linearGradient>
+      <Drawn pen="edge" d={back} />
+      <Drawn pen="shade" d={shade} />
+      {/* A darker outline would make the wash look dirty. */}
+      <path d={front} fillRule="evenodd" strokeWidth={PENS.middle.width} fill={washed} stroke={washed} />
     </svg>
   );
 }
@@ -115,12 +131,9 @@ export function Viaduct() {
             </g>
           ))}
         </Sheet>
-        <Name name={names.phone} className="right-4 w-[calc(100vw-32px)] sm:hidden" />
-        {/* As high as the sky is, but for the ten pixels under the edge of the window. */}
-        <Name
-          name={names.screen}
-          className="right-[max(24px,50%-600px)] h-[calc(var(--feet)-3%)] max-sm:hidden"
-        />
+        <Name size="phone" className="right-4 w-[calc(100vw-32px)] sm:hidden" />
+        {/* Not quite as high as the sky is. */}
+        <Name size="screen" className="right-[max(24px,50%-600px)] h-[calc(var(--feet)*0.86)] max-sm:hidden" />
         <Sheet delay={0}>
           <path d={body} className="fill-bg" />
           {drawn(bridge, "setOut", "axis", "soil", "ground")}

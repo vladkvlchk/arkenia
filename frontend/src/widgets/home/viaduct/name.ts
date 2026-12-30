@@ -12,7 +12,7 @@ export function drawName(scale: number, chance: () => number) {
   return drawBlocks(letters, 17.5 * scale, chance);
 }
 
-/** Letters as a row of blocks, empty in front and dark at the sides, as the arches are. */
+/** Letters as a row of blocks: the outlines of their faces, and sides as dark as those of the arches. */
 export function drawBlocks(letters: Stroke[][], depth: number, chance: () => number) {
   // The eye is to the left of the letters and a little below, and sees their sides from there.
   const behind = ([x, y]: Point): Point => [x - depth, y + depth / 10];
