@@ -97,9 +97,9 @@ const config: Config = {
           from: { opacity: "0", scale: "0.98", translate: "0 2px" },
           to: { opacity: "1", scale: "1", translate: "0 0" },
         },
-        // From left to right, the way a line is drawn.
+        // From left to right, the way a line is drawn. What hangs out of the screen at the left may be there from the start.
         draw: {
-          from: { clipPath: "inset(0 100% 0 0)" },
+          from: { clipPath: "inset(0 var(--undrawn, 100%) 0 0)" },
           to: { clipPath: "inset(0)" },
         },
         // One after another, for as long as somebody else has to act.

@@ -28,6 +28,14 @@ export function gap([a, b]: Stroke, [c, d]: Stroke) {
   return Math.abs(middleX * y - middleY * x) / Math.hypot(x, y);
 }
 
+/** The same stroke without the points at which it does not bend. */
+export function straighten(stroke: Stroke): Stroke {
+  return stroke.filter((point, i) => {
+    const [before, after] = [stroke[i - 1], stroke[i + 1]];
+    return !before || !after || gap([before, after], [point, point]) > 0.001;
+  });
+}
+
 /**
  * All the strokes of a pen as one path. It is written in whole tenths, each point counted from the one before:
  * the page carries it as text, and this is half as long.

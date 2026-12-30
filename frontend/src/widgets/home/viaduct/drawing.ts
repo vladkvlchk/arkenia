@@ -28,7 +28,8 @@ export function drawViaduct() {
   const bays = range(-1, SET_OUT);
   const chance = unevenHand();
   return {
-    name: drawName(chance),
+    // A phone looks closer. There is less of the bridge on it, and the name has to stand behind that.
+    names: { phone: drawName(0.57, chance), screen: drawName(1, chance) },
     body: toPath([body(), ...bays.filter(hasRefuge).map((bay) => refugeAt(bay * BAY))]),
     bridge: penned([
       ...bays.map(setOut),

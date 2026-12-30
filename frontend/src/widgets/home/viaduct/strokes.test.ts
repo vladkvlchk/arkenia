@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cut, fromPath, gap, toPath, type Point } from "./strokes";
+import { cut, fromPath, gap, straighten, toPath, type Point } from "./strokes";
 
 const SQUARE: Point[] = [
   [0, 0],
@@ -59,6 +59,18 @@ describe("gap", () => {
   it("is the distance between two lines, however far along each other they are", () => {
     expect(gap([[0, 0], [10, 0]], [[0, 3], [10, 3]])).toBe(3);
     expect(gap([[0, 0], [10, 0]], [[40, 3], [44, 3]])).toBe(3);
+  });
+});
+
+describe("straighten", () => {
+  it("leaves out the points at which a stroke does not bend", () => {
+    const stroke: Point[] = [[0, 0], [1, 1], [2, 2], [3, 2], [4, 2]];
+
+    expect(straighten(stroke)).toEqual([[0, 0], [2, 2], [4, 2]]);
+  });
+
+  it("leaves a single point as it is", () => {
+    expect(straighten([[1, 2]])).toEqual([[1, 2]]);
   });
 });
 
