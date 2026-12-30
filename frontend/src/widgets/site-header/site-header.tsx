@@ -16,6 +16,9 @@ export function SiteHeader() {
   const wallet = useWallet();
   const path = usePathname();
 
+  // The landing opens with a bridge instead. It has its own buttons for these pages, and nothing that needs a wallet.
+  if (path === "/") return null;
+
   return (
     <header className="sticky top-0 z-40 bg-bg">
       <Container className="flex h-16 items-center">

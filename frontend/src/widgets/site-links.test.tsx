@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SiteFooter } from "./site-footer/site-footer";
 import { SiteHeader } from "./site-header/site-header";
 
-const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn(() => "/") }));
+const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn(() => "/careers") }));
 vi.mock("next/navigation", () => ({ usePathname }));
 vi.mock("@/shared/lib/mock-wallet", () => ({
   useWallet: () => ({ status: "disconnected", connect() {}, disconnect() {}, switchNetwork() {} }),
@@ -43,8 +43,15 @@ describe("the header and the footer of the site", () => {
     expect(screen.getByRole("link", { name: "Arkenia" })).toHaveAttribute("href", "/");
   });
 
+  it("leave the top of the landing to its bridge", () => {
+    usePathname.mockReturnValueOnce("/");
+    const { container } = render(<SiteHeader />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("say on which page somebody is", () => {
-    usePathname.mockReturnValue("/campaigns");
+    usePathname.mockReturnValueOnce("/campaigns");
     render(<SiteHeader />);
 
     const current = screen.getAllByRole("link").filter((link) => link.hasAttribute("aria-current"));

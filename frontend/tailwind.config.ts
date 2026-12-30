@@ -97,6 +97,11 @@ const config: Config = {
           from: { opacity: "0", scale: "0.98", translate: "0 2px" },
           to: { opacity: "1", scale: "1", translate: "0 0" },
         },
+        // From left to right, the way a line is drawn. What hangs out of the screen at the left may be there from the start.
+        draw: {
+          from: { clipPath: "inset(0 var(--undrawn, 100%) 0 0)" },
+          to: { clipPath: "inset(0)" },
+        },
         // One after another, for as long as somebody else has to act.
         waiting: {
           "0%, 60%, 100%": { opacity: "0.25" },
@@ -119,6 +124,7 @@ const config: Config = {
         "fade-in": "fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "fade-in-up": "fade-in-up 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "zoom-in": "zoom-in 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        draw: "draw 1300ms cubic-bezier(0.3, 0.6, 0.5, 1) both",
         waiting: "waiting 1.2s ease-in-out infinite",
         "toast-in": "toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "toast-out": "toast-out 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards",
