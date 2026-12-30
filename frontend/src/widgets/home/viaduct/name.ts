@@ -1,47 +1,31 @@
-import { at, BAY, PARAPET } from "./bridge";
-import { LETTERS, WORD } from "./letters";
+import { LETTERS } from "./letters";
 import { between, contains, cut, fromPath, gap, toPath, type Point, type Stroke } from "./strokes";
 
-/** Where the name stands on the bridge: the bay it begins in, how many it takes, and the metres of its capital. */
-export type Place = { from: number; bays: number; capital: number };
+/** Letters have a back. The eye is to the left of them and a little below, and sees them from there. */
+const behind = ([x, y]: Point): Point => [x - 9.5, y + 1];
 
-/**
- * How the letters stand on the deck, as parts of a capital: how far down they go behind the parapet, and where their
- * faces and their backs are. The back of a stem is hidden behind its face, or it would look like a second stem.
- */
-const HIDDEN = 0.15;
-const FACE = 0.08;
-const BACK = 0.22;
-
-/** The name as a row of blocks behind the parapet, empty in front and dark at the sides, as the arches are. */
-export function drawName({ from, bays, capital }: Place, chance: () => number) {
-  const put = ([x, y]: Point, behind: number) =>
-    at(
-      (from + (x / WORD.width) * bays) * BAY,
-      PARAPET.top - (HIDDEN + y / WORD.capital) * capital,
-      behind * capital
-    );
-  const letters = LETTERS.flatMap(fromPath);
-  const front = letters.map((letter) => letter.map((point) => put(point, FACE)));
-  const back = letters.map((letter) => letter.map((point) => put(point, BACK)));
-
+/** The name as a row of blocks, empty in front and dark at the sides, as the arches are. */
+export function drawName(chance: () => number) {
+  const front = LETTERS.flatMap(fromPath);
   const shade: Stroke[] = [];
-  for (const letter of letters) {
+  for (const letter of front) {
     let last: Stroke | undefined;
-    for (const point of walk(letter)) {
-      const [edge, end] = [put(point, FACE), put(point, BACK)];
-      if (last && gap(last, [edge, end]) < 2.6) continue;
+    for (const edge of walk(letter)) {
+      const side = [edge, behind(edge)];
+      if (last && gap(last, side) < 2.6) continue;
       // Half of the sides are turned away. From there a line would go behind the letter itself.
-      const start = between(edge, end, 0.02);
+      const start = between(edge, behind(edge), 0.02);
       if (contains(front, start)) continue;
-      last = [edge, end];
-      shade.push(...cut([start, between(edge, end, 0.62 + 0.38 * chance())], "outside", front).slice(0, 1));
+      const [seen] = cut([start, between(edge, behind(edge), 0.62 + 0.38 * chance())], "outside", front);
+      // In a corner a line would be no more than a dot.
+      if (!seen || Math.hypot(seen[1][0] - seen[0][0], seen[1][1] - seen[0][1]) < 1) continue;
+      last = side;
+      shade.push(seen);
     }
   }
-
   return {
     front: toPath(front.map(closed)),
-    back: toPath(back.flatMap((letter) => cut(closed(letter), "outside", front))),
+    back: toPath(front.flatMap((letter) => cut(closed(letter.map(behind)), "outside", front))),
     shade: toPath(shade),
   };
 }

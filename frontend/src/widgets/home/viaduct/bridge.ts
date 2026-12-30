@@ -39,6 +39,16 @@ export function at(along: number, height: number, behind = 0): Point {
 /** Where the straight goes. Everything that runs along the bridge meets there. */
 export const VANISHING: Point = [EYE.centre + EYE.focus / Math.tan(BEND.angle - BEND.end / BEND.radius), EYE.horizon];
 
+/**
+ * After the bend the top of the bridge is a straight line on the paper as well: so high where it would meet the left
+ * edge, and lower with every pixel to the right.
+ */
+export const SKYLINE = (() => {
+  const [x, y] = at(BEND.end, PARAPET.top);
+  const slope = (VANISHING[1] - y) / (VANISHING[0] - x);
+  return { start: y - slope * x, slope };
+})();
+
 /** The valley falls away from where one stands, and is not quite even. */
 export function groundAt(along: number) {
   return -15.5 + 8.3 * Math.exp(-along / 110) + 0.35 * Math.sin(along / 21);

@@ -1,5 +1,5 @@
 import { at, BAY, DEPTH, groundAt, PARAPET, PIER, RADIUS, REFUGE, RING, VANISHING } from "./bridge";
-import { drawName, type Place } from "./name";
+import { drawName } from "./name";
 import { cut, gap, toPath, type Point, type Stroke } from "./strokes";
 
 /** The paper, in pixels. A screen shows the left part of it: the wider the screen, the more. */
@@ -7,7 +7,8 @@ export const PAPER = { width: 3840, height: 320 };
 
 /**
  * The drawing is still being made. From left to right there are bays with their shades, bays in ink without them,
- * bays that are only set out with a compass, and bays that have no more than an axis.
+ * bays that are only set out with a compass, and bays that have no more than an axis. The parapet is in ink over all of
+ * them, because the name stands behind it.
  */
 const SHADED = 12;
 const INKED = 14;
@@ -16,13 +17,6 @@ const MARKED = 64;
 
 /** Where the axes end above the parapet, and the distances between them are written. */
 const MEASURES = PARAPET.top + 3;
-
-/** The name stands further along on a wide screen. A narrow one shows no more than the first five bays. */
-const NAMES = {
-  wide: { from: 6.25, bays: 6.6, capital: 12.4 },
-  narrow: { from: 1.1, bays: 3.8, capital: 7.8 },
-} satisfies Record<string, Place>;
-export type Screen = keyof typeof NAMES;
 
 const PENS = ["setOut", "axis", "tick", "ground", "soil", "boards", "edge", "near", "middle", "far", "shade"] as const;
 export type Pen = (typeof PENS)[number];
@@ -33,13 +27,12 @@ type Strokes = Partial<Record<Pen, Stroke[]>>;
 export function drawViaduct() {
   const bays = range(-1, SET_OUT);
   const chance = unevenHand();
-  const over = (screen: Screen) => ({ ...measures(NAMES[screen]), name: drawName(NAMES[screen], chance) });
   return {
-    /** What stands over the bridge depends on the screen. The bridge does not. */
-    over: { wide: over("wide"), narrow: over("narrow") },
-    body: toPath([body(), ...bays.filter((bay) => bay < INKED && hasRefuge(bay)).map((bay) => refugeAt(bay * BAY))]),
+    name: drawName(chance),
+    body: toPath([body(), ...bays.filter(hasRefuge).map((bay) => refugeAt(bay * BAY))]),
     bridge: penned([
       ...bays.map(setOut),
+      ...bays.map(parapet),
       runOut(),
       ...bays.filter((bay) => bay < INKED).map(ink),
       ...bays.filter((bay) => bay < SHADED).map((bay) => shade(bay, chance)),
@@ -53,23 +46,21 @@ function penned(parts: Strokes[]): Lines {
   return Object.fromEntries(used.map((pen) => [pen, toPath(parts.flatMap((part) => part[pen] ?? []))]));
 }
 
-/** The distances from axis to axis, all along the bridge but for the bays where the name stands. */
-function measures({ from, bays }: Place) {
-  const isFree = (bay: number) => bay + 1 <= from || bay >= from + bays;
-  const free = range(-1, SET_OUT).filter(isFree);
-  const axes = range(-1, MARKED).filter((bay) => isFree(bay) || isFree(bay - 1));
+/** The distances over some of the bays, from axis to axis. */
+export function drawChain(from: number, to: number) {
+  const axes = range(from, to).map((bay) => (bay + 1) * BAY);
   return {
-    chain: penned([
+    lines: penned([
       {
-        setOut: [...free.map((bay) => level(bay * BAY, (bay + 1) * BAY, MEASURES)), [at(SET_OUT * BAY, MEASURES), VANISHING]],
-        axis: axes.map((bay) => [at(bay * BAY, MEASURES), at(bay * BAY, PARAPET.top)]),
-        tick: axes.map((bay) => {
-          const [x, y] = at(bay * BAY, MEASURES);
+        setOut: axes.map((axis) => level(axis - BAY, axis, MEASURES)),
+        axis: axes.map((axis) => [at(axis, MEASURES), at(axis, PARAPET.top)]),
+        tick: axes.map((axis) => {
+          const [x, y] = at(axis, MEASURES);
           return [[x - 3, y + 3], [x + 3, y - 3]];
         }),
       },
     ]),
-    distances: free.filter(isWide).map((bay) => alongside((bay + 0.5) * BAY, MEASURES + 0.4)),
+    distances: axes.map((axis) => alongside(axis - BAY / 2, MEASURES + 0.4)),
   };
 }
 
@@ -96,7 +87,7 @@ function setOut(bay: number): Strokes {
   };
 }
 
-/** Beyond the last circle there are only axes, and lines that run to the vanishing point. The horizon goes on from there. */
+/** Beyond the last circle there are only axes, and the parapet that runs to the vanishing point. The horizon goes on. */
 function runOut(): Strokes {
   const from = SET_OUT * BAY;
   return {
@@ -105,30 +96,45 @@ function runOut(): Strokes {
       [at(from, 0), VANISHING],
       [VANISHING, [PAPER.width, VANISHING[1]]],
     ],
-    setOut: [PARAPET.top, PARAPET.bottom].map((height) => [at(from, height), VANISHING]),
+    far: [[at(from, PARAPET.top), VANISHING]],
+    edge: PARAPET_EDGES.map((height) => [at(from, height), VANISHING]),
   };
 }
 
 const axisAt = (axis: number): Stroke => [at(axis, PARAPET.top), at(axis, groundAt(axis) - 1.2)];
 
-/** An arch, the pier at its far end, and the wall over them. The nearest lines are the thickest. */
-function ink(bay: number): Strokes {
-  const { axis, middle, far, face, opening, wall } = measure(bay);
-  const outline = [face, pierAt(axis + BAY), ...wall(PARAPET.top)];
-  const edge = [
-    arc(middle, RADIUS + RING),
-    ...[PARAPET.top - 0.28, PARAPET.bottom, PARAPET.bottom - 0.22].flatMap(wall),
-    // Through the opening one sees the back of the arch and the side of the pier.
-    ...cut(arc(middle, RADIUS, DEPTH), "inside", [opening]),
-    ...cut(sideOf(far), "inside", [opening]),
-  ];
+/** The nearest lines are the thickest. */
+const penFor = (bay: number) => (bay < 2 ? "near" : bay < 6 ? "middle" : "far");
+
+/** Under its top the parapet has the edge of the coping, and at its foot a ledge. */
+const PARAPET_EDGES = [PARAPET.top - 0.28, PARAPET.bottom, PARAPET.bottom - 0.22];
+
+/** The top of the bridge, and the box that hangs on it over every second pier. */
+function parapet(bay: number): Strokes {
+  const { axis, wall } = measure(bay);
+  const outline = wall(PARAPET.top);
+  const edge = PARAPET_EDGES.flatMap(wall);
   if (hasRefuge(bay)) {
     const box = refugeAt(axis);
     const corner = at(axis - REFUGE.half, REFUGE.bottom, -REFUGE.out);
     outline.push([...box, box[0]], [box[2], corner]);
     edge.push([box[0], corner, box[4]]);
   }
-  return { [bay < 2 ? "near" : bay < 6 ? "middle" : "far"]: outline, edge };
+  return { [penFor(bay)]: outline, edge };
+}
+
+/** An arch, and the pier at its far end. */
+function ink(bay: number): Strokes {
+  const { axis, middle, far, face, opening } = measure(bay);
+  return {
+    [penFor(bay)]: [face, pierAt(axis + BAY)],
+    edge: [
+      arc(middle, RADIUS + RING),
+      // Through the opening one sees the back of the arch and the side of the pier.
+      ...cut(arc(middle, RADIUS, DEPTH), "inside", [opening]),
+      ...cut(sideOf(far), "inside", [opening]),
+    ],
+  };
 }
 
 /** What is dark, and what the boards of the formwork have left on the face. */
@@ -171,8 +177,8 @@ function measure(bay: number) {
   const [near, far] = [axis + PIER.half, axis + BAY - PIER.half];
   const face = arc(middle, RADIUS);
   // Every bay has a refuge at one of its ends. Nothing is seen of the wall behind it.
-  const refuge = hasRefuge(bay) ? axis : axis + BAY;
-  const hidden = refuge < INKED * BAY ? [refugeAt(refuge)] : [];
+  const refuge = hasRefuge(bay) ? bay : bay + 1;
+  const hidden = refuge < SET_OUT ? [refugeAt(refuge * BAY)] : [];
   return {
     axis,
     middle,
@@ -184,9 +190,6 @@ function measure(bay: number) {
 }
 
 const hasRefuge = (bay: number) => bay % 2 === 0;
-
-/** Whether there is room for a number. Far away the bays are narrower than what would stand over them. */
-const isWide = (bay: number) => at((bay + 1) * BAY, 0)[0] - at(bay * BAY, 0)[0] > 36;
 
 /** A part of a circle around the middle of a bay. Half of it is an arch, the other half is only there to draw it. */
 function arc(middle: number, radius: number, behind = 0, from = Math.PI, to = 0): Point[] {

@@ -1,11 +1,11 @@
 /**
  * The outlines of the letters of "Arkenia", each at its place in the word, a hundred pixels large and standing on 0.
  * They are Source Serif 4, the serif of the site, a little bolder: thinner letters have no room to be empty inside.
- * Their curves are short straight lines already, because it is points that are put into perspective.
+ * The bar of the "A" is higher than there, because the bridge covers what is under it.
  */
 export const LETTERS = [
-  "M12 0l0-19l65-8l205-642l49 0l208 640l65 10l0 19l-257 0l0-19l80-9l-61-201l-195 0l-63 201l85 9l0 19M358-254" +
-    "l-88-291l-91 291",
+  "M12 0l0-19l65-8l205-642l49 0l208 640l65 10l0 19l-257 0l0-19l80-9l-76-251l-164 0l-79 251l85 9l0 19" +
+    "M343-304l-73-241l-75 241",
   "M696 0l0-19l63-9l0-16l1-302l-1-41l-67-17l0-16l157-48l10 9l0 129l3-10l10-22l10-20l10-18l11-16l12-14l13-11l13-10" +
     "l13-7l15-6l14-3l15-1l13 1l11 2l11 4l9 6l9 7l7 9l5 11l4 13l-2 13l-4 12l-6 10l-8 9l-9 6l-10 5l-11 3l-11 1l-13-1" +
     "l-11-3l-11-5l-10-8l-10-9l-19-25l-12 12l-12 13l-12 16l-11 18l-10 19l-9 21l-7 21l1 188l2 71l70 9l0 19",
@@ -34,5 +34,3 @@ export const LETTERS = [
     "l-15 12l-15 11l-15 8l-16 7l-16 4l-17 2M3438-256l-36 11l-12 4l-11 4l-8 4l-16 7l-14 8l-13 8l-10 9l-11 12l-9 12" +
     "l-7 12l-4 13l-3 14l-1 15l1 15l3 14l4 12l5 11l7 8l11 8l12 6l13 3l14 1l18-1l17-3l11-4l12-6l12-8l10-7l5-4",
 ];
-/** The width of the word, and the height of its capital. */
-export const WORD = { width: 362.2, capital: 67 };

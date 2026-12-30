@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { at, BAY, groundAt, PARAPET, VANISHING } from "./bridge";
-import { drawViaduct, PAPER } from "./drawing";
+import { at, BAY, groundAt, PARAPET, SKYLINE, VANISHING } from "./bridge";
+import { drawChain, drawViaduct, PAPER } from "./drawing";
 import { LETTERS } from "./letters";
-import { fromPath, type Point } from "./strokes";
+import { between, contains, fromPath } from "./strokes";
 import { Viaduct } from "./viaduct";
 
 /** The axes of the piers, from the one at the left edge of the paper to the last one that is marked. */
@@ -29,6 +29,13 @@ describe("the bridge in perspective", () => {
     }
   });
 
+  it("has a straight skyline after the bend, which the name is placed by", () => {
+    for (const axis of AXES.slice(11)) {
+      const [x, y] = at(axis, PARAPET.top);
+      expect(y).toBeCloseTo(SKYLINE.start + SKYLINE.slope * x);
+    }
+  });
+
   it("runs to its vanishing point", () => {
     const veryFar = 1e9 * BAY;
 
@@ -41,44 +48,43 @@ describe("the bridge in perspective", () => {
 });
 
 describe("the drawing", () => {
-  const { over, body, bridge } = drawViaduct();
+  const { name, body, bridge } = drawViaduct();
 
   it("has lines for every pen, and no broken ones", () => {
-    const above = Object.values(over).flatMap(({ chain, name }) => [...Object.values(chain), ...Object.values(name)]);
+    const paths = [body, ...[name, bridge, drawChain(-1, 8).lines].flatMap((lines) => Object.values(lines))];
 
-    for (const path of [body, ...Object.values(bridge), ...above]) {
-      expect(path).toMatch(/^(M-?\d+[ -]\d+(l-?\d+[ -]\d+)+)+$/);
-    }
+    for (const path of paths) expect(path).toMatch(/^(M-?\d+[ -]\d+(l-?\d+[ -]\d+)+)+$/);
   });
 
   it("is as wide as the paper, so that no screen ends in nothing", () => {
-    expect(rightOf(bridge.axis)).toBe(PAPER.width);
+    const ends = fromPath(bridge.axis!).flatMap((line) => line.map(([x]) => x));
+
+    expect(Math.max(...ends)).toBe(PAPER.width);
   });
 
   it("comes out the same every time", () => {
-    expect(drawViaduct()).toEqual({ over, body, bridge });
+    expect(drawViaduct()).toEqual({ name, body, bridge });
   });
 });
 
 describe("the name", () => {
-  const { wide, narrow } = drawViaduct().over;
+  const { front, back, shade } = drawViaduct().name;
 
-  it("fits the smallest screen that it is made for", () => {
-    expect(rightOf(wide.name.front)).toBeLessThan(1024);
-    // On a phone the drawing is 59 units high for every 100 of its width.
-    expect(rightOf(narrow.name.front)).toBeLessThan((100 / 59) * PAPER.height);
+  it("looks straight ahead: the letters stand on one line, and none is smaller than it was drawn", () => {
+    const outlines = fromPath(front);
+
+    for (const letter of LETTERS) {
+      const seen = outlines.splice(0, fromPath(letter).length);
+      expect(seen).toEqual(fromPath(letter).map((outline) => [...outline, outline[0]]));
+      expect(Math.max(...seen.flat().map(([, y]) => y))).toBeCloseTo(0, -1);
+    }
   });
 
-  it("stands on the bridge with every letter, a little lower than the parapet", () => {
-    for (const { name } of [wide, narrow]) {
-      const outlines = fromPath(name.front);
-      for (const letter of LETTERS) {
-        const heights = outlines.splice(0, fromPath(letter).length).flat().map(overParapet);
-        const hidden = -Math.min(...heights) / (Math.max(...heights) - Math.min(...heights));
+  it("is empty inside", () => {
+    const letters = LETTERS.flatMap(fromPath);
 
-        expect(hidden).toBeGreaterThan(0.1);
-        expect(hidden).toBeLessThan(0.3);
-      }
+    for (const line of [...fromPath(shade), ...fromPath(back)]) {
+      for (let i = 1; i < line.length; i++) expect(contains(letters, between(line[i - 1], line[i], 0.5))).toBe(false);
     }
   });
 });
@@ -92,14 +98,12 @@ describe("Viaduct", () => {
 
   it("puts the bridge in front of the name", () => {
     const { container } = render(<Viaduct />);
-    const { over, body } = drawViaduct();
+    const { name, body } = drawViaduct();
     const drawn = [...container.querySelectorAll("path")].map((path) => path.getAttribute("d"));
 
-    for (const { name } of Object.values(over)) {
-      for (const lines of Object.values(name)) {
-        expect(drawn).toContain(lines);
-        expect(drawn.indexOf(lines)).toBeLessThan(drawn.indexOf(body));
-      }
+    for (const lines of Object.values(name)) {
+      expect(drawn).toContain(lines);
+      expect(drawn.indexOf(lines)).toBeLessThan(drawn.indexOf(body));
     }
   });
 
@@ -112,16 +116,3 @@ describe("Viaduct", () => {
     expect(container.innerHTML).not.toMatch(/(stroke|fill|color)[=:]"?\s*(#|rgb|hsl|black|white)/);
   });
 });
-
-const rightOf = (path = "") => Math.max(...fromPath(path).flat().map(([x]) => x));
-
-/** How far over the parapet a point is on the paper. */
-function overParapet([x, y]: Point) {
-  let [near, far] = [0, 24 * BAY];
-  while (far - near > 0.01) {
-    const middle = (near + far) / 2;
-    if (at(middle, PARAPET.top)[0] < x) near = middle;
-    else far = middle;
-  }
-  return at(near, PARAPET.top)[1] - y;
-}
