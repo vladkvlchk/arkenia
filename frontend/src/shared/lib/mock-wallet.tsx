@@ -4,6 +4,7 @@ import { createContext, useContext, useMemo } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { useAccount, useReadContract, useSwitchChain } from "wagmi";
 import { formatUnits } from "viem";
+import { CONNECT_NOTE } from "@/shared/config";
 import { activeChain } from "@/lib/config";
 import { tokenContract } from "@/lib/contracts";
 
@@ -28,7 +29,7 @@ export interface WalletView {
 const WalletContext = createContext<WalletView | null>(null);
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
-  const { ready, authenticated, login, logout } = usePrivy();
+  const { ready, authenticated, login, connectWallet, logout } = usePrivy();
   // The chain of the wallet itself. useChainId stays on ours when the wallet is on one we have not configured.
   const { address, isConnected, chainId } = useAccount();
   const { switchChain } = useSwitchChain();
@@ -54,11 +55,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       status,
       address: isKnown ? address : undefined,
       tokenBalance: isKnown && balance !== undefined ? Number(formatUnits(balance as bigint, 6)) : undefined,
-      connect: () => login(),
+      // The session outlives the wallet, which may be locked or told to forget the site. Privy ignores a login then.
+      connect: () => (authenticated ? connectWallet({ description: CONNECT_NOTE }) : login()),
       disconnect: () => logout(),
       switchNetwork: () => switchChain({ chainId: activeChain.id }),
     };
-  }, [ready, authenticated, isConnected, address, chainId, balance, login, logout, switchChain]);
+  }, [ready, authenticated, isConnected, address, chainId, balance, login, connectWallet, logout, switchChain]);
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
