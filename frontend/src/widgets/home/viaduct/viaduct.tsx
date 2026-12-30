@@ -1,6 +1,5 @@
-import { Container } from "@/shared/ui";
 import { BAY } from "./bridge";
-import { drawViaduct, PAPER, type Pen } from "./drawing";
+import { drawViaduct, PAPER, type Lines, type Pen, type Screen } from "./drawing";
 
 /** The width of each pen, in tenths of a pixel as the lines are, and its colour. */
 const PENS: Record<Pen, { width: number; className: string; dashes?: string }> = {
@@ -17,10 +16,15 @@ const PENS: Record<Pen, { width: number; className: string; dashes?: string }> =
   shade: { width: 6, className: "stroke-ink" },
 };
 
-const { lines, distances } = drawViaduct();
+const { over, body, bridge } = drawViaduct();
+
+const SCREENS: { screen: Screen; className: string }[] = [
+  { screen: "wide", className: "max-lg:hidden" },
+  { screen: "narrow", className: "lg:hidden" },
+];
 
 /** Tracing paper: one sheet lies on another, and each is drawn a little after the one under it. */
-function Sheet({ pens, delay, children }: { pens: Pen[]; delay: number; children?: React.ReactNode }) {
+function Sheet({ delay, children }: { delay: number; children: React.ReactNode }) {
   return (
     <svg
       viewBox={`0 0 ${PAPER.width * 10} ${PAPER.height * 10}`}
@@ -28,47 +32,65 @@ function Sheet({ pens, delay, children }: { pens: Pen[]; delay: number; children
       style={{ animationDelay: `${delay}ms` }}
       className="absolute inset-0 h-full w-full fill-none [stroke-linecap:round] [stroke-linejoin:round] motion-safe:animate-draw"
     >
-      {pens.map((pen) => (
-        <path
-          key={pen}
-          d={lines[pen]}
-          strokeWidth={PENS[pen].width}
-          strokeDasharray={PENS[pen].dashes}
-          className={PENS[pen].className}
-        />
-      ))}
       {children}
     </svg>
   );
 }
 
+function Drawn({ pen, d }: { pen: Pen; d?: string }) {
+  const { width, className, dashes } = PENS[pen];
+  return <path d={d} strokeWidth={width} strokeDasharray={dashes} className={className} />;
+}
+
+const drawn = (lines: Lines, ...pens: Pen[]) => pens.map((pen) => <Drawn key={pen} pen={pen} d={lines[pen]} />);
+
 /**
- * The landing opens with a bridge that its architect is still drawing, in place of the header. It leaves room for the
- * headline and the buttons under it, also in a low window.
+ * The landing opens with a bridge that its architect is still drawing, in place of the header. The name of the site
+ * stands behind the parapet. The drawing is low enough for the headline and the buttons to be seen under it, and on a
+ * phone for all of the name to fit.
  */
 export function Viaduct() {
   return (
-    <div className="relative h-[min(320px,50svh,160px+18vw)] overflow-hidden">
-      <div aria-hidden>
-        <Sheet pens={["setOut", "axis", "tick", "soil", "ground"]} delay={0}>
-          <g className="fill-ink-subtle text-[110px] max-sm:hidden">
-            {distances.map(({ x, y, angle }) => (
-              <text
-                key={x}
-                textAnchor="middle"
-                transform={`translate(${Math.round(x * 10)} ${Math.round(y * 10)}) rotate(${angle.toFixed(1)})`}
-              >
-                {BAY}
-              </text>
-            ))}
+    <div role="img" aria-label="Arkenia" className="relative h-[min(320px,50svh,59vw)] overflow-hidden">
+      <Sheet delay={0}>
+        {SCREENS.map(({ screen, className }) => (
+          <g key={screen} className={className}>
+            {drawn(over[screen].chain, "setOut", "axis", "tick")}
+            <g className="fill-ink-subtle text-[110px] max-sm:hidden">
+              {over[screen].distances.map(({ x, y, angle }) => (
+                <text
+                  key={x}
+                  textAnchor="middle"
+                  transform={`translate(${Math.round(x * 10)} ${Math.round(y * 10)}) rotate(${angle.toFixed(1)})`}
+                >
+                  {BAY}
+                </text>
+              ))}
+            </g>
           </g>
-        </Sheet>
-        <Sheet pens={["boards", "edge", "far", "middle", "near"]} delay={350} />
-        <Sheet pens={["shade"]} delay={900} />
-      </div>
-      <Container className="relative flex justify-end pt-6 sm:pt-10">
-        <p className="font-serif text-[22px] leading-none tracking-[-0.016em] text-ink sm:text-[30px]">Arkenia</p>
-      </Container>
+        ))}
+      </Sheet>
+      <Sheet delay={350}>
+        {SCREENS.map(({ screen, className }) => (
+          <g key={screen} className={className}>
+            <Drawn pen="edge" d={over[screen].name.back} />
+            <Drawn pen="middle" d={over[screen].name.front} />
+          </g>
+        ))}
+      </Sheet>
+      <Sheet delay={900}>
+        {SCREENS.map(({ screen, className }) => (
+          <g key={screen} className={className}>
+            <Drawn pen="shade" d={over[screen].name.shade} />
+          </g>
+        ))}
+      </Sheet>
+      <Sheet delay={0}>
+        <path d={body} className="fill-bg" />
+        {drawn(bridge, "setOut", "axis", "soil", "ground")}
+      </Sheet>
+      <Sheet delay={350}>{drawn(bridge, "boards", "edge", "far", "middle", "near")}</Sheet>
+      <Sheet delay={900}>{drawn(bridge, "shade")}</Sheet>
     </div>
   );
 }

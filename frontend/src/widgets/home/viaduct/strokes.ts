@@ -1,15 +1,15 @@
 export type Point = readonly [x: number, y: number];
 export type Stroke = readonly Point[];
 
-/** What is left of a stroke inside an outline, or outside of it. Lines that something stands in front of end there. */
-export function cut(stroke: Stroke, side: "inside" | "outside", outline: Stroke): Stroke[] {
+/** What is left of a stroke inside some outlines, or outside of them. Lines that something stands in front of end there. */
+export function cut(stroke: Stroke, side: "inside" | "outside", outlines: Stroke[]): Stroke[] {
   const parts: Point[][] = [];
   let joined = false;
   for (let i = 1; i < stroke.length; i++) {
     const [from, to] = [stroke[i - 1], stroke[i]];
-    const ends = [0, ...crossings(from, to, outline), 1];
+    const ends = [0, ...crossings(from, to, outlines), 1];
     for (let j = 1; j < ends.length; j++) {
-      if (contains(outline, between(from, to, (ends[j - 1] + ends[j]) / 2)) !== (side === "inside")) {
+      if (contains(outlines, between(from, to, (ends[j - 1] + ends[j]) / 2)) !== (side === "inside")) {
         joined = false;
         continue;
       }
@@ -49,16 +49,40 @@ export function toPath(strokes: Stroke[]) {
     .replace(/ -/g, "-");
 }
 
-function between(from: Point, to: Point, part: number): Point {
+/** The strokes of such a path. */
+export function fromPath(path: string): Stroke[] {
+  return path
+    .split("M")
+    .slice(1)
+    .map((stroke) => {
+      let [x, y] = [0, 0];
+      return stroke.split("l").map((step): Point => {
+        const [stepX, stepY] = step.match(/-?\d+/g)!.map(Number);
+        [x, y] = [x + stepX, y + stepY];
+        return [x / 10, y / 10];
+      });
+    });
+}
+
+export function between(from: Point, to: Point, part: number): Point {
   return [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
 }
 
-/** Where a line crosses an outline, as parts of the line. */
-function crossings(from: Point, to: Point, outline: Stroke) {
+/** Whether a point is inside. An outline within another one is a hole. */
+export function contains(outlines: Stroke[], [x, y]: Point) {
+  let inside = false;
+  for (const [[ax, ay], [bx, by]] of outlines.flatMap(sidesOf)) {
+    if (ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay)) inside = !inside;
+  }
+  return inside;
+}
+
+/** Where a line crosses the outlines, as parts of the line. */
+function crossings(from: Point, to: Point, outlines: Stroke[]) {
   const [x, y] = [to[0] - from[0], to[1] - from[1]];
-  return outline
-    .flatMap((corner, i) => {
-      const next = outline[(i + 1) % outline.length];
+  return outlines
+    .flatMap(sidesOf)
+    .flatMap(([corner, next]) => {
       const [sideX, sideY] = [next[0] - corner[0], next[1] - corner[1]];
       const [awayX, awayY] = [corner[0] - from[0], corner[1] - from[1]];
       const turn = x * sideY - y * sideX;
@@ -69,11 +93,7 @@ function crossings(from: Point, to: Point, outline: Stroke) {
     .sort((a, b) => a - b);
 }
 
-function contains(outline: Stroke, [x, y]: Point) {
-  let inside = false;
-  outline.forEach(([ax, ay], i) => {
-    const [bx, by] = outline[(i + 1) % outline.length];
-    if (ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay)) inside = !inside;
-  });
-  return inside;
+/** An outline is closed: its last point leads back to the first one. */
+function sidesOf(outline: Stroke) {
+  return outline.map((corner, i): [Point, Point] => [corner, outline[(i + 1) % outline.length]]);
 }

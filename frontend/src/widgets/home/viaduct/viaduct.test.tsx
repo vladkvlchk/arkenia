@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { at, BAY, groundAt, PARAPET, VANISHING } from "./bridge";
 import { drawViaduct, PAPER } from "./drawing";
+import { LETTERS } from "./letters";
+import { fromPath, type Point } from "./strokes";
 import { Viaduct } from "./viaduct";
 
 /** The axes of the piers, from the one at the left edge of the paper to the last one that is marked. */
@@ -39,19 +41,45 @@ describe("the bridge in perspective", () => {
 });
 
 describe("the drawing", () => {
+  const { over, body, bridge } = drawViaduct();
+
   it("has lines for every pen, and no broken ones", () => {
-    for (const line of Object.values(drawViaduct().lines)) expect(line).toMatch(/^(M-?\d+[ -]\d+(l-?\d+[ -]\d+)+)+$/);
+    const above = Object.values(over).flatMap(({ chain, name }) => [...Object.values(chain), ...Object.values(name)]);
+
+    for (const path of [body, ...Object.values(bridge), ...above]) {
+      expect(path).toMatch(/^(M-?\d+[ -]\d+(l-?\d+[ -]\d+)+)+$/);
+    }
   });
 
   it("is as wide as the paper, so that no screen ends in nothing", () => {
-    const { axis } = drawViaduct().lines;
-
-    const ends = [...axis.matchAll(/M(-?\d+)[ -]\d+l(-?\d+)/g)].map(([, from, step]) => Number(from) + Number(step));
-    expect(Math.max(...ends)).toBe(PAPER.width * 10);
+    expect(rightOf(bridge.axis)).toBe(PAPER.width);
   });
 
   it("comes out the same every time", () => {
-    expect(drawViaduct()).toEqual(drawViaduct());
+    expect(drawViaduct()).toEqual({ over, body, bridge });
+  });
+});
+
+describe("the name", () => {
+  const { wide, narrow } = drawViaduct().over;
+
+  it("fits the smallest screen that it is made for", () => {
+    expect(rightOf(wide.name.front)).toBeLessThan(1024);
+    // On a phone the drawing is 59 units high for every 100 of its width.
+    expect(rightOf(narrow.name.front)).toBeLessThan((100 / 59) * PAPER.height);
+  });
+
+  it("stands on the bridge with every letter, a little lower than the parapet", () => {
+    for (const { name } of [wide, narrow]) {
+      const outlines = fromPath(name.front);
+      for (const letter of LETTERS) {
+        const heights = outlines.splice(0, fromPath(letter).length).flat().map(overParapet);
+        const hidden = -Math.min(...heights) / (Math.max(...heights) - Math.min(...heights));
+
+        expect(hidden).toBeGreaterThan(0.1);
+        expect(hidden).toBeLessThan(0.3);
+      }
+    }
   });
 });
 
@@ -59,21 +87,41 @@ describe("Viaduct", () => {
   it("gives the page its name, which nothing else does without a header", () => {
     render(<Viaduct />);
 
-    expect(screen.getByText("Arkenia")).toBeVisible();
+    expect(screen.getByRole("img", { name: "Arkenia" })).toBeVisible();
   });
 
-  it("is only a picture for a screen reader", () => {
+  it("puts the bridge in front of the name", () => {
     const { container } = render(<Viaduct />);
+    const { over, body } = drawViaduct();
+    const drawn = [...container.querySelectorAll("path")].map((path) => path.getAttribute("d"));
 
-    for (const sheet of container.querySelectorAll("svg")) expect(sheet.closest("[aria-hidden]")).not.toBeNull();
+    for (const { name } of Object.values(over)) {
+      for (const lines of Object.values(name)) {
+        expect(drawn).toContain(lines);
+        expect(drawn.indexOf(lines)).toBeLessThan(drawn.indexOf(body));
+      }
+    }
   });
 
   it("has no colours but those of the theme", () => {
     const { container } = render(<Viaduct />);
-    const lines = [...container.querySelectorAll("path")];
+    const paths = [...container.querySelectorAll("path")];
 
-    expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) expect(line).toHaveClass(/^stroke-ink/);
+    expect(paths.length).toBeGreaterThan(0);
+    for (const path of paths) expect(path).toHaveClass(/^(stroke-ink|fill-bg)/);
     expect(container.innerHTML).not.toMatch(/(stroke|fill|color)[=:]"?\s*(#|rgb|hsl|black|white)/);
   });
 });
+
+const rightOf = (path = "") => Math.max(...fromPath(path).flat().map(([x]) => x));
+
+/** How far over the parapet a point is on the paper. */
+function overParapet([x, y]: Point) {
+  let [near, far] = [0, 24 * BAY];
+  while (far - near > 0.01) {
+    const middle = (near + far) / 2;
+    if (at(middle, PARAPET.top)[0] < x) near = middle;
+    else far = middle;
+  }
+  return at(near, PARAPET.top)[1] - y;
+}
