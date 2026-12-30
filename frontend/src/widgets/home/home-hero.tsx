@@ -1,17 +1,16 @@
 import Link from "next/link";
-import { Button } from "@/shared/ui";
-import { cn } from "@/shared/lib/cn";
+import { Button, Container } from "@/shared/ui";
 import { IS_TESTNET, TOKEN_SYMBOL } from "@/shared/config";
-import { HEADING, HomeContainer } from "./home-container";
+import { HEADING } from "./heading";
 import { MoneyChart } from "./money-chart";
 
 /** Compact beside a mouse, tall enough for a thumb. */
-const ACTION = "h-11 px-5 font-normal tracking-[-0.02em] sm:h-[34px] sm:px-3.5";
+const ACTION = "max-sm:h-11 max-sm:px-5";
 
 export function HomeHero() {
   return (
     <section>
-      <HomeContainer className="grid items-center gap-y-14 pb-20 pt-14 sm:pt-20 lg:grid-cols-[580fr_594fr] lg:gap-x-[26px] lg:pb-32 lg:pt-[110px]">
+      <Container className="grid items-center gap-y-14 pb-20 pt-14 sm:pt-20 lg:grid-cols-[580fr_594fr] lg:gap-x-[26px] lg:pb-32 lg:pt-[110px]">
         <div>
           <h1 className={HEADING}>Pooled angel investing, refundable until deployed.</h1>
           <p className="mt-6 max-w-[580px] text-lg leading-6 text-ink-muted">
@@ -21,7 +20,7 @@ export function HomeHero() {
             <Button asChild className={ACTION}>
               <Link href="/campaigns">Explore campaigns</Link>
             </Button>
-            <Button asChild className={cn(ACTION, "bg-ink-subtle hover:bg-ink-muted")}>
+            <Button asChild variant="secondary" className={ACTION}>
               <a href="#how-it-works">How it works</a>
             </Button>
           </div>
@@ -33,7 +32,7 @@ export function HomeHero() {
           </a>
         </div>
         <MoneyChart />
-      </HomeContainer>
+      </Container>
     </section>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { Container } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
 import { TOKEN_SYMBOL } from "@/shared/config";
-import { HEADING, HomeContainer } from "./home-container";
+import { HEADING } from "./heading";
 import { StepPicture } from "./step-picture";
 
 const STEPS = [
@@ -31,7 +32,7 @@ export function HowItWorks() {
 
   return (
     <section id="how-it-works" className="max-lg:scroll-mt-8">
-      <HomeContainer className="py-16 lg:py-32">
+      <Container className="py-16 lg:py-32">
         <h2 className={HEADING}>How it works</h2>
         <p className="mt-[15px] max-w-[300px] text-lg leading-6 text-ink-muted">
           Refund 1:1 until your money is sent to work.
@@ -78,7 +79,7 @@ export function HowItWorks() {
             <StepPicture step={open} />
           </div>
         </div>
-      </HomeContainer>
+      </Container>
     </section>
   );
 }

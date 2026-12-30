@@ -1,5 +1,5 @@
-import { Check } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import { Check } from "@/shared/ui/icons";
 import { MARK } from "./money-marks";
 
 const ROW = "flex items-center rounded-lg bg-surface-2 px-3.5";
@@ -26,7 +26,7 @@ const SCREENS = [
       <Stroke className="w-24 bg-ink" />
     </div>
     <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-ink text-surface">
-      <Check className="h-5 w-5" strokeWidth={2.25} />
+      <Check strokeWidth={2} />
     </span>
   </>,
   <>
@@ -61,7 +61,7 @@ export function StepPicture({ step, className }: { step: number; className?: str
     <div
       aria-hidden
       className={cn(
-        "w-full max-w-[320px] overflow-hidden rounded-xl border border-line-strong bg-surface shadow-[0_16px_32px_hsl(var(--shadow-color)/0.06)]",
+        "w-full max-w-[320px] overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-[0_16px_32px_hsl(var(--shadow-color)/0.06)]",
         className
       )}
     >

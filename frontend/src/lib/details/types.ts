@@ -36,7 +36,7 @@ export type Problem =
 export type CoverChange =
   | { kind: "keep" }
   | { kind: "none" }
-  | { kind: "set"; digest: string; type: string; bytes: ArrayBuffer };
+  | { kind: "set"; digest: string; type: string; bytes: ArrayBuffer; fileName?: string };
 
 export interface PendingDetails {
   id: string;

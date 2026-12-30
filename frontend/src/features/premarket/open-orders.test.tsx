@@ -1,108 +1,119 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import type { OpenOrder } from "@/entities/market";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "@/shared/ui";
+import { TOKEN_SYMBOL } from "@/shared/config";
+import type { ApiOrder } from "@/lib/api/client";
 import { OpenOrders } from "./open-orders";
+import { CAMPAIGN, ME, order } from "./test-helpers";
 
 /**
- * A presentational table, so most of it is not worth asserting on. What is:
- * cancelling costs a transaction, and the control that triggers it has to name
- * which order it will cancel — a row of identical unlabelled buttons is both
- * unusable with a screen reader and untestable without relying on row order.
+ * A cancellation costs a transaction, and it goes by the exact fields of the order. The button has to say which order
+ * it is about, and the window has to stay when the row it was opened from is gone.
  */
-const CAMPAIGN = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
+const { cancelOrder, waitForTransactionReceipt } = vi.hoisted(() => ({
+  cancelOrder: vi.fn(),
+  waitForTransactionReceipt: vi.fn(),
+}));
 
-function order(overrides: Partial<OpenOrder> & { id: string }): OpenOrder {
-  return {
-    campaignAddress: CAMPAIGN,
-    campaignName: "Aurora Compute",
-    cohortIndex: 2,
-    side: "bid",
-    price: 1.25,
-    size: 100,
-    filled: 0,
-    placedAt: "2026-09-01T10:00:00.000Z",
-    ...overrides,
-  };
+vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: "connected" }) }));
+vi.mock("@/lib/hooks/premarket", () => ({ usePremarket: () => ({ cancelOrder }) }));
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-query")>()),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+vi.mock("wagmi", async (original) => ({
+  ...(await original<typeof import("wagmi")>()),
+  usePublicClient: () => ({ waitForTransactionReceipt }),
+}));
+
+const bid = order({ side: "bid", price: 1.1, maker: ME, deadline: "2026-09-09T10:00:00.000Z" });
+const ask = order({ side: "ask", price: 1.6, size: 40, maker: ME, deadline: "2026-09-08T10:00:00.000Z" });
+const dialog = () => within(screen.getByRole("dialog"));
+
+function list(orders: ApiOrder[]) {
+  const onCancelled = vi.fn();
+  const view = render(<OpenOrders orders={orders} onCancelled={onCancelled} />, { wrapper: ToastProvider });
+  return { onCancelled, ...view };
 }
 
-describe("OpenOrders listing", () => {
-  it("explains the empty state instead of showing a bare table", () => {
-    render(<OpenOrders orders={[]} />);
+beforeEach(() => {
+  vi.clearAllMocks();
+  cancelOrder.mockResolvedValue("0xcancelled");
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+});
 
-    expect(screen.getByText("No open orders")).toBeInTheDocument();
+describe("OpenOrders", () => {
+  it("explains what will be here", () => {
+    list([]);
+
+    expect(screen.getByText("You have no open orders in this round")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("shows partial fill progress against the order size", () => {
-    render(<OpenOrders orders={[order({ id: "a", filled: 40, size: 100 })]} />);
+  it("begins with the one that expires first", () => {
+    list([bid, ask]);
 
-    expect(screen.getByRole("row", { name: /40 \/ 100/ })).toBeInTheDocument();
+    const sides = screen.getAllByRole("row").slice(1).map((tr) => within(tr).getAllByRole("cell")[1].textContent);
+    expect(sides).toEqual(["1.60", "1.10"]);
   });
 
-  // The market column only earns its space on the profile screen, where orders
-  // from several campaigns are listed together.
-  it("hides the market column unless orders span campaigns", () => {
-    const { rerender } = render(<OpenOrders orders={[order({ id: "a" })]} />);
-    expect(screen.queryByRole("columnheader", { name: "Market" })).not.toBeInTheDocument();
+  it("renders a dash rather than an invalid date", () => {
+    list([order({ maker: ME, deadline: "" })]);
 
-    rerender(<OpenOrders orders={[order({ id: "a" })]} showMarket />);
-    expect(screen.getByRole("columnheader", { name: "Market" })).toBeInTheDocument();
-    expect(screen.getByText("Aurora Compute")).toBeInTheDocument();
-  });
-
-  it("renders a dash rather than an invalid date for an unknown placement time", () => {
-    render(<OpenOrders orders={[order({ id: "a", placedAt: "" })]} />);
-
-    expect(screen.queryByText("Invalid Date")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
   });
 });
 
 describe("OpenOrders cancelling", () => {
-  // Read-only views pass no handler, and an inert cancel button would suggest
-  // an action the screen cannot perform.
-  it("offers no cancel control when the parent cannot cancel", () => {
-    render(<OpenOrders orders={[order({ id: "a" })]} />);
-
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
-
-  it("cancels the order whose row was used", async () => {
+  it("cancels the order of its row, by the fields that were signed", async () => {
     const user = userEvent.setup();
-    const onCancel = vi.fn();
-    render(
-      <OpenOrders
-        orders={[
-          order({ id: "a", side: "bid", cohortIndex: 1 }),
-          order({ id: "b", side: "ask", cohortIndex: 2 }),
-        ]}
-        onCancel={onCancel}
-      />
-    );
+    const { onCancelled, rerender } = list([bid, ask]);
+    await user.click(screen.getByRole("button", { name: "Cancel the ask at 1.60" }));
 
-    await user.click(screen.getByRole("button", { name: "Cancel ask on cohort 2" }));
+    expect(screen.getByRole("dialog", { name: "Cancel order?" })).toHaveTextContent("You keep your shares");
+    expect(dialog().getByText("Remaining").parentElement).toHaveTextContent("40");
+    expect(cancelOrder).not.toHaveBeenCalled();
+    await user.click(dialog().getByRole("button", { name: "Cancel order" }));
+    await screen.findByRole("dialog", { name: "Done" });
 
-    expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }));
+    expect(cancelOrder).toHaveBeenCalledWith({
+      maker: ME,
+      isSell: true,
+      cohortId: 2n,
+      shareAmount: 40_000_000n,
+      usdcAmount: 64_000_000n,
+      nonce: 42n,
+      deadline: 1_788_000_000n,
+    });
+    expect(onCancelled).toHaveBeenCalledWith(ask.id);
+
+    // The page takes the order out of the list now. The window still has to say what has happened.
+    rerender(<OpenOrders orders={[]} onCancelled={onCancelled} />);
+    expect(screen.getByRole("dialog", { name: "Done" })).toHaveTextContent("Ask for 40 shares of round 2 is off the market.");
   });
 
-  // Only the row being cancelled shows progress; the others stay usable.
-  it("shows progress on the order being cancelled alone", () => {
-    render(
-      <OpenOrders
-        orders={[order({ id: "a", cohortIndex: 1 }), order({ id: "b", cohortIndex: 2 })]}
-        onCancel={vi.fn()}
-        cancellingId="a"
-      />
-    );
+  // "Cancel" would be unclear on a window that is about cancelling.
+  it("offers to keep the order, and does", async () => {
+    const user = userEvent.setup();
+    const { onCancelled } = list([bid]);
+    await user.click(screen.getByRole("button", { name: "Cancel the bid at 1.10" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(`You keep your ${TOKEN_SYMBOL}`);
+    await user.click(dialog().getByRole("button", { name: "Keep order" }));
 
-    expect(screen.getByRole("button", { name: "Cancel bid on cohort 1" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Cancel bid on cohort 2" })).toBeEnabled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(cancelOrder).not.toHaveBeenCalled();
+    expect(onCancelled).not.toHaveBeenCalled();
   });
 
-  it("names each cancel control by the order it acts on", () => {
-    render(<OpenOrders orders={[order({ id: "a", side: "ask", cohortIndex: 3 })]} onCancel={vi.fn()} />);
+  it("leaves the order in the book when it is declined", async () => {
+    cancelOrder.mockRejectedValue(new Error("User rejected the request"));
+    const user = userEvent.setup();
+    const { onCancelled } = list([bid]);
+    await user.click(screen.getByRole("button", { name: "Cancel the bid at 1.10" }));
+    await user.click(dialog().getByRole("button", { name: "Cancel order" }));
 
-    const row = screen.getByText("#3").closest("tr") as HTMLElement;
-    expect(within(row).getByRole("button", { name: "Cancel ask on cohort 3" })).toBeInTheDocument();
+    expect(await screen.findByText("Order removal cancelled")).toBeInTheDocument();
+    expect(onCancelled).not.toHaveBeenCalled();
   });
 });

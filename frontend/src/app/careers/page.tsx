@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { ArrowUpRight } from "lucide-react";
-import { Container } from "@/shared/ui";
+import { Button, Card, Page, PageTitle, Section } from "@/shared/ui";
+import { ArrowUpRight } from "@/shared/ui/icons";
 
 export const metadata: Metadata = {
   title: "Careers",
@@ -16,7 +16,7 @@ interface OpenRole {
   posted: string;
 }
 
-/** Publish roles here when hiring begins — the page renders them as a ledger. */
+/** Publish roles here when hiring begins — the page lists them. */
 const OPEN_ROLES: OpenRole[] = [];
 
 const CONTACT = "hello@arkenia.xyz";
@@ -38,101 +38,69 @@ const PRINCIPLES: { title: string; body: string }[] = [
 
 export default function CareersPage() {
   return (
-    <Container className="py-16 sm:py-20">
-      {/* Editorial opener */}
-      <div className="max-w-[62ch]">
-        <div className="t-label">Careers</div>
-        <h1 className="mt-2 text-4xl leading-[1.1] text-ink">
-          Few hands, careful work.
-        </h1>
-        <p className="mt-4 text-lg leading-relaxed text-ink-muted">
-          Arkenia is built by a deliberately small team. Every open role is published on this
-          page the day it exists — dated, scoped, and honest about the work.
-        </p>
-      </div>
+    <Page>
+      <PageTitle>Few hands, careful work.</PageTitle>
+      <p className="mt-5 max-w-[640px] text-[17px] leading-[27px] text-ink-muted">
+        Arkenia is built by a deliberately small team. Every open role is published on this page the day it exists —
+        dated, scoped, and honest about the work.
+      </p>
 
-      {/* Open roles ledger */}
-      <section className="mt-16 max-w-3xl">
-        <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
-          <h2 className="text-2xl leading-tight text-ink">Open roles</h2>
-          <span className="text-lg leading-none text-ink-muted" aria-hidden>
-            {OPEN_ROLES.length}
-          </span>
-          <span className="sr-only">{OPEN_ROLES.length} open roles</span>
-        </div>
-
-        {OPEN_ROLES.length === 0 ? (
-          <div className="relative border-b border-line">
-            {/* Unwritten paper — the same quiet lattice the campaign ledger uses for unfilled
-                cells — fills the empty side of the page. */}
-            <div
-              aria-hidden
-              className="absolute inset-y-4 right-0 hidden w-2/5 sm:block"
-              style={{
-                backgroundImage:
-                  "radial-gradient(hsl(var(--line-strong) / 0.55) 1px, transparent 1px)",
-                backgroundSize: "12px 12px",
-              }}
-            />
-            <div className="relative max-w-[44ch] py-14">
-              <p className="font-serif text-xl text-ink">Nothing is open right now.</p>
-              <p className="mt-2 text-[13px] leading-5 text-ink-muted">
-                We hire rarely and announce it here first. No evergreen postings, no talent
-                pools — an empty page means exactly what it says.
-              </p>
-            </div>
+      <div className="mt-14 max-w-[792px] space-y-14">
+        <Section title="Open roles">
+          <Card className="border border-line">
+            {OPEN_ROLES.length === 0 ? (
+              <div className="p-5 sm:p-6">
+                <p className="text-base leading-[25px] text-ink">Nothing is open right now.</p>
+                <p className="mt-1 max-w-[56ch] text-sm leading-[22px] text-ink-subtle">
+                  We hire rarely and announce it here first. No evergreen postings, no talent pools — an empty page means
+                  exactly what it says.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-line">
+                {OPEN_ROLES.map((role) => (
+                  <li key={role.slug}>
+                    <a
+                      href={`mailto:${CONTACT}?subject=${encodeURIComponent(`Role: ${role.title}`)}`}
+                      className="flex items-center justify-between gap-4 px-5 py-4 text-ink transition-colors duration-150 hover:text-ink-subtle sm:px-6"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-base leading-[25px]">{role.title}</span>
+                        <span className="block text-sm text-ink-subtle">
+                          {role.team}, {role.location}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm text-ink-subtle">{role.posted}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <Button asChild>
+              <a href={`mailto:${CONTACT}?subject=${encodeURIComponent("Introduction")}`}>
+                Introduce yourself
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+            </Button>
+            <p className="text-sm text-ink-subtle">Speculative notes are welcome and read by a human — {CONTACT}</p>
           </div>
-        ) : (
-          <ul className="divide-y divide-line border-b border-line">
-            {OPEN_ROLES.map((role) => (
-              <li key={role.slug}>
-                <a
-                  href={`mailto:${CONTACT}?subject=${encodeURIComponent(`Role: ${role.title}`)}`}
-                  className="group flex items-baseline justify-between gap-4 py-5"
-                >
-                  <div className="min-w-0">
-                    <span className="text-[15px] font-semibold text-ink group-hover:underline group-hover:underline-offset-4">
-                      {role.title}
-                    </span>
-                    <span className="mt-0.5 block text-[13px] text-ink-muted">
-                      {role.team}, {role.location}
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-xs text-ink-subtle">
-                    {role.posted}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
+        </Section>
 
-        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <a
-            href={`mailto:${CONTACT}?subject=${encodeURIComponent("Introduction")}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-ink px-4 text-[13px] font-medium text-ink transition-colors duration-150 hover:bg-surface-2"
-          >
-            Introduce yourself
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-          </a>
-          <p className="text-xs text-ink-subtle">
-            Speculative notes are welcome and read by a human — {CONTACT}
-          </p>
-        </div>
-      </section>
-
-      {/* How we work */}
-      <section className="mt-16 max-w-3xl sm:mt-20">
-        <h2 className="text-2xl leading-tight text-ink">How we work</h2>
-        <dl className="mt-4 divide-y divide-line border-y border-line">
-          {PRINCIPLES.map((p) => (
-            <div key={p.title} className="grid gap-2 py-6 sm:grid-cols-[200px_1fr] sm:gap-8">
-              <dt className="text-[15px] font-semibold text-ink">{p.title}</dt>
-              <dd className="max-w-[58ch] text-sm leading-6 text-ink-muted">{p.body}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-    </Container>
+        <Section title="How we work">
+          <Card className="border border-line">
+            <dl className="divide-y divide-line">
+              {PRINCIPLES.map((p) => (
+                <div key={p.title} className="grid gap-x-8 gap-y-1.5 p-5 sm:grid-cols-[180px_1fr] sm:p-6">
+                  <dt className="text-base leading-[25px] text-ink">{p.title}</dt>
+                  <dd className="text-sm leading-[25px] text-ink-muted">{p.body}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        </Section>
+      </div>
+    </Page>
   );
 }

@@ -53,8 +53,14 @@ const UNKNOWN = "0x1234567890abcdef1234567890abcdef12345678" as const;
 const CREATOR = "0x9999999999999999999999999999999999999999" as const;
 const RAY = 10n ** 27n;
 
-/** wagmi returns one entry per call in a flat array — `{ result }` per contract read. */
-const results = (...values: unknown[]) => ({ data: values.map((result) => ({ result })) });
+/** wagmi returns the answers of all calls in one flat array. */
+const results = (...values: unknown[]) => ({ data: values });
+
+/** However many campaigns are asked about, each is new and empty. */
+const newCampaigns = ({ contracts }: { contracts: { functionName: string }[] }) => ({
+  isLoading: false,
+  data: contracts.map(({ functionName }) => ({ creator: CREATOR, poolClosed: false })[functionName] ?? 0n),
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -78,7 +84,7 @@ function pending(campaign: `0x${string}`, change: Partial<PendingDetails> = {}) 
 
 describe("useAllCampaigns on-chain fallback", () => {
   /**
-   * Six reads per campaign land in one flat array. If the stride or the base
+   * Five reads per campaign land in one flat array. If the stride or the base
    * offset is wrong, every campaign after the first renders another campaign's
    * pool — a plausible-looking screen that is entirely false.
    */
@@ -87,8 +93,8 @@ describe("useAllCampaigns on-chain fallback", () => {
     useReadContracts.mockReturnValue({
       isLoading: false,
       ...results(
-        CREATOR, 1_000_000_000n, 0n, 0n, 0n, false,          // Aurora: 1 000 in pool, no cohorts
-        CREATOR, 500_000_000n, 2n, 250_000_000n, 40_000_000n, true // Unknown: 500 pool, 2 cohorts, closed
+        CREATOR, 1_000_000_000n, 0n, 0n, false,       // Aurora: 1 000 in pool, no cohorts
+        CREATOR, 500_000_000n, 2n, 250_000_000n, true // Unknown: 500 pool, 2 cohorts, closed
       ),
     });
 
@@ -108,26 +114,28 @@ describe("useAllCampaigns on-chain fallback", () => {
       address: UNKNOWN,
       poolBalance: 500,
       totalWithdrawn: 250,
-      totalReturned: 40,
       cohortCount: 2,
       status: "returning",
       poolClosed: true,
     });
   });
 
-  // The factory lists the oldest first, and every page sorts by date. Dated alike, the oldest
-  // campaigns came out on top of "Newest".
-  it("puts the newest first, by position and by date", () => {
+  // The factory lists the oldest first, and says nothing about dates or people. Today and nobody were shown
+  // for all of them once.
+  it("puts the newest first, and leaves open what the chain does not say", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA, UNKNOWN], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(CREATOR, 0n, 0n, 0n, 0n, false, CREATOR, 0n, 0n, 0n, 0n, false),
+      ...results(CREATOR, 0n, 0n, 0n, false, CREATOR, 0n, 1n, 0n, false),
     });
 
     const { campaigns } = renderHook(() => useAllCampaigns()).result.current;
 
     expect(campaigns.map((c) => c.address)).toEqual([UNKNOWN, AURORA]);
-    expect(+new Date(campaigns[0].createdAt)).toBeGreaterThan(+new Date(campaigns[1].createdAt));
+    expect(campaigns[0].createdAt).toBe("");
+    expect(campaigns[0].believers).toBeUndefined();
+    // The contract only knows what has not been claimed yet. Without a round there was nothing to return.
+    expect(campaigns.map((c) => c.totalReturned)).toEqual([undefined, 0]);
   });
 
   // Lifetime deposits are not stored on chain; they are the refundable pool plus
@@ -136,7 +144,7 @@ describe("useAllCampaigns on-chain fallback", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(CREATOR, 600_000_000n, 1n, 400_000_000n, 0n),
+      ...results(CREATOR, 600_000_000n, 1n, 400_000_000n, false),
     });
 
     const { result } = renderHook(() => useAllCampaigns());
@@ -144,26 +152,6 @@ describe("useAllCampaigns on-chain fallback", () => {
     expect(result.current.campaigns[0].totalDeposited).toBe(1000);
   });
 
-  /**
-   * A single failed read in a multicall arrives as an entry with no result. The
-   * campaign is dropped rather than rendered with a zero creator and zeroed
-   * figures, which would read as a real but empty campaign.
-   */
-  it("drops a campaign whose reads did not resolve", () => {
-    useCampaigns.mockReturnValue({ campaigns: [AURORA, UNKNOWN], isLoading: false });
-    useReadContracts.mockReturnValue({
-      isLoading: false,
-      ...results(
-        undefined, undefined, undefined, undefined, undefined, undefined,
-        CREATOR, 500_000_000n, 0n, 0n, 0n, false
-      ),
-    });
-
-    const { result } = renderHook(() => useAllCampaigns());
-
-    expect(result.current.campaigns).toHaveLength(1);
-    expect(result.current.campaigns[0].address).toBe(UNKNOWN);
-  });
 });
 
 describe("useAllCampaigns source selection", () => {
@@ -188,7 +176,7 @@ describe("useAllCampaigns source selection", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(CREATOR, 1_000_000_000n, 0n, 0n, 0n),
+      ...results(CREATOR, 1_000_000_000n, 0n, 0n, false),
     });
 
     const { result } = renderHook(() => useAllCampaigns());
@@ -202,7 +190,7 @@ describe("useAllCampaigns source selection", () => {
     useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false });
     useReadContracts.mockReturnValue({
       isLoading: false,
-      ...results(CREATOR, 1_000_000_000n, 0n, 0n, 0n),
+      ...results(CREATOR, 1_000_000_000n, 0n, 0n, false),
     });
 
     const { result } = renderHook(() => useAllCampaigns());
@@ -255,7 +243,7 @@ describe("useAllCampaigns with campaigns the index does not have yet", () => {
     apiEnabled = true;
     useApiCampaigns.mockReturnValue({ data: [{ address: AURORA, name: "Renamed" }], isError: false });
     useCampaigns.mockReturnValue({ campaigns: [AURORA, UNKNOWN], isLoading: false });
-    useReadContracts.mockReturnValue({ isLoading: false, ...results(CREATOR, 0n, 0n, 0n, 0n) });
+    useReadContracts.mockImplementation(newCampaigns);
   });
 
   const list = () => renderHook(() => useAllCampaigns()).result.current.campaigns;
@@ -270,7 +258,7 @@ describe("useAllCampaigns with campaigns the index does not have yet", () => {
   it("reads only those from the chain", () => {
     list();
     const { contracts } = useReadContracts.mock.calls.at(-1)![0];
-    expect(contracts.map((c: { address: string }) => c.address)).toEqual(Array(6).fill(UNKNOWN));
+    expect(contracts.map((c: { address: string }) => c.address)).toEqual(Array(5).fill(UNKNOWN));
   });
 
   it("shows everyone the name that is already stored for them", () => {
@@ -334,7 +322,6 @@ describe("waiting for the server to say what a campaign is called", () => {
     poolTotal: 0n,
     currentCohort: 0n,
     totalShares: 0n,
-    rewardReserves: 0n,
     poolClosed: false,
   };
 
@@ -343,7 +330,7 @@ describe("waiting for the server to say what a campaign is called", () => {
     apiEnabled = true;
     useCampaignSummary.mockReturnValue({ summary, isLoading: false });
     useCampaigns.mockReturnValue({ campaigns: [UNKNOWN], isLoading: false });
-    useReadContracts.mockReturnValue({ isLoading: false, ...results(CREATOR, 0n, 0n, 0n, 0n) });
+    useReadContracts.mockImplementation(newCampaigns);
   });
   afterEach(() => void vi.useRealTimers());
 
@@ -400,7 +387,7 @@ describe("waiting for the server to say what a campaign is called", () => {
   it("holds the whole list back the same way, and no longer", () => {
     useApiCampaigns.mockReturnValue({ data: undefined, isLoading: true });
     const { result } = renderHook(() => useAllCampaigns());
-    expect(result.current).toEqual({ campaigns: [], isLoading: true });
+    expect(result.current).toMatchObject({ campaigns: [], isLoading: true });
     act(() => void vi.advanceTimersByTime(2_000));
     expect(result.current).toMatchObject({ campaigns: [{ address: UNKNOWN }], isLoading: false });
   });
@@ -455,7 +442,6 @@ describe("useCampaignView metadata precedence", () => {
     poolTotal: 1_000_000_000n,
     currentCohort: 0n,
     totalShares: 0n,
-    rewardReserves: 0n,
     poolClosed: false,
   };
 
@@ -530,7 +516,6 @@ describe("useCampaignView with details that this browser has not published yet",
     poolTotal: 0n,
     currentCohort: 0n,
     totalShares: 0n,
-    rewardReserves: 0n,
     poolClosed: false,
   };
   const onServer = (change: object = {}) =>
@@ -601,22 +586,20 @@ describe("useCampaignView with details that this browser has not published yet",
 });
 
 /**
- * `rewardReserves` is returned *minus claimed*, so it is only equal to lifetime
- * returned until the first claim. Reading it as "returned" made a campaign that
- * had returned 210 render 0.000001 next to a cohort row still showing 210 — two
- * numbers for one quantity on one page. Lifetime figures come from the indexer;
- * the chain keeps the ones a pending transaction is about to change.
+ * The chain keeps no sum of what was ever returned, only of what nobody has claimed
+ * yet. Read as "returned", that made a campaign that had returned 210 render 0.000001
+ * next to a cohort row still showing 210 — two numbers for one quantity on one page.
+ * Lifetime figures come from the indexer; the chain keeps the ones a pending
+ * transaction is about to change.
  */
 describe("useCampaignView figure sourcing", () => {
-  // Deployed 900 of 1200 deposited; 210 returned and since claimed, so reserves
-  // are down to dust and the pool holds the un-deployed 300.
+  // Deployed 900 of 1200 deposited, so the pool holds the un-deployed 300.
   const claimed = {
     creator: CREATOR,
     token: CREATOR,
     poolTotal: 300_000_000n,
     currentCohort: 1n,
     totalShares: 900_000_000n,
-    rewardReserves: 1n,
     poolClosed: false,
   };
 
@@ -636,7 +619,7 @@ describe("useCampaignView figure sourcing", () => {
     poolClosed: false,
   };
 
-  it("takes lifetime returned from the indexer, not the depleted reserve", () => {
+  it("takes lifetime returned from the indexer", () => {
     useCampaignSummary.mockReturnValue({ summary: claimed, isLoading: false });
     useApiCampaign.mockReturnValue({ data: { campaign: indexed, cohorts: [] } });
 
@@ -645,8 +628,7 @@ describe("useCampaignView figure sourcing", () => {
     expect(result.current.campaign?.totalReturned).toBe(210);
   });
 
-  // believers and createdAt have no on-chain source at all: the fallback invents
-  // 0 and "now", which would silently date every campaign to the current render.
+  // believers and createdAt have no on-chain source at all.
   it("takes believers and creation time from the indexer", () => {
     useCampaignSummary.mockReturnValue({ summary: claimed, isLoading: false });
     useApiCampaign.mockReturnValue({ data: { campaign: indexed, cohorts: [] } });
@@ -673,6 +655,16 @@ describe("useCampaignView figure sourcing", () => {
     expect(result.current.campaign?.poolBalance).toBe(800);
   });
 
+  // "Total deposited 0" beside "Refundable 250": what a first deposit looked like until the next poll.
+  it("never says that less was deposited than is in the pool and at work", () => {
+    useCampaignSummary.mockReturnValue({ summary: { ...claimed, poolTotal: 800_000_000n }, isLoading: false });
+    useApiCampaign.mockReturnValue({ data: { campaign: indexed, cohorts: [] } });
+
+    const { result } = renderHook(() => useCampaignView(UNKNOWN));
+
+    expect(result.current.campaign?.totalDeposited).toBe(1700);
+  });
+
   // Closing is one transaction away on this page, and the indexer may not have seen it yet. A deposit
   // panel that still took money would lead people into a transaction that must fail.
   it("takes a closed pool from the chain before the indexer has seen it", () => {
@@ -690,7 +682,7 @@ describe("useCampaignView figure sourcing", () => {
     const { result } = renderHook(() => useCampaignView(UNKNOWN));
 
     expect(result.current.campaign?.poolBalance).toBe(300);
-    expect(result.current.campaign?.totalReturned).toBe(0.000001);
+    expect(result.current.campaign?.totalReturned).toBeUndefined();
   });
 
   // An RPC hiccup should not blank a page the indexer can already describe.
@@ -704,36 +696,153 @@ describe("useCampaignView figure sourcing", () => {
   });
 });
 
+/**
+ * "Campaign not found" is a statement about the network. With the node and the server both silent nobody has
+ * made it, and somebody with money in the campaign would read that it is gone.
+ */
+describe("useCampaignView without an answer", () => {
+  const view = (address: `0x${string}` = UNKNOWN) => renderHook(() => useCampaignView(address)).result.current;
+
+  it("knows that there is no campaign once the network says so", () => {
+    useCampaignSummary.mockReturnValue({ isMissing: true, isLoading: false });
+
+    expect(view()).toMatchObject({ campaign: undefined, isLoading: false, isError: false });
+  });
+
+  it("does not call it missing when nobody has answered", () => {
+    apiEnabled = true;
+    useCampaignSummary.mockReturnValue({ isMissing: false, isLoading: false });
+    useApiCampaign.mockReturnValue({ data: undefined, isLoading: false });
+
+    expect(view()).toMatchObject({ campaign: undefined, isLoading: false, isError: true });
+  });
+
+  it("waits for the server when the network is silent", () => {
+    apiEnabled = true;
+    useCampaignSummary.mockReturnValue({ isMissing: false, isLoading: false });
+    useApiCampaign.mockReturnValue({ data: undefined, isLoading: true });
+
+    expect(view()).toMatchObject({ isLoading: true, isError: false });
+  });
+
+  it("asks both again", () => {
+    apiEnabled = true;
+    const refetch = vi.fn();
+    const refetchServer = vi.fn();
+    useCampaignSummary.mockReturnValue({ isMissing: false, isLoading: false, refetch });
+    useApiCampaign.mockReturnValue({ data: undefined, isLoading: false, refetch: refetchServer });
+
+    view().retry();
+
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetchServer).toHaveBeenCalledTimes(1);
+  });
+
+  // Nobody can be asked about /campaign/nonsense, and trying again would not help.
+  it("does not offer to try again with something that is no address", () => {
+    useCampaignSummary.mockReturnValue({ isMissing: false, isLoading: false });
+
+    expect(view("nonsense" as `0x${string}`).isError).toBe(false);
+  });
+});
+
+describe("useAllCampaigns without an answer", () => {
+  const list = () => renderHook(() => useAllCampaigns()).result.current;
+
+  it("does not say that there are no campaigns when nobody has answered", () => {
+    apiEnabled = true;
+    useApiCampaigns.mockReturnValue({ data: undefined, isError: true });
+    useCampaigns.mockReturnValue({ campaigns: [], isLoading: false, isError: true });
+
+    expect(list()).toMatchObject({ campaigns: [], isLoading: false, isError: true });
+  });
+
+  it("says that there are none when the network does", () => {
+    expect(list()).toMatchObject({ campaigns: [], isLoading: false, isError: false });
+  });
+
+  it("does not say so about campaigns that exist and could not be read", () => {
+    useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false });
+    useReadContracts.mockReturnValue({ isLoading: false, data: undefined, error: new Error("timeout") });
+
+    expect(list()).toMatchObject({ campaigns: [], isError: true });
+  });
+
+  it("asks everybody again", () => {
+    apiEnabled = true;
+    const [server, factory, reads] = [vi.fn(), vi.fn(), vi.fn()];
+    useApiCampaigns.mockReturnValue({ data: undefined, isError: true, refetch: server });
+    useCampaigns.mockReturnValue({ campaigns: [AURORA], isLoading: false, refetch: factory });
+    useReadContracts.mockReturnValue({ data: undefined, isLoading: false, refetch: reads });
+
+    list().retry();
+
+    for (const refetch of [server, factory, reads]) expect(refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("useCohortsView", () => {
+  interface ChainCohort {
+    shares?: bigint;
+    acc?: bigint;
+    globalAccAtBirth?: bigint;
+    yours?: bigint;
+    /** What pendingRewardOf says about this cohort alone, `accrued` included. */
+    pending?: bigint;
+  }
+
+  /** Each call gets the answer to what it asks, so a figure that lands in the wrong place is seen. */
+  function chain({ globalAcc = 0n, accrued = 0n }, ...cohorts: ChainCohort[]) {
+    useReadContracts.mockImplementation(({ contracts }) => ({
+      isError: false,
+      data: contracts.map(({ functionName, args = [] }: { functionName: string; args?: unknown[] }) => {
+        const [first, second] = args as [unknown, unknown];
+        const of = (id: unknown) => cohorts[Number(id) - 1];
+        switch (functionName) {
+          case "globalAccRay":
+            return globalAcc;
+          case "totalCohortShares":
+            return of(first).shares ?? 0n;
+          case "cohortAccRay":
+            return of(first).acc ?? 0n;
+          case "globalAccAtBirthRay":
+            return of(first).globalAccAtBirth ?? 0n;
+          case "cohortSharesOf":
+            return of(second).yours ?? 0n;
+          case "pendingRewardOf":
+            return (second as bigint[]).length === 0 ? accrued : of((second as bigint[])[0]).pending ?? accrued;
+        }
+      }),
+    }));
+  }
+  const silence = () => useReadContracts.mockReturnValue({ data: undefined, isError: true });
+
+  const view = (count = 1n, user: `0x${string}` | undefined = CREATOR) =>
+    renderHook((props: { count: bigint; user?: `0x${string}` }) => useCohortsView(AURORA, props.user, props.count), {
+      initialProps: { count, user },
+    });
+  const usdc = (n: number) => BigInt(n) * 1_000_000n;
+
   /**
-   * returned = totalShares × (cohortAcc + globalAcc) / RAY, mirroring the
-   * contract's accumulator accounting. The global accumulator covers returns
-   * paid to every cohort at once; the per-cohort one covers targeted returns.
-   * Dropping either term understates what a cohort has been paid.
+   * The global accumulator covers returns paid to every cohort at once; the per-cohort one covers
+   * targeted returns. Dropping either term understates what a cohort has been paid.
    */
   it("computes returns from both accumulators", () => {
     // 1 000 shares, 0.1 USDC per share globally and 0.05 targeted → 150 returned.
-    useReadContracts.mockReturnValue({
-      isLoading: false,
-      ...results(
-        RAY / 10n,               // globalAccRay = 0.1
-        1_000_000_000n,          // totalCohortShares = 1 000
-        RAY / 20n,               // cohortAccRay = 0.05
-        250_000_000n,            // your shares = 250
-        30_000_000n              // your claimable = 30
-      ),
-    });
+    chain({ globalAcc: RAY / 10n }, { shares: usdc(1000), acc: RAY / 20n, yours: usdc(250), pending: usdc(30) });
 
-    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 1n));
+    expect(view().result.current.cohorts).toEqual([
+      expect.objectContaining({ index: 1, totalShares: 1000, returned: 150, yourShares: 250, yourClaimable: 30 }),
+    ]);
+  });
 
-    expect(result.current.cohorts).toHaveLength(1);
-    expect(result.current.cohorts[0]).toMatchObject({
-      index: 1,
-      totalShares: 1000,
-      returned: 150,
-      yourShares: 250,
-      yourClaimable: 30,
-    });
+  // 500 went to all cohorts while there was one. The second one read "1 000 returned" as soon as it was there,
+  // and had got nothing.
+  it("does not count what others got before a cohort was there", () => {
+    const half = RAY / 2n;
+    chain({ globalAcc: half }, { shares: usdc(1000) }, { shares: usdc(2000), globalAccAtBirth: half });
+
+    expect(view(2n).result.current.cohorts?.map((c) => c.returned)).toEqual([500, 0]);
   });
 
   /**
@@ -743,14 +852,7 @@ describe("useCohortsView", () => {
    * in any order, or a subset.
    */
   it("fills formation times from the indexer, by index", () => {
-    useReadContracts.mockReturnValue({
-      isLoading: false,
-      ...results(
-        0n,
-        1_000_000_000n, 0n, 0n, 0n,   // cohort 1
-        2_000_000_000n, 0n, 0n, 0n    // cohort 2
-      ),
-    });
+    chain({}, {}, {}, {});
     useApiCampaign.mockReturnValue({
       data: {
         campaign: undefined,
@@ -761,61 +863,90 @@ describe("useCohortsView", () => {
       },
     });
 
-    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 2n));
-
-    expect(result.current.cohorts.map((c) => c.formedAt)).toEqual([
+    expect(view(3n).result.current.cohorts?.map((c) => c.formedAt)).toEqual([
       "2026-07-10T18:11:10.000Z",
       "2026-07-12T09:00:00.000Z",
+      // fmtDate renders this as "—". An undefined here would print "Invalid Date".
+      "",
     ]);
   });
 
-  // Without the indexer the field stays empty, which fmtDate renders as "—".
-  // An undefined here would reach the formatter and print "Invalid Date".
-  it("leaves formation empty rather than undefined when the indexer is absent", () => {
-    useReadContracts.mockReturnValue({
-      isLoading: false,
-      ...results(0n, 1_000_000_000n, 0n, 0n, 0n),
-    });
-
-    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 1n));
-
-    expect(result.current.cohorts[0].formedAt).toBe("");
-  });
-
-  // Four reads per cohort follow a single leading global read; an off-by-one in
-  // that base offset would attribute cohort 2's supply to cohort 1.
   it("keeps each cohort's reads with its own index", () => {
-    useReadContracts.mockReturnValue({
-      isLoading: false,
-      ...results(
-        0n,
-        1_000_000_000n, 0n, 0n, 0n,   // cohort 1
-        2_000_000_000n, 0n, 0n, 0n    // cohort 2
-      ),
-    });
+    chain({}, { shares: usdc(1000), yours: usdc(1) }, { shares: usdc(2000), yours: usdc(2) });
 
-    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 2n));
-
-    expect(result.current.cohorts.map((c) => [c.index, c.totalShares])).toEqual([
-      [1, 1000],
-      [2, 2000],
+    expect(view(2n).result.current.cohorts?.map((c) => [c.index, c.totalShares, c.yourShares])).toEqual([
+      [1, 1000, 1],
+      [2, 2000, 2],
     ]);
   });
 
-  it("returns no cohorts before the creator has deployed anything", () => {
-    const { result } = renderHook(() => useCohortsView(AURORA, CREATOR, 0n));
+  /**
+   * pendingRewardOf adds what the viewer earned with shares that have since changed hands to whatever
+   * cohorts it is asked about. Asked about one at a time, it says it once for each: a viewer with three
+   * cohorts and 5 USDC of that would be shown 15 USDC that nobody pays out.
+   */
+  it("takes what belongs to no cohort off each of them, and says it once", () => {
+    chain({ accrued: usdc(5) }, { pending: usdc(25) }, {});
 
-    expect(result.current.cohorts).toEqual([]);
+    const { cohorts, accrued } = view(2n).result.current;
+
+    expect(accrued).toBe(5);
+    expect(cohorts?.map((c) => c.yourClaimable)).toEqual([20, 0]);
   });
 
-  it("reports zeroes for a viewer holding no shares", () => {
-    useReadContracts.mockReturnValue({
-      isLoading: false,
-      ...results(0n, 1_000_000_000n, 0n, 0n, 0n),
-    });
+  // 2 200 over 15 000 shares is no whole number per share. The contract cuts it off, and cut off once
+  // more here the round would read "2 199.99 returned" to a creator who has sent 2 200.
+  it("gives back the amount that was returned, although the contract keeps it per share", () => {
+    chain({}, { shares: usdc(15_000), acc: (usdc(2200) * RAY) / usdc(15_000) });
 
+    expect(view().result.current.cohorts?.[0].returned).toBe(2200);
+  });
+
+  it("knows without asking that there are none before the creator has deployed anything", () => {
+    silence();
+
+    expect(view(0n).result.current.cohorts).toEqual([]);
+    expect(useReadContracts).toHaveBeenLastCalledWith(expect.objectContaining({ contracts: [] }));
+  });
+
+  // "No rounds yet" and "Claimable 0" would be statements about somebody's money. Nobody has made them.
+  it("does not take silence for zeroes", () => {
+    silence();
+
+    expect(view().result.current).toMatchObject({ cohorts: undefined, isError: true });
+  });
+
+  /** One cohort more is another question. A window that stands in a row of the others must not close meanwhile. */
+  it("keeps those it knows while a new one is being read", () => {
+    chain({}, { yours: usdc(7) });
+    const { result, rerender } = view();
+
+    silence();
+    rerender({ count: 2n, user: CREATOR });
+
+    expect(result.current.cohorts?.map((c) => c.yourShares)).toEqual([7]);
+  });
+
+  /**
+   * Whoever connects a wallet has often written an order before, and looks at the page meanwhile. The cohorts are the
+   * same for everybody, so they stay. What the viewer before had in them does not.
+   */
+  it("keeps the cohorts when somebody else looks at them, and nothing of what the first one has", () => {
+    chain({ accrued: usdc(1) }, { shares: usdc(1000), yours: usdc(7), pending: usdc(3) });
+    const { result, rerender } = view();
+    expect(result.current).toMatchObject({ cohorts: [{ yourShares: 7, yourClaimable: 2 }], accrued: 1 });
+
+    silence();
+    rerender({ count: 1n, user: UNKNOWN });
+
+    expect(result.current.cohorts?.[0].totalShares).toBe(1000);
+    expect(result.current).toMatchObject({ cohorts: [{ yourShares: undefined, yourClaimable: undefined }], accrued: 0 });
+  });
+
+  it("knows the cohorts without a wallet, and of no shares in them", () => {
+    chain({}, { shares: usdc(1000) });
     const { result } = renderHook(() => useCohortsView(AURORA, undefined, 1n));
 
-    expect(result.current.cohorts[0]).toMatchObject({ yourShares: 0, yourClaimable: 0 });
+    expect(result.current.cohorts).toEqual([expect.objectContaining({ totalShares: 1000, yourShares: undefined })]);
   });
 });

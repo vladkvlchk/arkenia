@@ -26,6 +26,9 @@ export const TOKEN_ADDRESS =
 export const FACTORY_ADDRESS =
   process.env.NEXT_PUBLIC_FACTORY_ADDRESS || "0xeA129C45a04716712824c87Cf69896614fcaF807";
 
+/** Stands in the window that connects a wallet. */
+export const CONNECT_NOTE = "We only see your address and never ask for your seed phrase.";
+
 /** Base's own list of places that give away ETH for its test network. */
 export const TEST_ETH_URL = "https://docs.base.org/get-started/get-funds";
 

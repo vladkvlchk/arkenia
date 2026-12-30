@@ -106,11 +106,12 @@ pool balance or shares), real `createdAt` / cohort `formedAt` (block timestamps)
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/v3/health` | `{ ok, chainId, lastIndexedBlock, coverStorage }` |
-| GET | `/api/v3/campaigns` | `{ campaigns: Campaign[] }` — frontend `Campaign` shape |
+| GET | `/api/v3/campaigns` | `{ campaigns: Campaign[] }` — frontend `Campaign` shape, with `depositedWithin` the last `7`, `30` and `90` days |
 | GET | `/api/v3/campaigns/:address?account=0x…` | `{ campaign, cohorts }`; `account` fills `yourShares`/`yourClaimable` |
 | GET | `/api/v3/campaigns/:address/activity?limit=` | `{ activity: ActivityItem[] }` |
-| GET | `/api/v3/accounts/:address/positions` | refundable / per-cohort shares / claimable per campaign |
-| GET | `/api/v3/accounts/:address/activity?limit=` | account-wide activity |
+| GET | `/api/v3/accounts/:address/positions` | `{ positions, claimed }`: refundable / per-cohort shares / claimable per campaign, and all that was ever claimed |
+| GET | `/api/v3/accounts/:address/orders` | open orders of the account in all campaigns |
+| GET | `/api/v3/accounts/:address/activity?limit=` | account-wide activity, with the shares it bought and sold (`buy`, `sell`) |
 | GET | `/api/v3/campaigns/:address/orders?cohort=` | `{ book: {bids,asks,lastPrice}, orders, trades }` |
 | POST | `/api/v3/campaigns/:address/orders` | submit a signed order (below) |
 | GET | `/api/v3/campaigns/:address/metadata` | stored details, or a name made from the address (`updatedAt` is then 1970) |

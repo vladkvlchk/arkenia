@@ -6,6 +6,7 @@ import type { Config } from "tailwindcss";
  * Color values live as HSL triplets in src/globals.css (light + dark) so both
  * themes share one semantic vocabulary: bg / surface / ink / line / accent /
  * semantic. Components never reference raw palette values — only these names.
+ * Sizes, corners and shadows are those of the UI kit in Figma.
  */
 const config: Config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
@@ -31,10 +32,9 @@ const config: Config = {
         accent: {
           DEFAULT: "hsl(var(--accent) / <alpha-value>)",
           hover: "hsl(var(--accent-hover) / <alpha-value>)",
-          soft: "hsl(var(--accent-soft) / <alpha-value>)",
           on: "hsl(var(--accent-on) / <alpha-value>)",
         },
-        // Money that waits in a pool. Set on the landing only, in home.module.css.
+        // Money that waits in a pool.
         pool: "hsl(var(--pool) / <alpha-value>)",
         success: {
           DEFAULT: "hsl(var(--success) / <alpha-value>)",
@@ -48,18 +48,14 @@ const config: Config = {
           DEFAULT: "hsl(var(--danger) / <alpha-value>)",
           soft: "hsl(var(--danger-soft) / <alpha-value>)",
         },
-        info: {
-          DEFAULT: "hsl(var(--info) / <alpha-value>)",
-          soft: "hsl(var(--info-soft) / <alpha-value>)",
-        },
       },
-      // 8px base radius: precise but approachable.
       borderRadius: {
-        sm: "6px",
+        xs: "4px", // a checkbox
+        sm: "6px", // a part of a switch
         DEFAULT: "8px",
-        md: "8px",
-        lg: "12px",
-        xl: "16px",
+        md: "8px", // a button
+        lg: "12px", // a field
+        xl: "15px", // a card
       },
       borderColor: {
         DEFAULT: "hsl(var(--line) / 1)",
@@ -70,17 +66,19 @@ const config: Config = {
         // No third face: Tailwind's reset would otherwise set <kbd> and <code> in one.
         mono: ["var(--font-sans)", "system-ui", "sans-serif"],
       },
+      // The steps of the kit that Tailwind has no name for. cn() has to know these names too.
       fontSize: {
-        "2xs": ["11px", { lineHeight: "16px" }],
+        title: ["49px", { lineHeight: "53px" }],
+        section: ["33px", { lineHeight: "36px" }],
+        lead: ["24.5px", { lineHeight: "34px" }],
+        heading: ["22px", { lineHeight: "27.5px" }],
+        large: ["21.6px", { lineHeight: "28px" }],
+        tab: ["17px", { lineHeight: "22px" }],
+        meta: ["13px", { lineHeight: "19.5px" }],
       },
-      // Depth is hairline borders + tonal steps + whitespace — NEVER a drop shadow.
-      // Elevated/overlay elements get a 1px hairline ring instead of a glow.
-      // The one exception is the landing: its design has two, and its components set them.
       boxShadow: {
-        xs: "none",
-        sm: "none",
-        md: "none",
-        lg: "0 0 0 1px hsl(var(--line) / 1)",
+        card: "0 8px 16px hsl(var(--shadow-color) / 0.08)",
+        soft: "0 2px 4px hsl(var(--shadow-color) / 0.07)",
       },
       transitionTimingFunction: {
         out: "cubic-bezier(0.16, 1, 0.3, 1)",
@@ -99,6 +97,11 @@ const config: Config = {
           from: { opacity: "0", scale: "0.98", translate: "0 2px" },
           to: { opacity: "1", scale: "1", translate: "0 0" },
         },
+        // One after another, for as long as somebody else has to act.
+        waiting: {
+          "0%, 60%, 100%": { opacity: "0.25" },
+          "30%": { opacity: "1" },
+        },
         "toast-in": {
           from: { opacity: "0", transform: "translateY(8px)" },
           to: { opacity: "1", transform: "translateY(0)" },
@@ -116,6 +119,7 @@ const config: Config = {
         "fade-in": "fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "fade-in-up": "fade-in-up 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "zoom-in": "zoom-in 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        waiting: "waiting 1.2s ease-in-out infinite",
         "toast-in": "toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "toast-out": "toast-out 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards",
         "toast-swipe-out": "toast-swipe-out 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards",

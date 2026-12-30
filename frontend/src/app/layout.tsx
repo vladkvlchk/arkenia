@@ -1,26 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Baskervville, Hanken_Grotesk } from "next/font/google";
+import { Inter, Source_Serif_4 } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { WalletProvider } from "@/shared/lib/mock-wallet";
 import { ToastProvider } from "@/shared/ui";
-import { SiteHeader, SiteFooter, TestnetBanner } from "@/widgets";
-import { SiteFrame } from "./site-frame";
+import { SiteHeader, SiteFooter, TestnetBanner, TestnetChecklist } from "@/widgets";
 import { DetailsSync } from "@/features/details/details-sync";
 import "@/globals.css";
 
-// Serif: wordmark and editorial headlines (h1/h2 via globals.css).
-const baskervville = Baskervville({
-  subsets: ["latin"],
-  weight: "400",
-  variable: "--font-serif",
-});
+// Headlines, the titles of sections and windows (h1/h2 via globals.css).
+const sourceSerif = Source_Serif_4({ subsets: ["latin"], axes: ["opsz"], variable: "--font-serif" });
 
-// Everything else, figures too: its digits are all of one width, so they line up in columns.
-const hanken = Hanken_Grotesk({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
-});
+// Everything else, figures too.
+const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   title: {
@@ -28,13 +19,14 @@ export const metadata: Metadata = {
     template: "%s — Arkenia",
   },
   description:
-    "Pooled angel investing: back a campaign with a fully refundable pool. Deployed capital becomes cohort shares — claim returns or trade them on the premarket.",
+    "Pooled angel investing: back a campaign with a fully refundable pool. Money sent to work becomes round shares. Claim the profit or trade them on the premarket.",
 };
 
+/** The colour of the browser around the page: --bg of globals.css. */
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f6f1" },
-    { media: "(prefers-color-scheme: dark)", color: "#121211" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#272727" },
   ],
 };
 
@@ -43,7 +35,7 @@ const themeInitScript = `(function(){try{var m=localStorage.getItem("arkenia:the
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${baskervville.variable} ${hanken.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${sourceSerif.variable} ${inter.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
@@ -54,10 +46,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <div className="flex min-h-screen flex-col">
                 <TestnetBanner />
                 <DetailsSync />
-                <SiteFrame header={<SiteHeader />} footer={<SiteFooter />}>
-                  {children}
-                </SiteFrame>
+                <SiteHeader />
+                <main className="flex-1">{children}</main>
+                <SiteFooter />
               </div>
+              <TestnetChecklist />
             </ToastProvider>
           </WalletProvider>
         </Providers>

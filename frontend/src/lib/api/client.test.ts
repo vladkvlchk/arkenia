@@ -249,6 +249,24 @@ describe("query parameters", () => {
   });
 });
 
+describe("an account", () => {
+  // It stands beside the positions, and not every server sends it.
+  it("comes with the profit that it has taken out before", async () => {
+    mockFetch({ json: async () => ({ positions: [], claimed: 12.5 }) });
+    await expect(api.accountPositions(ADDRESS)).resolves.toEqual({ positions: [], claimed: 12.5 });
+
+    mockFetch({ json: async () => ({ positions: [] }) });
+    await expect(api.accountPositions(ADDRESS)).resolves.toEqual({ positions: [] });
+  });
+
+  it("has its orders of all campaigns in one list", async () => {
+    const fetchMock = mockFetch({ json: async () => ({ orders: [{ id: "0xorder" }] }) });
+
+    await expect(api.accountOrders(ADDRESS)).resolves.toEqual([{ id: "0xorder" }]);
+    expect(lastRequest(fetchMock).url).toBe(`${API_V3_URL}/accounts/${ADDRESS}/orders`);
+  });
+});
+
 describe("buildDetailsMessage", () => {
   /**
    * The creator personal-signs this exact string and backend-v3 rebuilds it to check the signature.

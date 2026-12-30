@@ -2,6 +2,7 @@ import { parseEventLogs } from "viem";
 import { getPublicClient } from "wagmi/actions";
 import { campaignV4FactoryAbi } from "../abi/campaignV4Factory";
 import { FACTORY_ADDRESS, wagmiConfig } from "../config";
+import { waitForReceipt } from "../tx/confirm";
 import { CreationFailed } from "./machine";
 import type { Address, Hex } from "./types";
 
@@ -13,7 +14,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  */
 export async function findCampaign(txHash: Hex, creator: Address): Promise<Address> {
   let replaced = false;
-  const receipt = await getPublicClient(wagmiConfig).waitForTransactionReceipt({
+  const receipt = await waitForReceipt(getPublicClient(wagmiConfig), {
     hash: txHash,
     // Speeding a transaction up replaces it too, but then it still creates the campaign.
     onReplaced: () => (replaced = true),

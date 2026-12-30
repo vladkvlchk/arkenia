@@ -1,5 +1,6 @@
 /** Creating a campaign together with its details, from the form to the campaign's address. */
 
+import { TransactionUnconfirmed } from "../tx/confirm";
 import { isDeclined } from "../tx/declined";
 import type { DetailsStore } from "./store";
 import { CreationFailed } from "./machine";
@@ -15,11 +16,9 @@ interface Deps {
 const SAVE_FIRST_MS = 1_000;
 
 /** The transaction is out, and the network has not confirmed it for a long time. */
-export class StillMining extends Error {
-  constructor(public readonly txHash: Hex) {
-    super("The network has not confirmed the transaction yet.");
-    this.name = "StillMining";
-  }
+export class StillMining extends TransactionUnconfirmed {
+  name = "StillMining";
+  advice = "The details are safe in this browser, and we will go on as soon as it does.";
 }
 
 export async function createCampaign(

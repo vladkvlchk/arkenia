@@ -122,17 +122,20 @@ export interface ShareState {
  */
 export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close";
 
-export interface ActivityEntry {
+export interface ActivityEntry<Type = ActivityType> {
   /** `${txHash}-${logIndex}` — stable, idempotent id. */
   id: string;
   campaign: Address;
-  type: ActivityType;
+  type: Type;
   actor: Address;
   amount: bigint;
   cohortId?: number;
   txHash: Hex;
   at: Date;
 }
+
+/** What an account did: the above, and the shares that it bought and sold on the premarket, by what was paid. */
+export type AccountActivityEntry = ActivityEntry<ActivityType | "buy" | "sell">;
 
 /** A signed premarket order as submitted to the order store (intent only — never funds). */
 export interface OrderIntent {

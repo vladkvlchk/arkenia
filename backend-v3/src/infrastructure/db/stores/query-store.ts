@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql, type SQL } from "drizzle-orm";
 import type { CampaignQueryStore } from "../../../application/ports.js";
 import type {
   ActivityEntry,
@@ -26,6 +26,8 @@ function rowToActivity(row: ActivityRow): ActivityEntry {
     at: row.at,
   };
 }
+
+const SUM: SQL<bigint> = sql`coalesce(sum(${t.activity.amount}), 0)`.mapWith(BigInt);
 
 export class DrizzleCampaignQueryStore implements CampaignQueryStore {
   constructor(private readonly db: DbHandle) {}
@@ -74,6 +76,23 @@ export class DrizzleCampaignQueryStore implements CampaignQueryStore {
       .orderBy(desc(t.activity.at), desc(t.activity.id))
       .limit(limit);
     return rows.map(rowToActivity);
+  }
+
+  async sumDepositsSince(since: Date): Promise<Map<Address, bigint>> {
+    const rows = await this.db
+      .select({ campaign: t.activity.campaign, total: SUM })
+      .from(t.activity)
+      .where(and(eq(t.activity.type, "deposit"), gte(t.activity.at, since)))
+      .groupBy(t.activity.campaign);
+    return new Map(rows.map((r) => [r.campaign as Address, r.total]));
+  }
+
+  async sumClaimed(account: Address): Promise<bigint> {
+    const rows = await this.db
+      .select({ total: SUM })
+      .from(t.activity)
+      .where(and(eq(t.activity.actor, account.toLowerCase()), eq(t.activity.type, "claim")));
+    return rows[0]?.total ?? 0n;
   }
 
   async listCampaignsForAccount(account: Address): Promise<Address[]> {

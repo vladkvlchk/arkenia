@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { cn } from "@/shared/lib/cn";
-import { Button } from "@/shared/ui";
-import { CampaignTeaser } from "@/entities/campaign";
+import { Button, Container } from "@/shared/ui";
+import { CampaignTeaser, isOpen } from "@/entities/campaign";
 import { useAllCampaigns } from "@/lib/hooks/campaign-data";
-import { HEADING, HomeContainer } from "./home-container";
+import { HEADING } from "./heading";
 
 const GRID = "grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:gap-[62px]";
 
@@ -16,7 +16,7 @@ const GRID = "grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:gap-[62px]
 export function OpenCampaigns() {
   return (
     <section>
-      <HomeContainer className="py-16 lg:pb-32 lg:pt-[122px]">
+      <Container className="py-16 lg:pb-32 lg:pt-[122px]">
         <div className="mb-9 flex items-baseline justify-between gap-4 lg:mb-14">
           <h2 className={HEADING}>Open campaigns</h2>
           <Link
@@ -27,15 +27,14 @@ export function OpenCampaigns() {
           </Link>
         </div>
         <Campaigns />
-      </HomeContainer>
+      </Container>
     </section>
   );
 }
 
 function Campaigns() {
   const { campaigns, isLoading } = useAllCampaigns();
-  // A closed pool takes no deposits, so it is not open whatever its status says.
-  const open = campaigns.filter((c) => c.status === "open" && !c.poolClosed);
+  const open = campaigns.filter(isOpen);
   const shown = (open.length > 0 ? open : campaigns).slice(0, 3);
 
   if (isLoading && campaigns.length === 0) {
@@ -52,7 +51,7 @@ function Campaigns() {
     return (
       <div className="rounded-[14px] border border-dashed border-line-strong p-10 text-center">
         <p className="text-sm text-ink-muted">No open campaigns yet. Be the first to start one.</p>
-        <Button className="mt-4 font-normal" size="sm" asChild>
+        <Button className="mt-4" size="sm" asChild>
           <Link href="/create">Create campaign</Link>
         </Button>
       </div>

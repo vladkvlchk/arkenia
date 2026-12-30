@@ -1,13 +1,11 @@
 /**
- * The mark: an arch of two lines that reads as an A. It is the product in one letter: both lines start on the left,
- * with the creator who raised the money, and come down apart on the right, to the people it is returned to.
- * Drawn for this size, with every stem on whole pixels of a retina screen. A tab has its own: app/icon.svg.
+ * The mark: an Ionic column. Its capital rolls into two volutes over three flutes, a torus and a plinth.
+ * Drawn for this size, with every straight edge on whole pixels of a retina screen. A tab has its own: app/icon.svg.
  */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 50 60" width="25" height="30" fill="currentColor" aria-hidden className={className}>
-      <path d="M0 60V58L5 57V22.4C5 6.2 13.2 0 24.6 0C36.4 0 45 6.2 45 22.4V57L50 58V60H40V22.4C40 9.1 33.4 4 24.4 4C14.9 4 8 9.1 8 22.4V60Z" />
-      <path d="M12 39V22.4C12 12.3 16.9 8.5 23.6 8.5C30.8 8.5 36 12.3 36 22.4V60H31V22.4C31 15.2 27.8 12.5 23.4 12.5C18.5 12.5 15 15.2 15 22.4V36H26V39Z" />
+    <svg viewBox="0 0 62 60" width="31" height="30" fill="currentColor" aria-hidden className={className}>
+      <path d="M12.5,3c-4.14,0 -7.5,3.81 -7.5,8.5c0,3.78 2.62,6.85 5.85,6.85c2.6,0 4.7,-2.33 4.7,-5.2c0,-2.1 -1.37,-3.8 -3.05,-3.8c-0.86,0 -1.62,0.44 -2.01,1.1c0.6,0.39 1,1.07 1,1.84c0,1.22 -0.98,2.2 -2.2,2.2c-1.22,0 -2.2,-0.98 -2.2,-2.2c0,-0.78 0.41,-1.47 1.03,-1.86c0.47,-2.05 2.25,-3.58 4.38,-3.58c3.45,0 6.33,2.22 6.93,5.15h23.13c0.61,-2.93 3.48,-5.15 6.93,-5.15c2.13,0 3.92,1.53 4.38,3.58c0.62,0.39 1.03,1.08 1.03,1.86c0,1.22 -0.98,2.2 -2.2,2.2c-1.22,0 -2.2,-0.98 -2.2,-2.2c0,-0.77 0.4,-1.45 1,-1.84c-0.39,-0.66 -1.15,-1.1 -2.01,-1.1c-1.68,0 -3.05,1.7 -3.05,3.8c0,2.87 2.1,5.2 4.7,5.2c3.23,0 5.85,-3.07 5.85,-6.85c0,-4.69 -3.36,-8.5 -7.5,-8.5zM10.85,21.35c-5.99,0 -10.85,-4.41 -10.85,-9.85c0,-6.35 5.6,-11.5 12.5,-11.5h37c6.9,0 12.5,5.15 12.5,11.5c0,5.44 -4.86,9.85 -10.85,9.85c-4.13,0 -7.59,-2.71 -8.48,-6.35h-2.67v34h2c1.1,0 2,0.9 2,2c0,1.1 -0.9,2 -2,2h-22c-1.1,0 -2,-0.9 -2,-2c0,-1.1 0.9,-2 2,-2h2v-34h-2.67c-0.89,3.64 -4.35,6.35 -8.48,6.35zM36,15h-3v34h3zM29,15h-3v34h3zM13,56h36v4h-36z" />
     </svg>
   );
 }

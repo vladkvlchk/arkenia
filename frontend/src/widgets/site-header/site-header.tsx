@@ -1,24 +1,45 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
-import { ConnectWallet, NetworkPill } from "@/shared/ui";
+import { ConnectWallet, Container, LogoMark } from "@/shared/ui";
+
+const LINKS = [
+  { label: "Campaigns", href: "/campaigns" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "Create campaign", href: "/create" },
+];
 
 export function SiteHeader() {
   const wallet = useWallet();
+  const path = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg">
-      {/* Wraps only where a phone has to show the warning about a wrong network as well. */}
-      <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-baseline gap-2">
-          <span className="font-serif text-[21px] leading-none tracking-tight text-ink">Arkenia</span>
+    <header className="sticky top-0 z-40 bg-bg">
+      <Container className="flex h-16 items-center">
+        <Link href="/" aria-label="Arkenia" className="px-2 py-1.5 text-ink">
+          <LogoMark />
         </Link>
-        <div className="flex shrink-0 items-center gap-2">
-          <NetworkPill optional />
-          <ConnectWallet wallet={wallet} />
-        </div>
-      </div>
+        {/* A phone has no room for these. The footer has them all, and so has the landing. */}
+        <nav aria-label="Main" className="ml-12 flex gap-7 max-md:hidden">
+          {LINKS.map(({ label, href }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={path === href ? "page" : undefined}
+              className={cn(
+                "text-[13px] leading-5 transition-colors duration-150 hover:text-ink",
+                path === href ? "text-ink" : "text-ink-muted"
+              )}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <ConnectWallet wallet={wallet} className="ml-auto" />
+      </Container>
     </header>
   );
 }

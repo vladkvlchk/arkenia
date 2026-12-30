@@ -1,7 +1,7 @@
 "use client";
 
-import { CircleAlert, Info } from "lucide-react";
 import { Button } from "@/shared/ui";
+import { Info, Warning } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/cn";
 import { API_ENABLED } from "@/shared/config";
 import type { Campaign } from "@/entities/campaign";
@@ -11,7 +11,7 @@ import { describe } from "./status";
 import { useSignDetails } from "./use-sign-details";
 
 interface DetailsStatusProps {
-  campaign: Campaign;
+  campaign: Pick<Campaign, "address" | "creator">;
   stored?: { issuedAt?: string };
   isCreator: boolean;
   isUnnamed: boolean;
@@ -55,7 +55,7 @@ export function DetailsStatus({ campaign, stored, isCreator, isUnnamed, onEdit }
         </Button>
       )}
       {status.action && (
-        <Button size="sm" variant="ghost" onClick={() => discardDetails(pending.id)}>
+        <Button size="sm" variant="text" onClick={() => discardDetails(pending.id)}>
           Discard
         </Button>
       )}
@@ -71,22 +71,16 @@ interface StripProps {
 }
 
 function Strip({ tone, title, text, children }: StripProps) {
-  const Icon = tone === "info" ? Info : CircleAlert;
+  const Icon = tone === "info" ? Info : Warning;
   return (
-    <div
-      role="status"
-      className={cn(
-        "mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md border px-4 py-3 text-[13px] leading-5",
-        tone === "info" ? "border-info/25 bg-info-soft text-info" : "border-warning/25 bg-warning-soft text-warning"
-      )}
-    >
-      <div className="flex min-w-0 flex-1 basis-64 items-start gap-2.5">
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <p>
-          <span className="font-medium">{title}</span> {text}
+    <div role="status" className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface px-5 py-4">
+      <div className="flex min-w-0 flex-1 basis-64 gap-3">
+        <Icon className={cn("mt-0.5", tone === "info" ? "text-ink-subtle" : "text-warning")} />
+        <p className="text-sm leading-5 text-ink-subtle">
+          <span className="text-ink">{title}</span> {text}
         </p>
       </div>
-      {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+      {children && <div className="flex shrink-0 items-center gap-2 max-sm:pl-7">{children}</div>}
     </div>
   );
 }

@@ -5,7 +5,7 @@
 
 import { ChainSync } from "../application/chain-sync.js";
 import { CoverUploads, GetDetailsHistory, GetMetadata, PutCover, PutMetadata } from "../application/metadata.js";
-import { GetOrderBook, SubmitOrder } from "../application/orders.js";
+import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../application/orders.js";
 import { Queries } from "../application/queries.js";
 import type { Logger } from "../application/ports.js";
 import { loadConfig, type AppConfig } from "../infrastructure/config.js";
@@ -41,9 +41,10 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
   const fileStore = config.r2 ? new R2FileStore(config.r2) : new DisabledFileStore();
   const coverUploads = new CoverUploads(fileStore, config.maxCoverBytes);
 
-  const queries = new Queries(queryStore, metadataStore, config.chainId);
+  const queries = new Queries(queryStore, metadataStore, orderStore, config.chainId);
   const submitOrder = new SubmitOrder(queryStore, orderStore, orderVerifier);
   const getOrderBook = new GetOrderBook(queryStore, orderStore);
+  const getAccountOrders = new GetAccountOrders(orderStore);
   const putMetadata = new PutMetadata(
     queryStore,
     registry,
@@ -62,6 +63,7 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
       queries,
       submitOrder,
       getOrderBook,
+      getAccountOrders,
       putMetadata,
       putCover,
       getMetadata,

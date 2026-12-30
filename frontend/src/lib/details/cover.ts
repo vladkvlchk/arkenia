@@ -27,7 +27,7 @@ export async function readCover(file: File): Promise<CoverImage> {
   if (!type) {
     throw new CoverRefused("Image type not supported", "Please pick a PNG, JPEG or WebP image.");
   }
-  return { kind: "set", type, bytes, digest: sha256(new Uint8Array(bytes)).slice(2) };
+  return { kind: "set", type, bytes, digest: sha256(new Uint8Array(bytes)).slice(2), fileName: file.name };
 }
 
 /** The real type, from the first bytes: a file name can say anything. */

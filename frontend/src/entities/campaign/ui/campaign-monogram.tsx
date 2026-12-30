@@ -6,22 +6,21 @@ import { cn } from "@/shared/lib/cn";
 interface CampaignMonogramProps {
   name: string;
   coverUrl?: string;
-  size?: "sm" | "md" | "lg";
+  /** "sm" for a row of a table, "lg" for the head of a page. */
+  size?: "sm" | "lg";
   className?: string;
 }
 
-const sizes = {
-  sm: "h-8 w-8 text-2xs",
-  md: "h-10 w-10 text-xs",
-  lg: "h-14 w-14 text-sm",
+const SIZES = {
+  sm: "h-8 w-8 rounded-md text-xs",
+  lg: "h-14 w-14 rounded-lg text-large sm:h-[77px] sm:w-[77px]",
 } as const;
 
 /**
- * Deterministic initials tile shown until a campaign uploads a cover — or when
- * the cover fails to load (broken/missing URL). No stock imagery, no generated
- * art — honest placeholder.
+ * The cover of a campaign as a small square. Deterministic initials stand in for it until there is
+ * one, or when it fails to load (broken/missing URL). No stock imagery, no generated art: an honest placeholder.
  */
-export function CampaignMonogram({ name, coverUrl, size = "md", className }: CampaignMonogramProps) {
+export function CampaignMonogram({ name, coverUrl, size = "sm", className }: CampaignMonogramProps) {
   // Track the URL that failed so a later coverUrl change re-attempts the image.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
@@ -36,13 +35,13 @@ export function CampaignMonogram({ name, coverUrl, size = "md", className }: Cam
     .toUpperCase();
 
   if (coverUrl && failedSrc !== coverUrl) {
-    // eslint-disable-next-line @next/next/no-img-element
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={coverUrl}
         alt=""
         onError={() => setFailedSrc(coverUrl)}
-        className={cn("shrink-0 rounded-md border border-line object-cover", sizes[size], className)}
+        className={cn("shrink-0 object-cover grayscale", SIZES[size], className)}
       />
     );
   }
@@ -50,11 +49,7 @@ export function CampaignMonogram({ name, coverUrl, size = "md", className }: Cam
   return (
     <div
       aria-hidden
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 font-medium text-ink-subtle",
-        sizes[size],
-        className
-      )}
+      className={cn("flex shrink-0 items-center justify-center bg-line text-ink-subtle", SIZES[size], className)}
     >
       {initials}
     </div>

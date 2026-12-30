@@ -5,7 +5,7 @@ export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivEl
   return (
     <div
       aria-hidden
-      className={cn("animate-pulse rounded-md bg-ink/[0.07] dark:bg-ink/[0.09]", className)}
+      className={cn("animate-pulse rounded-lg bg-ink/[0.07] dark:bg-ink/[0.09]", className)}
       {...props}
     />
   );

@@ -8,7 +8,7 @@ import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { ZodError } from "zod";
-import type { GetOrderBook, SubmitOrder } from "../../application/orders.js";
+import type { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../application/orders.js";
 import type { GetDetailsHistory, GetMetadata, PutCover, PutMetadata } from "../../application/metadata.js";
 import type { Queries } from "../../application/queries.js";
 import type { Logger } from "../../application/ports.js";
@@ -23,6 +23,7 @@ export interface HttpDeps {
   queries: Queries;
   submitOrder: SubmitOrder;
   getOrderBook: GetOrderBook;
+  getAccountOrders: GetAccountOrders;
   putMetadata: PutMetadata;
   putCover: PutCover;
   getMetadata: GetMetadata;

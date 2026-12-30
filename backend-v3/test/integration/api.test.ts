@@ -16,7 +16,7 @@ import {
   PutCover,
   PutMetadata,
 } from "../../src/application/metadata.js";
-import { GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
+import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
 import { Queries } from "../../src/application/queries.js";
 import { RAY } from "../../src/domain/constants.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
@@ -98,9 +98,10 @@ describe("HTTP API", () => {
     );
 
     app = buildServer({
-      queries: new Queries(queryStore, metadataStore, CHAIN_ID),
+      queries: new Queries(queryStore, metadataStore, orderStore, CHAIN_ID),
       submitOrder: new SubmitOrder(queryStore, orderStore, verifier),
       getOrderBook: new GetOrderBook(queryStore, orderStore),
+      getAccountOrders: new GetAccountOrders(orderStore),
       putMetadata: new PutMetadata(
         queryStore,
         { creatorOf: async () => null },
@@ -148,6 +149,7 @@ describe("HTTP API", () => {
     expect(c).not.toHaveProperty("angel");
     expect(c.poolClosed).toBe(true); // closing is its own flag: the status stays cohort-based
     expect(c.name).toMatch(/^Campaign 0x/); // metadata fallback
+    expect(c.depositedWithin).toEqual({ 7: 0, 30: 0, 90: 0 }); // the script happens in June 2025
   });
 
   it("GET /campaigns/:address serves settle-aware viewer columns", async () => {
@@ -169,7 +171,8 @@ describe("HTTP API", () => {
 
   it("GET /accounts/:address/positions computes refundable + claimable", async () => {
     const res = await app.inject({ method: "GET", url: `/api/v3/accounts/${B}/positions` });
-    const { positions } = res.json();
+    const { positions, claimed } = res.json();
+    expect(claimed).toBe(0);
     expect(positions).toHaveLength(1);
     expect(positions[0].refundable).toBe(2700); // 3000 − 300 converted
     expect(positions[0].totalClaimable).toBe(30);
@@ -239,6 +242,16 @@ describe("HTTP API", () => {
       expect(body.book.bids).toEqual([]);
       expect(body.orders).toHaveLength(1);
       expect(body.orders[0].fill.order.usdcAmount).toBe("120000000");
+    });
+
+    it("serves the maker what they have on offer, whichever campaign it is in", async () => {
+      const ordersOf = async (account: string) =>
+        (await app.inject({ method: "GET", url: `/api/v3/accounts/${account}/orders` })).json().orders;
+
+      expect(await ordersOf(maker.address)).toMatchObject([
+        { campaignAddress: CAMPAIGN, cohortIndex: 1, side: "ask", price: 1.2, remaining: 100, status: "open" },
+      ]);
+      expect(await ordersOf(A)).toEqual([]);
     });
 
     it("rejects duplicates, foreign signatures, expiry and unknown cohorts", async () => {

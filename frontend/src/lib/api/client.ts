@@ -9,7 +9,7 @@ import type { Campaign, Cohort, ActivityItem } from "@/entities/campaign";
 
 type Addr = `0x${string}`;
 
-/** GET /accounts/:address/positions row — profile-only, not a presentational entity. */
+/** What an account has in one campaign. Profile-only, not a presentational entity. */
 export interface AccountPosition {
   campaignAddress: Addr;
   campaignName: string;
@@ -18,6 +18,13 @@ export interface AccountPosition {
   accrued: number;
   totalClaimable: number;
   cohorts: { index: number; shares: number; claimable: number }[];
+}
+
+/** GET /accounts/:address/positions */
+export interface AccountPositions {
+  positions: AccountPosition[];
+  /** All the profit the account has ever taken out. A server that is not up to date does not say. */
+  claimed?: number;
 }
 
 /** The signed order struct a taker feeds verbatim to CampaignV4.fillOrder. */
@@ -211,10 +218,10 @@ export const api = {
     request<{ activity: ApiActivityItem[] }>(
       `/campaigns/${address}/activity?limit=${limit}`
     ).then((r) => r.activity),
-  accountPositions: (address: Addr) =>
-    request<{ positions: AccountPosition[] }>(`/accounts/${address}/positions`).then(
-      (r) => r.positions
-    ),
+  accountPositions: (address: Addr) => request<AccountPositions>(`/accounts/${address}/positions`),
+  /** The live ones that it has placed, in all campaigns. */
+  accountOrders: (address: Addr) =>
+    request<{ orders: ApiOrder[] }>(`/accounts/${address}/orders`).then((r) => r.orders),
   accountActivity: (address: Addr, limit = 50) =>
     request<{ activity: ApiActivityItem[] }>(
       `/accounts/${address}/activity?limit=${limit}`

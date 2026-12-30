@@ -13,10 +13,20 @@ export function registerAccountRoutes(app: FastifyInstance, deps: HttpDeps, dto:
     async (req, reply) => {
       const address = addressParam(req.params.address, reply);
       if (!address) return;
-      const positions = await deps.queries.accountPositions(address);
-      return { positions: positions.map(dto.position) };
+      const [positions, claimed] = await Promise.all([
+        deps.queries.accountPositions(address),
+        deps.queries.accountClaimed(address),
+      ]);
+      return { positions: positions.map(dto.position), claimed: dto.amount(claimed) };
     }
   );
+
+  app.get<{ Params: { address: string } }>("/api/v3/accounts/:address/orders", async (req, reply) => {
+    const address = addressParam(req.params.address, reply);
+    if (!address) return;
+    const orders = await deps.getAccountOrders.execute(address);
+    return { orders: orders.map(dto.order) };
+  });
 
   app.get<{ Params: { address: string }; Querystring: Record<string, string> }>(
     "/api/v3/accounts/:address/activity",

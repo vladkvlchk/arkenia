@@ -1,10 +1,11 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import type { OrderStore } from "../../../application/ports.js";
 import type { Address, Hex, StoredOrder, TradeEntry } from "../../../domain/types.js";
 import type { DbHandle } from "../client.js";
 import * as t from "../schema.js";
 
 type OrderRow = typeof t.orders.$inferSelect;
+type TradeRow = typeof t.trades.$inferSelect;
 
 export function rowToOrder(row: OrderRow): StoredOrder {
   return {
@@ -21,6 +22,17 @@ export function rowToOrder(row: OrderRow): StoredOrder {
     status: row.status as StoredOrder["status"],
     filledShares: row.filledShares,
     createdAt: row.createdAt,
+  };
+}
+
+function rowToTrade(row: TradeRow): TradeEntry {
+  return {
+    ...row,
+    campaign: row.campaign as Address,
+    orderHash: row.orderHash as Hex,
+    maker: row.maker as Address,
+    taker: row.taker as Address,
+    txHash: row.txHash as Hex,
   };
 }
 
@@ -67,6 +79,15 @@ export class DrizzleOrderStore implements OrderStore {
     return rows.map(rowToOrder);
   }
 
+  async listOpenOrdersOf(maker: Address): Promise<StoredOrder[]> {
+    const rows = await this.db
+      .select()
+      .from(t.orders)
+      .where(and(eq(t.orders.maker, maker), eq(t.orders.status, "open")))
+      .orderBy(desc(t.orders.createdAt));
+    return rows.map(rowToOrder);
+  }
+
   async listOpenNonces(campaign: Address, maker: Address): Promise<bigint[]> {
     const rows = await this.db
       .select({ nonce: t.orders.nonce })
@@ -96,13 +117,16 @@ export class DrizzleOrderStore implements OrderStore {
       .where(where)
       .orderBy(desc(t.trades.at))
       .limit(limit);
-    return rows.map((r) => ({
-      ...r,
-      campaign: r.campaign as Address,
-      orderHash: r.orderHash as Hex,
-      maker: r.maker as Address,
-      taker: r.taker as Address,
-      txHash: r.txHash as Hex,
-    }));
+    return rows.map(rowToTrade);
+  }
+
+  async listTradesOf(account: Address, limit: number): Promise<TradeEntry[]> {
+    const rows = await this.db
+      .select()
+      .from(t.trades)
+      .where(or(eq(t.trades.maker, account), eq(t.trades.taker, account)))
+      .orderBy(desc(t.trades.at))
+      .limit(limit);
+    return rows.map(rowToTrade);
   }
 }

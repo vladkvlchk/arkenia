@@ -21,7 +21,7 @@ import {
   PutMetadata,
   VERSIONS_PER_DAY,
 } from "../../src/application/metadata.js";
-import { GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
+import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
 import type { FileStore } from "../../src/application/ports.js";
 import { Queries } from "../../src/application/queries.js";
 import type { Address } from "../../src/domain/types.js";
@@ -102,9 +102,10 @@ describe("campaign details", () => {
       chainDown ? Promise.reject(new Error("rpc timeout")) : Promise.resolve(value);
 
     app = buildServer({
-      queries: new Queries(campaigns, metadata, CHAIN_ID),
+      queries: new Queries(campaigns, metadata, orders, CHAIN_ID),
       submitOrder: new SubmitOrder(campaigns, orders, new ViemOrderSignatureVerifier(CHAIN_ID)),
       getOrderBook: new GetOrderBook(campaigns, orders),
+      getAccountOrders: new GetAccountOrders(orders),
       putMetadata: new PutMetadata(
         campaigns,
         { creatorOf: (campaign) => answer(onchain.get(campaign) ?? null) },
