@@ -26,6 +26,7 @@ const COLUMNS: { title: string; links: { label: string; href: string; external?:
   {
     title: "Resources",
     links: [
+      ...(IS_TESTNET ? [{ label: "Get test USDC", href: "/faucet" }] : []),
       { label: "Contracts", href: explorerAddressUrl(FACTORY_ADDRESS), external: true },
       IS_TESTNET
         ? { label: "Mainnet", href: "https://arkenia.xyz", external: true }

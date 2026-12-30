@@ -50,6 +50,20 @@ describe("the header and the footer of the site", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it.each([
+    { network: "the testnet", chain: "84532", offered: ["/faucet"] },
+    { network: "the real network", chain: "8453", offered: [] },
+  ])("offer test money on every page of the testnet, and nowhere else ($network)", async ({ chain, offered }) => {
+    vi.stubEnv("NEXT_PUBLIC_CHAIN_ID", chain);
+    vi.resetModules();
+    const { SiteFooter } = await import("./site-footer/site-footer");
+    render(<SiteFooter />);
+
+    const links = screen.queryAllByRole("link", { name: "Get test USDC" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(offered);
+    vi.unstubAllEnvs();
+  });
+
   it("say on which page somebody is", () => {
     usePathname.mockReturnValueOnce("/campaigns");
     render(<SiteHeader />);
