@@ -3,7 +3,7 @@ import { Inter, Source_Serif_4 } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { WalletProvider } from "@/shared/lib/mock-wallet";
 import { ToastProvider } from "@/shared/ui";
-import { SiteHeader, SiteFooter, TestnetBanner, TestnetChecklist } from "@/widgets";
+import { SiteHeader, SiteFooter, TestnetChecklist } from "@/widgets";
 import { DetailsSync } from "@/features/details/details-sync";
 import "@/globals.css";
 
@@ -44,7 +44,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <WalletProvider>
             <ToastProvider>
               <div className="flex min-h-screen flex-col">
-                <TestnetBanner />
                 <DetailsSync />
                 <SiteHeader />
                 <main className="flex-1">{children}</main>
