@@ -15,7 +15,7 @@ Back angel campaigns in USDC — deposits stay refundable until deployed, deploy
 
 </div>
 
-![Arkenia landing page: the headline "Pooled angel investing, refundable until deployed" beside a chart of dots that shows where the money of a pool is. Grey dots wait in the pool, black ones are at work, hollow ones have been returned](.github/assets/hero.png)
+![Arkenia landing page: a viaduct that its architect is still drawing and painting, with the name of the site behind it. Under it the headline "Pooled angel investing, refundable until deployed" beside a chart of dots that shows where the money of a pool is. Pale blue dots wait in the pool, deep blue ones are at work, ochre ones have been returned](.github/assets/hero.webp)
 
 ---
 
@@ -45,7 +45,7 @@ Things in here worth a closer look if you're reviewing the engineering:
 - **Gasless, custody-free off-chain writes** — campaign metadata and premarket orders are authenticated by **EIP-191 / EIP-712 signatures**, verified server-side (`recover(sig) == author`, creator-gated where needed). No gas, no accounts, no keys.
 - **API-first with an on-chain fallback** — the UI renders from the indexer, but degrades to **direct chain reads** when the backend is unavailable, so the core app never hard-fails.
 - **One codebase, two contours (12-factor)** — mainnet and testnet are the *same build* selected purely by env; `NEXT_PUBLIC_CHAIN_ID` flips the token, explorer, faucet, and disclosure across the whole app.
-- **A restrained design system** — monochrome, editorial: semantic HSL tokens, light/dark, depth from hairlines + tonal steps (never shadows), one serif for headings and one sans for everything else.
+- **A design system with a palette of its own** — the paints of a fresco (azurite, pink plaster, sinopia, ochre) as semantic HSL tokens for day and night, and a test that keeps every text at WCAG AA contrast; one serif for headings and one sans for everything else.
 - **Green-CI merge gate** — three parallel jobs (Hardhat, `next build`, hermetic PGlite backend tests) gate every merge to `main`.
 
 ---
