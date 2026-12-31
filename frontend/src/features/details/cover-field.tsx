@@ -2,6 +2,7 @@
 
 import { inputClasses } from "@/shared/ui";
 import { cn } from "@/shared/lib/cn";
+import { CoverPhoto } from "@/entities/campaign";
 import { coverUrl, type CoverChange } from "@/lib/details";
 import { useCoverFile } from "./use-cover-file";
 
@@ -23,8 +24,7 @@ export function CoverField({ value, onChange, current }: CoverFieldProps) {
     <div className={cn(inputClasses, "relative flex h-12 items-center gap-4")}>
       {shown ? (
         <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shown} alt="Cover preview" className="h-6 w-6 shrink-0 object-cover grayscale" />
+          <CoverPhoto src={shown} alt="Cover preview" className="h-6 w-6" />
           <span className="min-w-0 flex-1 truncate">{name}</span>
           <button type="button" aria-label="Remove cover image" className={action} onClick={() => onChange({ kind: "none" })}>
             Remove

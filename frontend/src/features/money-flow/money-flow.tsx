@@ -130,7 +130,7 @@ function Plot({ flow, width, step }: { flow: Flow; width: number; step: number }
         aria-hidden
         width={width}
         height={HEIGHT}
-        className="block fill-ink"
+        className="block fill-work"
         onPointerDown={() => setPointed(undefined)}
         onPointerLeave={(e) => e.pointerType !== "touch" && setPointed(undefined)}
       >
@@ -141,8 +141,8 @@ function Plot({ flow, width, step }: { flow: Flow; width: number; step: number }
               <path
                 key={key}
                 d={shape(r, column * step + NODE, (column + 1) * step)}
-                fillOpacity={pointed?.key === key ? r.tone + 0.1 : r.tone}
-                className="transition-[fill-opacity] duration-150"
+                fillOpacity={pointed?.key === key ? r.tone + 0.3 : r.tone}
+                className="fill-pool transition-[fill-opacity] duration-150"
                 {...onPointer(key, r)}
               />
             );
@@ -195,7 +195,7 @@ function Legend({ rounds, refundable }: ChartProps) {
       {rounds.map(({ label, tone }) => (
         <Key key={label} label={label} tone={tone} />
       ))}
-      {refundable > 0 && <Key label="Refundable" className="bg-ink/20" />}
+      {refundable > 0 && <Key label="Refundable" className="bg-work/20" />}
     </ul>
   );
 }
@@ -203,7 +203,7 @@ function Legend({ rounds, refundable }: ChartProps) {
 function Key({ label, tone, className }: { label: string; tone?: number; className?: string }) {
   return (
     <li className="flex items-center gap-1.5">
-      <span className={cn("h-2.5 w-2.5 rounded-[2px]", className ?? "bg-ink")} style={{ opacity: tone }} />
+      <span className={cn("h-2.5 w-2.5 rounded-[2px]", className ?? "bg-work")} style={{ opacity: tone }} />
       {label}
     </li>
   );

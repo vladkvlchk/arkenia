@@ -22,11 +22,11 @@ export const metadata: Metadata = {
     "Pooled angel investing: back a campaign with a fully refundable pool. Money sent to work becomes round shares. Claim the profit or trade them on the premarket.",
 };
 
-/** The colour of the browser around the page: --bg of globals.css. */
+/** The colour of the browser around the page: --wash of globals.css, the sky that every page but the landing begins with. */
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f2f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#272727" },
+    { media: "(prefers-color-scheme: light)", color: "#bedbe9" },
+    { media: "(prefers-color-scheme: dark)", color: "#193449" },
   ],
 };
 
@@ -43,7 +43,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           <WalletProvider>
             <ToastProvider>
-              <div className="flex min-h-screen flex-col">
+              {/* Isolated, because the sky of the header lies behind everything else in here. */}
+              <div className="isolate flex min-h-screen flex-col">
                 <DetailsSync />
                 <SiteHeader />
                 <main className="flex-1">{children}</main>

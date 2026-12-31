@@ -31,6 +31,7 @@ export function drawViaduct() {
     // A phone looks closer. There is less of the bridge on it, and the name has to stand behind that.
     names: { phone: drawName(0.57, chance), screen: drawName(0.9, chance) },
     body: toPath([body(), ...bays.filter(hasRefuge).map((bay) => refugeAt(bay * BAY))]),
+    paints: paint(),
     bridge: penned([
       ...bays.map(setOut),
       ...bays.map(parapet),
@@ -70,6 +71,41 @@ function body(): Point[] {
   const { width, height } = PAPER;
   return [...level(-BAY, SET_OUT * BAY, PARAPET.top), VANISHING, [width, VANISHING[1]], [width, height], [at(-BAY, 0)[0], height]];
 }
+
+/**
+ * What the brush fills, as far as the ink goes: the stone in the shade, what is seen through the arches, and the stone
+ * in the light. Whatever is painted too far lies under the next paint.
+ */
+function paint() {
+  const bays = range(-1, INKED).map(measure);
+  const end = INKED * BAY;
+  const ground: Point[] = [];
+  for (let along = MARKED * BAY; along >= -BAY; along -= 5) ground.push(at(along, groundAt(along), -PIER.out));
+  const openings = bays.map(({ opening }) => opening);
+  return {
+    vault: toPath(openings),
+    beyond: toPath(bays.map(throughArch)),
+    // The holes in it are the openings.
+    stone: toPath([
+      [...level(-BAY, end, PARAPET.top), ...upright(end + PIER.half).reverse(), ...ground.filter(([x]) => x < at(end, 0)[0])],
+      ...openings,
+    ]),
+    refuges: toPath(range(-1, INKED + 1).filter(hasRefuge).map((bay) => refugeAt(bay * BAY))),
+    land: toPath([[...ground, [ground[ground.length - 1][0], PAPER.height], [PAPER.width, PAPER.height], VANISHING]]),
+  };
+}
+
+/** What one sees of the land behind the bridge: the part of an arch where its back does not stand in the way. */
+function throughArch({ near, middle, far, opening }: ReturnType<typeof measure>): Point[] {
+  const behind = DEPTH + PIER.out;
+  // Down to below the paper, because the ground between the front and the back is seen as well.
+  const side = (along: number): Point[] => [at(along, -100, behind), at(along, 0, behind)];
+  const back = [...side(near), ...arc(middle, RADIUS, DEPTH), ...side(far).reverse()];
+  return [...cut(opening, "inside", [back]).flat(), ...cut(back, "inside", [opening]).flat()];
+}
+
+/** Where the paint gets thin, and where there is no more of it. */
+export const PAINTED = { from: at(9 * BAY, 0)[0], to: at((INKED + 0.4) * BAY, 0)[0] };
 
 /** First everything that the ink will follow. It stays under the ink. */
 function setOut(bay: number): Strokes {
@@ -183,6 +219,7 @@ function measure(bay: number) {
   return {
     axis,
     middle,
+    near,
     far,
     face,
     opening: [...upright(near), ...face, ...upright(far).reverse()],

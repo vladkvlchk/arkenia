@@ -1,9 +1,9 @@
 /**
- * How the landing marks where money is. No colour tells it: what waits is grey, what works is in full
- * ink, and what came back is hollow, as in the ledgers on the campaign cards.
+ * How the landing marks where money is: what waits is faint, what works is in full colour, and what came back
+ * is ochre in a ring. Blue and ochre stay apart for people who do not tell red from green.
  */
 export const MARK = {
   waiting: "bg-pool",
-  working: "bg-ink",
-  returned: "ring-[1.25px] ring-inset ring-ink",
+  working: "bg-work",
+  returned: "bg-returned ring-[1.25px] ring-inset ring-work",
 };

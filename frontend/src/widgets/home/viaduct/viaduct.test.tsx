@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { at, BAY, groundAt, PARAPET, SKYLINE, VANISHING } from "./bridge";
-import { drawChain, drawViaduct, PAPER } from "./drawing";
+import { drawChain, drawViaduct, PAINTED, PAPER } from "./drawing";
 import { LETTERS } from "./letters";
 import { drawBlocks, drawName } from "./name";
 import { between, contains, fromPath, type Point, type Stroke } from "./strokes";
@@ -53,11 +53,12 @@ describe("the bridge in perspective", () => {
 });
 
 describe("the drawing", () => {
-  const { names, body, bridge } = drawViaduct();
+  const { names, body, paints, bridge } = drawViaduct();
 
-  it("has lines for every pen, and no broken ones", () => {
+  it("has lines for every pen and shapes for every paint, and no broken ones", () => {
     const paths = [
       body,
+      ...Object.values(paints),
       ...Object.values(names).flatMap(linesOf),
       ...[bridge, drawChain(-1, 13).lines].flatMap((lines) => Object.values(lines)),
     ];
@@ -72,7 +73,37 @@ describe("the drawing", () => {
   });
 
   it("comes out the same every time", () => {
-    expect(drawViaduct()).toEqual({ names, body, bridge });
+    expect(drawViaduct()).toEqual({ names, body, paints, bridge });
+  });
+});
+
+describe("the paints", () => {
+  const { paints } = drawViaduct();
+  const [vault, beyond, stone] = [paints.vault, paints.beyond, paints.stone].map(fromPath);
+
+  it("leave the arches open in the stone", () => {
+    for (const bay of [0, 4, 9, 13]) {
+      const middle = (bay + 0.5) * BAY;
+      expect(contains(stone, at(middle, PARAPET.bottom))).toBe(true);
+      expect(contains(stone, at(middle, 0))).toBe(false);
+      expect(contains(vault, at(middle, 0))).toBe(true);
+    }
+  });
+
+  it("show the land through the arches, but not in most of an arch, because the bridge is deep", () => {
+    const paper = Array.from({ length: 240 * 40 }, (_, i): Point => [(i % 240) * 8 + 0.3, Math.floor(i / 240) * 8 + 0.3]);
+    const [open, seen] = [vault, beyond].map((outlines) => paper.filter((point) => contains(outlines, point)));
+
+    expect(seen.filter((point) => !contains(vault, point))).toEqual([]);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.length).toBeLessThan(open.length / 2);
+  });
+
+  it("are nearly dry where the stone ends, so that nobody sees an edge", () => {
+    const left = (PAINTED.to - endOf(stone)) / (PAINTED.to - PAINTED.from);
+
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeLessThan(0.1);
   });
 });
 
@@ -152,6 +183,18 @@ describe("Viaduct", () => {
     }
   });
 
+  // Each paint goes a little too far, and the next one covers that. The lines are drawn over all of them.
+  it("paints from the back to the front, and under the lines", () => {
+    const { container } = render(<Viaduct />);
+    const { paints, bridge } = drawViaduct();
+    const drawn = [...container.querySelectorAll("path")].map((path) => path.getAttribute("d"));
+    const order = [paints.vault, paints.beyond, paints.stone, paints.refuges, paints.land, bridge.near];
+    const places = order.map((shape) => drawn.lastIndexOf(shape!));
+
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+
   it("washes the letters last, because the lines at their sides end under them", () => {
     const { container } = render(<Viaduct />);
     const drawn = [...container.querySelectorAll("path")].map((path) => path.getAttribute("d"));
@@ -164,7 +207,7 @@ describe("Viaduct", () => {
 
   it("has a wash for each name, because one of the two is always hidden and lends nothing", () => {
     const { container } = render(<Viaduct />);
-    const washed = [...container.querySelectorAll("path[fill]")];
+    const washed = [...container.querySelectorAll("path[stroke]")];
 
     expect(washed.map((letters) => letters.getAttribute("d"))).toEqual(
       Object.values(drawViaduct().names).map(({ front }) => front),
@@ -181,12 +224,13 @@ describe("Viaduct", () => {
     const lines = [...container.querySelectorAll("path:not([fill])")];
     // Not from the document: jsdom drops the colours that it does not know.
     const markup = renderToStaticMarkup(<Viaduct />);
-    const washes = markup.match(/stop-color:[^;"]+/g)!;
+    const stops = markup.match(/stop-color:[^;"]+/g)!;
 
     expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) expect(line).toHaveClass(/^(stroke-ink|fill-bg)/);
-    expect(washes).toHaveLength(4);
-    for (const wash of washes) expect(wash).toMatch(/color-mix\(in srgb, hsl\(var\(--ink\)\) \d+%, hsl\(var\(--bg\)\)\)$/);
-    expect(markup).not.toMatch(/(stroke|fill|color)[=:]"?\s*(#|rgb|hsl|black|white)/);
+    for (const line of lines) expect(line).toHaveClass(/^(stroke-pen|fill-bg|fill-paint-)/);
+    expect(stops.length).toBeGreaterThan(0);
+    for (const stop of stops) expect(stop).toMatch(/^stop-color:hsl\(var\(--[\w-]+\)\)$/);
+    // White is no colour here: it says where the brush has been.
+    expect(markup.match(/(stroke|fill|color)[=:]"?\s*(#|rgb|hsl\(\d|black|white)[^"]*/g)).toEqual(['color="#fff', 'color="#fff']);
   });
 });

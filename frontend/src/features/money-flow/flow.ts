@@ -43,12 +43,12 @@ const MAX_ROUNDS = 5;
 /** Between two nodes of a column. */
 const GAP = 14;
 
-/** Rounds go from the full ink to a light grey, the newest being the lightest. */
+/** Rounds go from the full colour to a third of it, the newest being the palest. */
 const LIGHTEST = 0.34;
-const TONE = { refundable: 0.18, node: 0.42, ribbon: 0.074 };
+const TONE = { refundable: 0.18, node: 0.42, ribbon: 0.22 };
 
-/** A ribbon is as much lighter than the node it comes from. */
-const RIBBON = 0.22;
+/** A ribbon is as much paler than the node it comes from. */
+const RIBBON = 0.66;
 
 /**
  * The tone of a round, and which ones are shown together, depend on how many the campaign has had, `total`. So a

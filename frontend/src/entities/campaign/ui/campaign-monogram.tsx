@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "@/shared/lib/cn";
+import { CoverPhoto } from "./cover-photo";
+import { fieldOf } from "./field";
 
 interface CampaignMonogramProps {
   name: string;
@@ -35,21 +37,13 @@ export function CampaignMonogram({ name, coverUrl, size = "sm", className }: Cam
     .toUpperCase();
 
   if (coverUrl && failedSrc !== coverUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={coverUrl}
-        alt=""
-        onError={() => setFailedSrc(coverUrl)}
-        className={cn("shrink-0 object-cover grayscale", SIZES[size], className)}
-      />
-    );
+    return <CoverPhoto src={coverUrl} onError={() => setFailedSrc(coverUrl)} className={cn(SIZES[size], className)} />;
   }
 
   return (
     <div
       aria-hidden
-      className={cn("flex shrink-0 items-center justify-center bg-line text-ink-subtle", SIZES[size], className)}
+      className={cn("flex shrink-0 items-center justify-center text-field-ink", fieldOf(name), SIZES[size], className)}
     >
       {initials}
     </div>
