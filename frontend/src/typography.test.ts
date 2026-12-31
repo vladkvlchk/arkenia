@@ -1,6 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { lines } from "@/test/sources";
 
 /**
  * The house rules for type. They are easy to break out of habit, and no other test would notice:
@@ -12,22 +11,6 @@ const RULES: { rule: string; broken: RegExp }[] = [
   { rule: "spaces no letters out", broken: /tracking-wide|tracking-\[0?\.\d|letter-?spacing[=:]\s*["'{]?0?\.\d/i },
   { rule: "puts no dots between words", broken: /\s[·•]\s|>\s*[·•]\s*<|&(middot|bull);/ },
 ];
-
-const FRONTEND = join(__dirname, "..");
-
-function sourcesIn(folder: string): string[] {
-  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(folder, entry.name);
-    if (entry.isDirectory()) return sourcesIn(path);
-    return /\.(tsx?|css)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
-  });
-}
-
-const lines = [...sourcesIn(__dirname), join(FRONTEND, "tailwind.config.ts")].flatMap((path) =>
-  readFileSync(path, "utf8")
-    .split("\n")
-    .map((text, i) => ({ text, where: `${relative(FRONTEND, path)}:${i + 1}` }))
-);
 
 describe("the code of the app", () => {
   // A wrong folder would make every rule below pass.

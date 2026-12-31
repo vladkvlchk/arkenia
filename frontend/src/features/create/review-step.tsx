@@ -5,6 +5,7 @@ import { AddressChip, Button, Checkbox, Notice } from "@/shared/ui";
 import { Shield } from "@/shared/ui/icons";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { TOKEN_ADDRESS, TOKEN_SYMBOL } from "@/shared/config";
+import { CoverPhoto } from "@/entities/campaign";
 import { coverUrl, type CoverImage } from "@/lib/details";
 import { StepCard } from "./step-card";
 
@@ -59,8 +60,7 @@ export const ReviewStep = forwardRef<HTMLHeadingElement, ReviewStepProps>(
           <Row label="Cover" onEdit={onEditCover}>
             {cover ? (
               <span className="flex h-6 items-center gap-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={coverUrl(cover)} alt="" className="h-4 w-4 shrink-0 object-cover grayscale" />
+                <CoverPhoto src={coverUrl(cover)} className="h-4 w-4" />
                 <span className="truncate text-xs text-ink-subtle">{cover.fileName}</span>
               </span>
             ) : (

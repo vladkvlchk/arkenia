@@ -1,10 +1,10 @@
 import { forwardRef, useId } from "react";
 import { cn } from "@/shared/lib/cn";
 
-/** Every field of a form: a grey plate without an edge. The edge shows where the cursor is, or a mistake. */
+/** Every field of a form: a plate without an edge. The edge shows where the cursor is, or a mistake. */
 export const inputClasses = cn(
   "w-full rounded-lg bg-surface-2 px-4 text-base text-ink placeholder:text-ink-faint",
-  "ring-inset ring-ink transition-shadow duration-150 focus:outline-none focus:ring-[1.5px]",
+  "ring-inset ring-accent transition-shadow duration-150 focus:outline-none focus:ring-[1.5px]",
   "disabled:cursor-not-allowed disabled:text-ink-faint",
   "aria-[invalid=true]:ring-[1.5px] aria-[invalid=true]:ring-danger"
 );

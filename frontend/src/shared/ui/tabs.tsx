@@ -46,7 +46,7 @@ export const TabsTrigger = forwardRef<
         "shrink-0 whitespace-nowrap text-ink-subtle transition-colors duration-150 hover:text-ink",
         "disabled:pointer-events-none disabled:text-ink-faint data-[state=active]:text-ink",
         variant === "underline" &&
-          "border-b-2 border-transparent pb-3 text-[15px] leading-[22px] focus-visible:-outline-offset-2 data-[state=active]:border-ink sm:text-tab",
+          "border-b-2 border-transparent pb-3 text-[15px] leading-[22px] focus-visible:-outline-offset-2 data-[state=active]:border-accent sm:text-tab",
         variant === "segmented" &&
           "rounded-sm px-3 text-sm leading-none tracking-[-0.01em] data-[state=active]:bg-surface-2",
         className

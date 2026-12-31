@@ -8,6 +8,7 @@ import { ArrowUpRight } from "@/shared/ui/icons";
 import { useCopy } from "@/shared/ui/copy-button";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { explorerTxUrl } from "@/shared/config";
+import { stopColour } from "@/shared/lib/stop-colour";
 import { DetailsStatus } from "@/features/details/details-status";
 import type { NewCampaign } from "./use-creation";
 
@@ -57,44 +58,50 @@ export const Created = forwardRef<HTMLHeadingElement, { campaign: NewCampaign }>
 });
 Created.displayName = "Created";
 
-/** The card of a campaign on a tile, with a tick. It keeps its greys in the dark theme, like a photograph. */
+/** The card of a campaign on a tile, with a tick. */
 function CardWithCheck() {
   return (
     <svg aria-hidden width="72" height="73" viewBox="0 0 72 73" fill="none" className="ml-2 overflow-visible">
       <defs>
         <linearGradient id="tile" x2="0" y2="1">
-          <stop stopColor="#fff" />
-          <stop offset="1" stopColor="#ebebeb" />
+          <stop style={stopColour("surface")} />
+          <stop offset="1" style={stopColour("surface-2")} />
         </linearGradient>
         <linearGradient id="tile-cover" x2="0" y2="1">
-          <stop stopColor="#bdbdbd" />
-          <stop offset="1" stopColor="#888" />
+          <stop style={stopColour("sky")} />
+          <stop offset="1" style={stopColour("field")} />
         </linearGradient>
         <linearGradient id="tile-check" x2="0" y2="1">
-          <stop stopColor="#6e6e6e" />
-          <stop offset="1" stopColor="#3f3f3f" />
+          <stop style={stopColour("accent-hover")} />
+          <stop offset="1" style={stopColour("accent")} />
         </linearGradient>
         <clipPath id="tile-card">
           <rect x="9.4" y="9.4" width="45.6" height="42.8" rx="4.5" />
         </clipPath>
       </defs>
-      <g className="drop-shadow-[0_4px_6px_hsl(0_0%_0%/0.1)]">
+      <g className="drop-shadow-[0_4px_6px_hsl(var(--shadow-color)/0.1)]">
         <rect width="64.5" height="64.5" rx="16" fill="url(#tile)" />
-        <rect x="0.6" y="0.6" width="63.3" height="63.3" rx="15.4" stroke="#fff" strokeWidth="1.2" />
+        <rect x="0.6" y="0.6" width="63.3" height="63.3" rx="15.4" strokeWidth="1.2" className="stroke-surface dark:stroke-line" />
       </g>
-      <g clipPath="url(#tile-card)" className="drop-shadow-[0_0.5px_0.5px_hsl(0_0%_0%/0.18)]">
-        <path fill="#fff" d="M9 9h46v44H9z" />
+      <g clipPath="url(#tile-card)" className="drop-shadow-[0_0.5px_0.5px_hsl(var(--shadow-color)/0.18)]">
+        <path d="M9 9h46v44H9z" className="fill-surface dark:fill-bg" />
         <path fill="url(#tile-cover)" d="M9 9h46v19.4H9z" />
-        <rect x="13.4" y="13.5" width="14.8" height="5.6" rx="2.8" fill="#fafafa" />
-        <rect x="13.4" y="32.4" width="24.1" height="4.1" rx="2" fill="#a3a3a3" />
-        <rect x="13.4" y="39" width="35" height="2.6" rx="1.3" fill="#e8e8e8" />
-        <rect x="13.4" y="44.6" width="18.7" height="2.6" rx="1.3" fill="#e8e8e8" />
+        <rect x="13.4" y="13.5" width="14.8" height="5.6" rx="2.8" className="fill-surface" />
+        <rect x="13.4" y="32.4" width="24.1" height="4.1" rx="2" className="fill-ink-faint" />
+        <rect x="13.4" y="39" width="35" height="2.6" rx="1.3" className="fill-line" />
+        <rect x="13.4" y="44.6" width="18.7" height="2.6" rx="1.3" className="fill-line" />
       </g>
-      <g className="drop-shadow-[0_2px_3px_hsl(0_0%_0%/0.16)]">
-        <circle cx="54.9" cy="55.3" r="16.8" fill="#fff" />
+      <g className="drop-shadow-[0_2px_3px_hsl(var(--shadow-color)/0.16)]">
+        <circle cx="54.9" cy="55.3" r="16.8" className="fill-surface" />
         <circle cx="54.9" cy="55.3" r="14.7" fill="url(#tile-check)" />
       </g>
-      <path d="m48.7 55.8 4.3 4.3 8.4-9" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="m48.7 55.8 4.3 4.3 8.4-9"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="stroke-accent-on"
+      />
     </svg>
   );
 }

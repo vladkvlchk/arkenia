@@ -25,13 +25,13 @@ const SCREENS = [
     <div className={cn(ROW, "h-[46px]")}>
       <Stroke className="w-24 bg-ink" />
     </div>
-    <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-ink text-surface">
+    <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-accent text-accent-on">
       <Check strokeWidth={2} />
     </span>
   </>,
   <>
     <div className={cn(ROW, "h-[46px] gap-1")}>
-      <Stroke className="flex-[93] bg-ink-faint" />
+      <Stroke className={cn("flex-[93]", MARK.waiting)} />
       <Stroke className={cn("flex-[57]", MARK.working)} />
     </div>
     <Entry mark={MARK.working} />
@@ -50,7 +50,7 @@ const SCREENS = [
       <span className={cn("ml-auto h-1.5 w-1.5 rounded-full", MARK.returned)} />
     </div>
     <div className="grid grid-cols-2 gap-1">
-      <span className="h-9 rounded-lg bg-ink" />
+      <span className="h-9 rounded-lg bg-accent" />
       <span className="h-9 rounded-lg border border-line-strong" />
     </div>
   </>,
@@ -73,7 +73,7 @@ export function StepPicture({ step, className }: { step: number; className?: str
       <div className="flex flex-col gap-[22px] px-[13px] pb-2.5 pt-[13px]">
         <div className="grid grid-cols-3 gap-1">
           {[0, 1, 2].map((i) => (
-            <span key={i} className={cn("h-[22px] rounded-lg", i === Math.min(step, 2) ? "bg-ink" : "bg-surface-2")} />
+            <span key={i} className={cn("h-[22px] rounded-lg", i === Math.min(step, 2) ? "bg-accent" : "bg-surface-2")} />
           ))}
         </div>
         {SCREENS[step]}

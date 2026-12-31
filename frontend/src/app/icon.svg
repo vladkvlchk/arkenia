@@ -5,9 +5,9 @@
     button of the landing, the other way round at night.
   -->
   <style>
-    :root { --tile: #272727; --mark: #fcfcfc; }
+    :root { --tile: #205576; --mark: #fefbf9; }
     @media (prefers-color-scheme: dark) {
-      :root { --tile: #f2f2f2; --mark: #272727; }
+      :root { --tile: #99c5dd; --mark: #111d27; }
     }
   </style>
   <rect width="32" height="32" rx="7" fill="var(--tile)" />

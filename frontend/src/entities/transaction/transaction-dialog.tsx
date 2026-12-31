@@ -128,7 +128,7 @@ function Steps({ done, left }: { done: Step[]; left: Step[] }) {
             ) : (
               <span
                 aria-hidden
-                className={cn("h-3 w-3 shrink-0 rounded-full", isNext ? "bg-ink" : "border-[1.5px] border-ink-faint")}
+                className={cn("h-3 w-3 shrink-0 rounded-full", isNext ? "bg-accent" : "border-[1.5px] border-ink-faint")}
               />
             )}
             <span className="min-w-0 truncate">
@@ -210,7 +210,7 @@ function Dots({ className }: { className?: string }) {
         <span
           key={i}
           style={{ animationDelay: `${i * 200}ms` }}
-          className="h-2 w-2 animate-waiting rounded-full bg-ink"
+          className="h-2 w-2 animate-waiting rounded-full bg-accent"
         />
       ))}
     </span>

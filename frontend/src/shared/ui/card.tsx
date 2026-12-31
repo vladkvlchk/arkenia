@@ -1,6 +1,6 @@
 import { cn } from "@/shared/lib/cn";
 
-/** A white sheet on the grey page. */
+/** A sheet on the page, lighter than it is. */
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("rounded-xl bg-surface", className)} {...props} />;
 }
