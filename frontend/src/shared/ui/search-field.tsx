@@ -46,7 +46,7 @@ export function SearchField({
     <div
       className={cn(
         "flex h-11 items-center gap-2 rounded-md bg-surface px-3 sm:h-[37px]",
-        "ring-inset ring-ink transition-shadow duration-150 focus-within:ring-[1.5px]",
+        "ring-inset ring-accent transition-shadow duration-150 focus-within:ring-[1.5px]",
         className
       )}
     >

@@ -51,9 +51,10 @@ import {
 import * as icons from "@/shared/ui/icons";
 import type { Icon } from "@/shared/ui/icons";
 import type { WalletView } from "@/shared/lib/mock-wallet";
+import { cn } from "@/shared/lib/cn";
 import { fmtMoney } from "@/shared/lib/format";
 import { CHAIN_NAME, TEST_ETH_URL, TOKEN_SYMBOL } from "@/shared/config";
-import { CampaignStatusLine, CampaignTeaser, type Campaign } from "@/entities/campaign";
+import { CampaignBanner, CampaignStatusLine, CampaignTeaser, type Campaign } from "@/entities/campaign";
 
 /** Living reference for the design system: every part of it, once. */
 
@@ -68,11 +69,35 @@ const COLOURS = [
   { name: "ink-subtle", cls: "bg-ink-subtle" },
   { name: "ink-faint", cls: "bg-ink-faint" },
   { name: "accent", cls: "bg-accent" },
+  { name: "quiet", cls: "bg-quiet" },
   { name: "pool", cls: "bg-pool" },
+  { name: "work", cls: "bg-work" },
+  { name: "returned", cls: "bg-returned" },
   { name: "success", cls: "bg-success" },
   { name: "warning", cls: "bg-warning" },
   { name: "danger", cls: "bg-danger" },
 ];
+
+/** For pictures and covers. */
+const PAINTS = [
+  { name: "pen", cls: "bg-pen" },
+  { name: "paint-sky", cls: "bg-paint-sky" },
+  { name: "paint-sky-low", cls: "bg-paint-sky-low" },
+  { name: "paint-wash", cls: "bg-paint-wash" },
+  { name: "paint-stone", cls: "bg-paint-stone" },
+  { name: "paint-vault", cls: "bg-paint-vault" },
+  { name: "paint-land", cls: "bg-paint-land" },
+  { name: "paint-name", cls: "bg-paint-name" },
+  { name: "paint-name-low", cls: "bg-paint-name-low" },
+  { name: "tint-dark", cls: "bg-tint-dark" },
+  { name: "tint-light", cls: "bg-tint-light" },
+  { name: "field", cls: "bg-field" },
+  { name: "field-2", cls: "bg-field-2" },
+  { name: "field-3", cls: "bg-field-3" },
+];
+
+/** One of them for each field. */
+const UNCOVERED = ["Vesper Field Notes", "Aurora Compute", "Lumen Orchard"];
 
 const ICONS = Object.entries(icons) as [string, Icon][];
 
@@ -164,12 +189,18 @@ export default function DesignPage() {
       </div>
 
       <Section title="Colours">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
-          {COLOURS.map(({ name, cls }) => (
-            <div key={name}>
-              <div className={`h-16 rounded-lg ${cls}`} />
-              <p className="mt-2 text-xs text-ink-subtle">{name}</p>
-            </div>
+        <Swatches colours={COLOURS} />
+      </Section>
+
+      <Section title="Paints">
+        <p className="mb-6 max-w-[72ch] text-base text-ink-muted">
+          For pictures and covers only. A large field of paint has grains in it, and a campaign without a cover gets one of
+          three fields by its name.
+        </p>
+        <Swatches colours={PAINTS} className="grain relative" />
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {UNCOVERED.map((name) => (
+            <CampaignBanner key={name} name={name} className="h-36 rounded-xl" />
           ))}
         </div>
       </Section>
@@ -325,6 +356,19 @@ export default function DesignPage() {
         </div>
       </Section>
     </Page>
+  );
+}
+
+function Swatches({ colours, className }: { colours: { name: string; cls: string }[]; className?: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
+      {colours.map(({ name, cls }) => (
+        <div key={name}>
+          <div className={cn("h-16 rounded-lg", cls, className)} />
+          <p className="mt-2 text-xs text-ink-subtle">{name}</p>
+        </div>
+      ))}
+    </div>
   );
 }
 

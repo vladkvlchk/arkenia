@@ -73,7 +73,7 @@ function Checklist({ onOver }: { onOver: () => void }) {
         </div>
         <div aria-hidden className="mt-2.5 grid grid-cols-3 gap-1.5">
           {steps.map(({ label, isDone }) => (
-            <span key={label} className={cn("h-1 rounded-full", isDone ? "bg-ink" : "bg-line")} />
+            <span key={label} className={cn("h-1 rounded-full", isDone ? "bg-accent" : "bg-line")} />
           ))}
         </div>
         <ol className="mt-4 space-y-3.5">
@@ -106,7 +106,7 @@ function Item({ label, action, isDone, href, onClick }: ItemProps) {
 
   return (
     <li className="flex items-center gap-3 text-sm">
-      <span aria-hidden className={cn("h-3 w-3 rounded-full", isDone ? "bg-ink" : "border-[1.5px] border-ink-faint")} />
+      <span aria-hidden className={cn("h-3 w-3 rounded-full", isDone ? "bg-accent" : "border-[1.5px] border-ink-faint")} />
       <span className={isDone ? "text-ink-faint" : "text-ink"}>{label}</span>
       {isDone ? (
         <span className="sr-only">(done)</span>

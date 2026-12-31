@@ -13,11 +13,11 @@ const PER_DOT = 500;
 /** The places money can be in. There is a step for each: the one at which money first gets there. */
 const PLACES = [
   { label: "Pool", bullet: MARK.waiting, dot: "fill-pool stroke-pool" },
-  { label: "At work", bullet: MARK.working, dot: "fill-ink stroke-ink" },
-  { label: "Returned", bullet: MARK.returned, dot: "fill-transparent stroke-ink" },
+  { label: "At work", bullet: MARK.working, dot: "fill-work stroke-work" },
+  { label: "Returned", bullet: MARK.returned, dot: "fill-returned stroke-work" },
 ];
 
-/** The line of a hollow dot. Full ones have it too, so a dot keeps its size when it empties. */
+/** The ring of a dot that is back. The others have it too, in their own colour, so a dot keeps its size on the way. */
 const LINE = 1.5;
 
 const LAST_STEP = PLACES.length - 1;
@@ -131,7 +131,7 @@ export function MoneyChart({ className }: { className?: string }) {
             <span
               className={cn(
                 "block h-px transition-all duration-300",
-                i === step ? "w-12 bg-ink" : "w-6 bg-ink-faint group-hover/step:bg-ink"
+                i === step ? "w-12 bg-accent" : "w-6 bg-ink-faint group-hover/step:bg-accent"
               )}
             />
           </button>

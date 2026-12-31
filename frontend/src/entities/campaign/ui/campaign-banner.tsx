@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "@/shared/lib/cn";
+import { CoverPhoto } from "./cover-photo";
+import { fieldOf } from "./field";
 
 interface CampaignBannerProps {
   name: string;
@@ -10,10 +12,10 @@ interface CampaignBannerProps {
 }
 
 /**
- * Frontispiece banner. With a cover: the image, held to greyscale so arbitrary
- * uploads stay inside the monochrome system. Without one — or when the cover
- * fails to load — an honest placeholder: ruled paper and a large ghost initial
- * (no stock imagery, no generated art). Expects a `group` ancestor for the hover life.
+ * Frontispiece banner. With a cover: the image, in the paints of the site. Without
+ * one — or when the cover fails to load — an honest placeholder: a ruled field and
+ * a large initial (no stock imagery, no generated art). Expects a `group` ancestor
+ * for the hover life.
  */
 export function CampaignBanner({ name, coverUrl, className }: CampaignBannerProps) {
   // Track the URL that failed so a later coverUrl change re-attempts the image.
@@ -21,13 +23,11 @@ export function CampaignBanner({ name, coverUrl, className }: CampaignBannerProp
 
   if (coverUrl && failedSrc !== coverUrl) {
     return (
-      <div className={cn("relative overflow-hidden bg-surface-2", className)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+      <div className={cn("grain relative isolate overflow-hidden bg-surface-2 [--grain-share:.55]", className)}>
+        <CoverPhoto
           src={coverUrl}
-          alt=""
           onError={() => setFailedSrc(coverUrl)}
-          className="absolute inset-0 h-full w-full object-cover grayscale transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+          className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.02]"
         />
       </div>
     );
@@ -36,15 +36,15 @@ export function CampaignBanner({ name, coverUrl, className }: CampaignBannerProp
   const initial = (name.trim()[0] ?? "·").toUpperCase();
 
   return (
-    <div aria-hidden className={cn("relative overflow-hidden bg-surface-2", className)}>
+    <div aria-hidden className={cn("grain relative isolate overflow-hidden [--grain-share:.5]", fieldOf(name), className)}>
       <div
         className="absolute inset-0"
         style={{
           backgroundImage:
-            "repeating-linear-gradient(to bottom, hsl(var(--line) / 0.6) 0 1px, transparent 1px 9px)",
+            "repeating-linear-gradient(to bottom, hsl(var(--field-ink) / 0.2) 0 1px, transparent 1px 9px)",
         }}
       />
-      <span className="absolute -bottom-[0.22em] left-5 select-none font-serif text-[112px] leading-none text-ink/[0.07] transition-transform duration-500 ease-out group-hover:translate-x-1.5">
+      <span className="absolute -bottom-[0.22em] left-5 select-none font-serif text-[112px] leading-none text-field-ink transition-transform duration-500 ease-out group-hover:translate-x-1.5">
         {initial}
       </span>
     </div>

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SiteFooter } from "./site-footer/site-footer";
 import { SiteHeader } from "./site-header/site-header";
 
-const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn(() => "/") }));
+const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn(() => "/careers") }));
 vi.mock("next/navigation", () => ({ usePathname }));
 vi.mock("@/shared/lib/mock-wallet", () => ({
   useWallet: () => ({ status: "disconnected", connect() {}, disconnect() {}, switchNetwork() {} }),
@@ -43,8 +43,29 @@ describe("the header and the footer of the site", () => {
     expect(screen.getByRole("link", { name: "Arkenia" })).toHaveAttribute("href", "/");
   });
 
+  it("leave the top of the landing to its bridge", () => {
+    usePathname.mockReturnValueOnce("/");
+    const { container } = render(<SiteHeader />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    { network: "the testnet", chain: "84532", offered: ["/faucet"] },
+    { network: "the real network", chain: "8453", offered: [] },
+  ])("offer test money on every page of the testnet, and nowhere else ($network)", async ({ chain, offered }) => {
+    vi.stubEnv("NEXT_PUBLIC_CHAIN_ID", chain);
+    vi.resetModules();
+    const { SiteFooter } = await import("./site-footer/site-footer");
+    render(<SiteFooter />);
+
+    const links = screen.queryAllByRole("link", { name: "Get test USDC" });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(offered);
+    vi.unstubAllEnvs();
+  });
+
   it("say on which page somebody is", () => {
-    usePathname.mockReturnValue("/campaigns");
+    usePathname.mockReturnValueOnce("/campaigns");
     render(<SiteHeader />);
 
     const current = screen.getAllByRole("link").filter((link) => link.hasAttribute("aria-current"));
