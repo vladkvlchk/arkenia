@@ -1,8 +1,15 @@
-"use client";
-
-import { useParams } from "next/navigation";
+import type { Metadata } from "next";
+import { truncateAddress } from "@/shared/lib/format";
 import { ProfileScreen } from "@/widgets/profile/profile-screen";
 
-export default function ProfilePage() {
-  return <ProfileScreen address={useParams().address as `0x${string}`} />;
+interface ProfilePageProps {
+  params: { address: `0x${string}` };
+}
+
+export function generateMetadata({ params }: ProfilePageProps): Metadata {
+  return { title: `Profile ${truncateAddress(params.address)}` };
+}
+
+export default function ProfilePage({ params }: ProfilePageProps) {
+  return <ProfileScreen address={params.address} />;
 }

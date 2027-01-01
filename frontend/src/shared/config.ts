@@ -11,6 +11,7 @@ export const IS_TESTNET = CHAIN_ID === 84532;
 /** The two sites. Each one leads to the other. */
 export const MAINNET_URL = "https://arkenia.xyz";
 export const TESTNET_URL = "https://testnet.arkenia.xyz";
+export const SITE_URL = IS_TESTNET ? TESTNET_URL : MAINNET_URL;
 
 export const CHAIN_NAME = IS_TESTNET ? "Base Sepolia" : "Base";
 
