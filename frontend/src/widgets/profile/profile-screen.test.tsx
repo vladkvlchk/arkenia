@@ -103,7 +103,7 @@ beforeEach(() => {
   campaigns = [campaign(AURORA, "Aurora Compute"), campaign(QUARRY, "Quarry Rail", { poolClosed: true })];
   claim.mockResolvedValue("0xclaim");
   cancelOrder.mockResolvedValue("0xcancel");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -325,7 +325,7 @@ describe("ProfileScreen tabs", () => {
 
     waitForTransactionReceipt.mockImplementation(async ({ hash }) => {
       positions = many("Campaign 1");
-      return { status: "success", transactionHash: hash };
+      return { status: "success", logs: [], transactionHash: hash };
     });
     await user.click(screen.getByRole("button", { name: "Claim from Campaign 1" }));
     await user.click(dialog().getByRole("button", { name: "Claim" }));

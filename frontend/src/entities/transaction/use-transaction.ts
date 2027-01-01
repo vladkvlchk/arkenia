@@ -146,7 +146,7 @@ export function useTransaction() {
       let txHash = (await step.send((text) => wait({ name: "signed", step, text }))) ?? undefined;
       if (txHash) {
         wait({ name: "pending", step, txHash });
-        txHash = await (step.confirm?.(txHash) ?? confirmTransaction(client, txHash));
+        txHash = await (step.confirm?.(txHash) ?? confirmTransaction(client, txHash, wallet.address));
         // The chain knows at once; the next poll would take up to ten seconds to show it.
         void queryClient.invalidateQueries();
         setTimeout(() => void queryClient.invalidateQueries(), LATE_MS);

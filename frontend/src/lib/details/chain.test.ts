@@ -2,12 +2,14 @@ import { encodeAbiParameters, encodeEventTopics, pad } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { campaignV4FactoryAbi } from "../abi/campaignV4Factory";
 import { FACTORY_ADDRESS, TOKEN_ADDRESS } from "../config";
+import { failedRequest, refusalOf } from "../tx/refused";
 import { findCampaign } from "./chain";
 import { CREATOR, CAMPAIGN, TX } from "./test-helpers";
 import type { Address } from "./types";
 
 const { waitForTransactionReceipt } = vi.hoisted(() => ({ waitForTransactionReceipt: vi.fn() }));
 
+vi.mock("../tx/refused", () => ({ failedRequest: vi.fn(), refusalOf: vi.fn() }));
 vi.mock("wagmi/actions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wagmi/actions")>()),
   getPublicClient: () => ({ waitForTransactionReceipt }),
@@ -28,7 +30,7 @@ const created = ({ campaign = CAMPAIGN as Address, creator = CREATOR as Address,
 const receipt = (logs: unknown[], status = "success") => waitForTransactionReceipt.mockResolvedValue({ status, logs });
 
 describe("findCampaign", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => vi.resetAllMocks());
   afterEach(() => void vi.useRealTimers());
 
   it("reads the new campaign from the factory's event", async () => {
@@ -52,9 +54,26 @@ describe("findCampaign", () => {
     await expect(findCampaign(TX, CREATOR)).rejects.toMatchObject({ name: "CreationFailed" });
   });
 
-  it("reports a failed transaction", async () => {
+  it("reports a failed transaction, and why it failed", async () => {
     receipt([], "reverted");
-    await expect(findCampaign(TX, CREATOR)).rejects.toMatchObject({ name: "CreationFailed", reason: "reverted" });
+    vi.mocked(refusalOf).mockResolvedValue("TokenNotAllowed");
+    await expect(findCampaign(TX, CREATOR)).rejects.toMatchObject({
+      name: "CreationFailed",
+      reason: "reverted",
+      refusal: "TokenNotAllowed",
+    });
+  });
+
+  // A contract wallet creates a campaign inside somebody else's transaction, which is a success either way.
+  it("reports a request that failed in a transaction that did not", async () => {
+    receipt([]);
+    vi.mocked(failedRequest).mockReturnValue({ refusal: "TokenNotAllowed" });
+    await expect(findCampaign(TX, CREATOR)).rejects.toMatchObject({
+      name: "CreationFailed",
+      reason: "reverted",
+      refusal: "TokenNotAllowed",
+    });
+    expect(failedRequest).toHaveBeenCalledWith(expect.anything(), CREATOR);
   });
 
   // Cancelling in the wallet sends another transaction in its place: it succeeds, and creates nothing.

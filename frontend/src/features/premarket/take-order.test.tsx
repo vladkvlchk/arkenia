@@ -75,7 +75,7 @@ beforeEach(() => {
   tokenBalance = 1000;
   fillOrder.mockResolvedValue("0xfilled");
   approve.mockResolvedValue("0xapproval");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 /** The same that the maker of an order hears before the signature. Here the trade is done at once. */

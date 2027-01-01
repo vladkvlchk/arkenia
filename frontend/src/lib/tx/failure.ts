@@ -57,7 +57,7 @@ export function explain(error: unknown): Explanation {
       ? { outcome: "stopped", text: "You replaced the transaction in your wallet.", txHash: error.txHash }
       : {
           outcome: "failed",
-          text: "The contract refused it. Only the network fee was spent.",
+          text: `${CONTRACT[error.refusal ?? ""] ?? "The contract refused it."} Only the network fee was spent.`,
           txHash: error.txHash,
         };
   }
