@@ -162,7 +162,7 @@ describe("OrderTicket", () => {
 
 describe("OrderTicket signing", () => {
   /** The contract multiplies nothing. A price in the place of the total would sell 100 shares for 1.2 USDC. */
-  it("signs the total and not the price of a share, for a week", async () => {
+  it("signs the total and not the price of a share, for a day", async () => {
     await place();
 
     expect(signOrder).toHaveBeenCalledWith({
@@ -175,7 +175,7 @@ describe("OrderTicket signing", () => {
       deadline: expect.any(BigInt),
     });
     const { deadline } = signOrder.mock.calls[0][0];
-    expect(new Date(Number(deadline) * 1000).toISOString()).toMatch(/^2026-09-15T12:00:/);
+    expect(new Date(Number(deadline) * 1000).toISOString()).toMatch(/^2026-09-09T12:00:/);
   });
 
   it("says in the order itself that it sells", async () => {
@@ -202,13 +202,30 @@ describe("OrderTicket signing", () => {
       "0xsignature"
     );
     expect(screen.getByRole("dialog", { name: "Done" })).toHaveTextContent(
-      `Your bid for 100 shares of round 2 at 1.20 ${TOKEN_SYMBOL} is in the order book. It expires in 7 days.`
+      `Your bid for 100 shares of round 2 at 1.20 ${TOKEN_SYMBOL} is in the order book. It expires in 24 hours.`
     );
     // It was a signature: there is no transaction to look at.
     expect(screen.queryByRole("link", { name: "View on BaseScan" })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(price()).toHaveValue("");
     expect(shares()).toHaveValue("");
+  });
+});
+
+/** The creator decides what shares bring, and when. Whoever trades them should hear of it before the signature. */
+describe("OrderTicket warnings", () => {
+  it("tells a buyer that shares may bring nothing", async () => {
+    await review();
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("Shares pay what the creator returns");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("The next profit goes to the buyer");
+  });
+
+  it("tells a seller that the creator may be the buyer, and knows more", async () => {
+    await review({ side: "ask" });
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("The next profit goes to the buyer");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Only the creator knows when that will be");
   });
 });
 

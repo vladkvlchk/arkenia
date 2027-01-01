@@ -10,6 +10,7 @@ import { fmtCount, fmtMoney, fmtPrice } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
 import type { ApiOrder } from "@/lib/api/client";
 import { usePremarket } from "@/lib/hooks/premarket";
+import { ShareNotice } from "./share-notice";
 import { fillable } from "./signed-order";
 
 interface TakeOrderProps {
@@ -88,6 +89,15 @@ function TakeDialog({ tx, campaign, order, yourShares, onTaken }: TakeOrderProps
           },
         },
       ]}
+      notice={
+        <>
+          <ShareNotice side={buying ? "bid" : "ask"} />
+          <p className="text-xs text-ink-subtle">
+            The order is not reserved for you. If it is filled or cancelled first, nothing moves, and you pay only the
+            network fee.
+          </p>
+        </>
+      }
     >
       <Summary>
         <SummaryRow label="Round">Round {round}</SummaryRow>

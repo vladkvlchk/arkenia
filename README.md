@@ -76,7 +76,7 @@ Things in here worth a closer look if you're reviewing the engineering:
 
 The explorer, the campaign and the portfolio are the live Base Sepolia contour with a wallet
 connected: real campaigns, real on-chain figures. The premarket is a local chain with sample
-orders, because real ones expire after 7 days.
+orders, because real ones expire after a day.
 
 | Explorer | Campaign detail |
 |---|---|

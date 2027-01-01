@@ -150,6 +150,7 @@ describe("ManagePanel, returning profit", () => {
     await user.type(field(), "60");
     await review(user);
     expect(screen.getByRole("dialog")).toHaveTextContent("Holders of all rounds get profit");
+    expect(screen.getByRole("dialog")).toHaveTextContent("A share of the newest round gets as much as a share of the first");
     await user.click(dialog().getByRole("button", { name: "Return profit" }));
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toHaveTextContent("for the holders of all rounds");
@@ -164,6 +165,7 @@ describe("ManagePanel, returning profit", () => {
     await user.click(screen.getByRole("option", { name: "Round 1" }));
     await review(user);
     expect(screen.getByRole("dialog")).toHaveTextContent("Holders of round 1 get profit");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("A share of the newest round");
     await user.click(dialog().getByRole("button", { name: "Return profit" }));
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toHaveTextContent("for the holders of round 1");

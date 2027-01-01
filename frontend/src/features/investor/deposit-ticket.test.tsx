@@ -124,6 +124,14 @@ describe("DepositTicket review", () => {
     expect(approve).not.toHaveBeenCalled();
   });
 
+  // The contract lets the creator take the pool at any moment, and asks for nothing back.
+  it("says whose hands the money will be in", async () => {
+    await review("250");
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("You can take it back 1:1 until then");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Nothing obliges them to pay anything back");
+  });
+
   // The conversion is the one place where a slip costs a factor of a million.
   it("sends the amount in base units, and is empty again afterwards", async () => {
     const user = await review("250.5");

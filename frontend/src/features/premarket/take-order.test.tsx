@@ -78,6 +78,19 @@ beforeEach(() => {
   waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
 });
 
+/** The same that the maker of an order hears before the signature. Here the trade is done at once. */
+describe("taking an order, what to know before", () => {
+  it.each([
+    ["buyer", order(), "Shares pay what the creator returns"],
+    ["seller", order({ side: "bid" }), "The next profit goes to the buyer"],
+  ])("warns the %s", async (_, chosen, warning) => {
+    await take(chosen);
+
+    expect(screen.getByRole("dialog")).toHaveTextContent(warning);
+    expect(screen.getByRole("dialog")).toHaveTextContent("The order is not reserved for you");
+  });
+});
+
 describe("taking an order, how much", () => {
   it.each([
     ["to buy, what is left in it", order({ remaining: 40 }), "50", "Only 40 shares remain in this order"],
