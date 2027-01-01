@@ -7,7 +7,7 @@ import { addressParam, type HttpDeps } from "../server.js";
 
 const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
-  before: z.coerce.number().int().positive().optional(),
+  before: z.coerce.number().int().positive().safe().optional(),
 });
 
 const updateBody = z.object({

@@ -263,7 +263,7 @@ describe("updates", () => {
     expect(last).not.toHaveProperty("next");
   });
 
-  it.each(["?limit=0", "?limit=51", "?before=x"])("does not understand %s", async (query) => {
+  it.each(["?limit=0", "?limit=51", "?before=x", "?before=99999999999999999999"])("does not understand %s", async (query) => {
     expect((await get(query)).statusCode).toBe(400);
   });
 

@@ -6,7 +6,7 @@ import type { Dto } from "../dto.js";
 import { addressParam, type HttpDeps } from "../server.js";
 import { bearer } from "./session.js";
 
-const id = z.coerce.number().int().positive();
+const id = z.coerce.number().int().positive().safe();
 
 const reader = z.object({
   /** Whose likes to point out. */

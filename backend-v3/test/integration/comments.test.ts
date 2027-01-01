@@ -381,6 +381,7 @@ describe("comments", () => {
     expect((await get(`comments/${answer}/replies`)).statusCode).toBe(404);
     expect((await get("comments/999999/replies")).statusCode).toBe(404);
     expect((await get("comments/abc/replies")).statusCode).toBe(400);
+    expect((await get("comments/99999999999999999999/replies")).statusCode).toBe(400);
   });
 
   it("does not take an answer to what is not there, or is somewhere else", async () => {
