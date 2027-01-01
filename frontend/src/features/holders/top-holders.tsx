@@ -35,7 +35,7 @@ export function TopHolders({ holders, atLeast }: HoldersProps) {
                 <span className="flex items-center gap-3">
                   <span className="w-14">{fmtMoney(part * 100)}%</span>
                   <span aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2 max-sm:hidden">
-                    <span className="block h-full rounded-full bg-ink" style={{ width: `${part * 100}%` }} />
+                    <span className="block h-full rounded-full bg-accent" style={{ width: `${part * 100}%` }} />
                   </span>
                 </span>
               </Td>

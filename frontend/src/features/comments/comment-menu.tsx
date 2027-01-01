@@ -33,7 +33,7 @@ export function CommentMenu({ comment, campaign, isAnswered, onRemoved }: Commen
       <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger
           aria-label="More about this comment"
-          className="-m-2 ml-auto shrink-0 rounded-sm p-2 text-ink-faint transition-colors duration-150 hover:text-ink"
+          className="-m-2 ml-auto shrink-0 rounded-sm p-2 text-ink-subtle transition-colors duration-150 hover:text-ink"
         >
           <More />
         </PopoverTrigger>

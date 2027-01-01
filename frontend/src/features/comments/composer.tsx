@@ -66,7 +66,7 @@ export function Composer({ draft, placeholder, action, onSend, onCancel, classNa
         void send();
       }}
     >
-      <div className="flex flex-wrap items-end justify-end gap-x-3 gap-y-1 rounded-md bg-surface px-3 py-2 ring-inset ring-ink transition-shadow duration-150 has-[textarea:focus]:ring-[1.5px]">
+      <div className="flex flex-wrap items-end justify-end gap-x-3 gap-y-1 rounded-md bg-surface px-3 py-2 ring-inset ring-accent transition-shadow duration-150 has-[textarea:focus]:ring-[1.5px]">
         <div
           // A field does not grow with its text. The same text below it does, and holds the place open.
           data-text={`${text} `}

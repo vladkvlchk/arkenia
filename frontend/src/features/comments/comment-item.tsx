@@ -82,7 +82,7 @@ function Words({ comment, campaign, now, isAnswered = false, onReply, onRemoved 
             {comment.byHolder && <span className="ml-3 mr-1.5 shrink-0">Holder</span>}
           </>
         )}
-        <time dateTime={createdAt} title={fmtDateTimeYear(createdAt)} className="ml-2.5 mr-4 shrink-0 text-ink-faint">
+        <time dateTime={createdAt} title={fmtDateTimeYear(createdAt)} className="ml-2.5 mr-4 shrink-0">
           {fmtAgo(createdAt, now)}
         </time>
         <CommentMenu comment={comment} campaign={campaign} isAnswered={isAnswered} onRemoved={onRemoved} />
