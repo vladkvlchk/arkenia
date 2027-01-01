@@ -26,6 +26,11 @@ pragma solidity ^0.8.24;
      newest one. So a new withdrawal no longer makes resting orders unfillable, and a
      taker still never pays for a maker's settle backlog (see `fillOrder`).
   4. The EIP-712 domain name is "CampaignV4".
+  5. An order is good only until the next payout that reaches its cohort. Shares are worth
+     less once their profit is paid out, so an old bid would overpay for them: whoever
+     filled it kept the payout and got the old price as well. The maker therefore signs the
+     payout counter (`Order.accRay`), and `fillOrder` refuses an order once it has moved.
+     Withdrawals and payouts to other cohorts leave the order alone.
 
   WHY IT SCALES
   ─────────────
@@ -79,6 +84,7 @@ contract CampaignV4 {
   error SelfFill();
   error TokenNotContract();
   error DepositsClosed();
+  error StaleOrder();
 
   // ─────────────────────────── events ───────────────────────────
   event Initialized(address indexed creator, address indexed token);
@@ -126,7 +132,7 @@ contract CampaignV4 {
 
   // ─────────────────────────── premarket state ───────────────────────────
   bytes32 private constant ORDER_TYPEHASH =
-    keccak256("Order(address maker,bool isSell,uint256 cohortId,uint256 shareAmount,uint256 usdcAmount,uint256 nonce,uint256 deadline)");
+    keccak256("Order(address maker,bool isSell,uint256 cohortId,uint256 shareAmount,uint256 usdcAmount,uint256 nonce,uint256 deadline,uint256 accRay)");
   struct Order {
     address maker;
     bool isSell;        // true: maker sells cohort shares for USDC; false: maker buys shares with USDC
@@ -135,6 +141,7 @@ contract CampaignV4 {
     uint256 usdcAmount; // total USDC for the full shareAmount
     uint256 nonce;
     uint256 deadline;
+    uint256 accRay;      // cohortAccRay[cohortId] + globalAccRay when signed
   }
   mapping(bytes32 => uint256) public orderFilled;   // shares filled per order hash
   mapping(bytes32 => bool) public orderCancelled;
@@ -292,7 +299,7 @@ contract CampaignV4 {
 
   function hashOrder(Order calldata o) public view returns (bytes32) {
     bytes32 structHash = keccak256(
-      abi.encode(ORDER_TYPEHASH, o.maker, o.isSell, o.cohortId, o.shareAmount, o.usdcAmount, o.nonce, o.deadline)
+      abi.encode(ORDER_TYPEHASH, o.maker, o.isSell, o.cohortId, o.shareAmount, o.usdcAmount, o.nonce, o.deadline, o.accRay)
     );
     return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash));
   }
@@ -304,6 +311,7 @@ contract CampaignV4 {
     if (msg.sender == o.maker) revert SelfFill();               // no wash-trading own orders
     if (block.timestamp > o.deadline) revert OrderExpired();
     if (o.cohortId == 0 || o.cohortId > currentCohort) revert UnknownCohort();
+    if (o.accRay != cohortAccRay[o.cohortId] + globalAccRay) revert StaleOrder(); // a payout landed since
     if (o.nonce < minValidNonce[o.maker]) revert OrderInactive(); // bulk-cancelled
     // `_moveShares` settles both sides through `o.cohortId` only. The taker must never pay for the
     // maker's settle backlog, so the maker's part must be O(1): either they are already settled

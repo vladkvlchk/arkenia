@@ -15,6 +15,7 @@ const ORDER_TYPES = {
     { name: "usdcAmount", type: "uint256" },
     { name: "nonce", type: "uint256" },
     { name: "deadline", type: "uint256" },
+    { name: "accRay", type: "uint256" },
   ],
 };
 
@@ -61,6 +62,9 @@ describe("CampaignV4", () => {
     };
     return maker.signTypedData(domain, ORDER_TYPES, order);
   };
+
+  /** What a share of the cohort has been paid so far. An order is good only for the value it was signed with. */
+  const accRay = async (cohort: number) => (await campaign.cohortAccRay(cohort)) + (await campaign.globalAccRay());
 
   /** USDC the contract holds must always equal what it owes: the pool plus the reward reserve. */
   const expectSolvent = async () => {
@@ -139,6 +143,7 @@ describe("CampaignV4", () => {
         usdcAmount: u(30), // 1.5 USDC / share
         nonce: 1n,
         deadline: BigInt(2_000_000_000),
+        accRay: 0n,
       };
       const sig = await signOrder(alice, order);
 
@@ -168,6 +173,7 @@ describe("CampaignV4", () => {
         usdcAmount: u(20),
         nonce: 7n,
         deadline: BigInt(2_000_000_000),
+        accRay: 0n,
       };
       const sig = await signOrder(bob, order);
 
@@ -187,6 +193,7 @@ describe("CampaignV4", () => {
         usdcAmount: u(10),
         nonce: 3n,
         deadline: BigInt(2_000_000_000),
+        accRay: 0n,
       };
       const sig = await signOrder(alice, base);
 
@@ -247,7 +254,7 @@ describe("CampaignV4", () => {
     it("rejects self-fill", async () => {
       const order = {
         maker: alice.address, isSell: true, cohortId: 1n,
-        shareAmount: u(10), usdcAmount: u(10), nonce: 9n, deadline: FAR,
+        shareAmount: u(10), usdcAmount: u(10), nonce: 9n, deadline: FAR, accRay: 0n,
       };
       const sig = await signOrder(alice, order);
       await expect(campaign.connect(alice).fillOrder(order, sig, u(1))).to.be.revertedWithCustomError(
@@ -258,7 +265,7 @@ describe("CampaignV4", () => {
     it("keeps a resting order fillable after a new withdrawal (#63)", async () => {
       const order = {
         maker: alice.address, isSell: true, cohortId: 1n,
-        shareAmount: u(10), usdcAmount: u(10), nonce: 9n, deadline: FAR,
+        shareAmount: u(10), usdcAmount: u(10), nonce: 9n, deadline: FAR, accRay: 0n,
       };
       const sig = await signOrder(alice, order);
 
@@ -288,7 +295,7 @@ describe("CampaignV4", () => {
       // alice's cohort-2 shares are still lazy, so a fill would make bob pay to settle them
       const order = {
         maker: alice.address, isSell: true, cohortId: 2n,
-        shareAmount: u(5), usdcAmount: u(5), nonce: 1n, deadline: FAR,
+        shareAmount: u(5), usdcAmount: u(5), nonce: 1n, deadline: FAR, accRay: 0n,
       };
       const sig = await signOrder(alice, order);
       await expect(campaign.connect(bob).fillOrder(order, sig, u(1))).to.be.revertedWithCustomError(
@@ -309,7 +316,7 @@ describe("CampaignV4", () => {
       expect(await campaign.settledUpTo(carol.address)).to.equal(0);
       const bid = {
         maker: carol.address, isSell: false, cohortId: 1n,
-        shareAmount: u(10), usdcAmount: u(15), nonce: 1n, deadline: FAR,
+        shareAmount: u(10), usdcAmount: u(15), nonce: 1n, deadline: FAR, accRay: 0n,
       };
       const sig = await signOrder(carol, bid);
 
@@ -326,7 +333,7 @@ describe("CampaignV4", () => {
     it("never makes the taker pay for the maker's later cohorts", async () => {
       const order = {
         maker: alice.address, isSell: true, cohortId: 1n,
-        shareAmount: u(20), usdcAmount: u(20), nonce: 2n, deadline: FAR,
+        shareAmount: u(20), usdcAmount: u(20), nonce: 2n, deadline: FAR, accRay: 0n,
       };
       const sig = await signOrder(alice, order);
 
@@ -369,7 +376,7 @@ describe("CampaignV4", () => {
     it("refuses an order signed for the V3 domain name", async () => {
       const order = {
         maker: alice.address, isSell: true, cohortId: 1n,
-        shareAmount: u(10), usdcAmount: u(10), nonce: 1n, deadline: FAR,
+        shareAmount: u(10), usdcAmount: u(10), nonce: 1n, deadline: FAR, accRay: 0n,
       };
       const sig = await signOrder(alice, order, "CampaignV3");
       await expect(campaign.connect(bob).fillOrder(order, sig, u(1))).to.be.revertedWithCustomError(
@@ -377,10 +384,108 @@ describe("CampaignV4", () => {
       );
     });
 
+    /**
+     * A payout takes its money out of what a share is worth. A bid from before it would pay for that money once more:
+     * whoever fills the bid keeps the payout and gets the old price, and the bidder gets shares that are worth less.
+     */
+    describe("after a payout", () => {
+      // alice and bob hold 50 shares of cohort 1 each; carol bids 1.5 USDC for each of 40
+      const bid = async (change: object = {}) => {
+        const order = {
+          maker: carol.address, isSell: false, cohortId: 1n,
+          shareAmount: u(40), usdcAmount: u(60), nonce: 1n, deadline: FAR, accRay: await accRay(1), ...change,
+        };
+        return { order, sig: await signOrder(carol, order) };
+      };
+
+      it("refuses an older bid, and nobody loses anything", async () => {
+        const { order, sig } = await bid();
+        await campaign.connect(creator).returnFunds(u(100), 1); // 1 USDC per share
+        const [aliceBefore, carolBefore] = [await usdc.balanceOf(alice.address), await usdc.balanceOf(carol.address)];
+
+        await expect(campaign.connect(alice).fillOrder(order, sig, u(40))).to.be.revertedWithCustomError(
+          campaign, "StaleOrder"
+        );
+        await campaign.connect(alice).claim([1]);
+
+        expect(await campaign.cohortSharesOf(alice.address, 1)).to.equal(u(50));
+        expect((await usdc.balanceOf(alice.address)) - aliceBefore).to.equal(u(50));
+        expect(await usdc.balanceOf(carol.address)).to.equal(carolBefore);
+        await expectSolvent();
+      });
+
+      it("refuses the rest of a bid that was filled in part before it", async () => {
+        const { order, sig } = await bid();
+        await campaign.connect(alice).fillOrder(order, sig, u(10));
+        await campaign.connect(creator).returnFunds(u(100), 1);
+
+        await expect(campaign.connect(alice).fillOrder(order, sig, u(30))).to.be.revertedWithCustomError(
+          campaign, "StaleOrder"
+        );
+        expect(await campaign.cohortSharesOf(carol.address, 1)).to.equal(u(10));
+      });
+
+      it("refuses an older ask: its buyer would pay for a profit that the seller has kept", async () => {
+        const ask = {
+          maker: alice.address, isSell: true, cohortId: 1n,
+          shareAmount: u(10), usdcAmount: u(20), nonce: 1n, deadline: FAR, accRay: 0n,
+        };
+        const sig = await signOrder(alice, ask);
+        await campaign.connect(creator).returnFunds(u(100), 1);
+
+        await expect(campaign.connect(bob).fillOrder(ask, sig, u(10))).to.be.revertedWithCustomError(
+          campaign, "StaleOrder"
+        );
+      });
+
+      it("counts a payout to all cohorts, down to the smallest one", async () => {
+        const { order, sig } = await bid();
+        await campaign.connect(creator).returnFundsToAll(1); // 0.000001 USDC
+
+        await expect(campaign.connect(alice).fillOrder(order, sig, u(10))).to.be.revertedWithCustomError(
+          campaign, "StaleOrder"
+        );
+      });
+
+      it("fills an order that was signed after it", async () => {
+        await campaign.connect(creator).returnFunds(u(100), 1);
+        await campaign.connect(creator).returnFundsToAll(u(10));
+        const { order, sig } = await bid();
+
+        await expect(campaign.connect(alice).fillOrder(order, sig, u(40))).to.emit(campaign, "OrderFilled");
+      });
+
+      it("leaves the orders of other cohorts alone", async () => {
+        await campaign.connect(creator).withdraw(u(50)); // cohort 2
+        const { order, sig } = await bid();
+        await campaign.connect(creator).returnFunds(u(100), 2);
+
+        await expect(campaign.connect(alice).fillOrder(order, sig, u(40))).to.emit(campaign, "OrderFilled");
+      });
+
+      it("does not take a newer counter than the one that was signed", async () => {
+        const { order, sig } = await bid();
+        await campaign.connect(creator).returnFunds(u(100), 1);
+
+        await expect(
+          campaign.connect(alice).fillOrder({ ...order, accRay: await accRay(1) }, sig, u(40))
+        ).to.be.revertedWithCustomError(campaign, "BadSignature");
+      });
+
+      it("never fills an order that was signed for a payout still to come", async () => {
+        const { order, sig } = await bid({ accRay: (await accRay(1)) + 1n });
+
+        await expect(campaign.connect(alice).fillOrder(order, sig, u(40))).to.be.revertedWithCustomError(
+          campaign, "StaleOrder"
+        );
+      });
+    });
+
     it("bulk-cancel via invalidateOrdersBelow", async () => {
       const order = {
         maker: alice.address, isSell: true, cohortId: 1n,
         shareAmount: u(10), usdcAmount: u(10), nonce: 5n, deadline: BigInt(2_000_000_000),
+        accRay: 0n,
       };
       const sig = await signOrder(alice, order);
       await campaign.connect(alice).invalidateOrdersBelow(6); // kills nonce < 6
@@ -467,7 +572,7 @@ describe("CampaignV4", () => {
       await campaign.settleTo(bob.address, 2);
       const ask = {
         maker: bob.address, isSell: true, cohortId: 1n,
-        shareAmount: u(5), usdcAmount: u(5), nonce: 1n, deadline: FAR,
+        shareAmount: u(5), usdcAmount: u(5), nonce: 1n, deadline: FAR, accRay: await accRay(1),
       };
       await expect(
         campaign.connect(tom).fillOrder(ask, await signOrder(bob, ask), u(5))
