@@ -18,6 +18,7 @@ import {
   stranger,
   type Wallet,
 } from "../helpers/api.js";
+import { DrizzleCommentStore } from "../../src/infrastructure/db/stores/comment-store.js";
 import { createTestDb } from "../helpers/db.js";
 import { addr } from "../helpers/fake-chain.js";
 
@@ -255,6 +256,37 @@ describe("comments", () => {
     await wrote(PER_DAY - 1, holder.address, 2 * MINUTE);
     await say(holder, "the last one today");
     expect(code(await post(holder, "one more"))).toBe("too_many_comments");
+  });
+
+  it("holds these limits when many comments arrive at once", async () => {
+    const send = (wallet: Wallet, count: number) =>
+      Promise.all(Array.from({ length: count }, async (_, i) => (await post(wallet, `${i}`)).statusCode));
+    const taken = (codes: number[]) => codes.filter((status) => status === 201).length;
+    expect(taken(await send(holder, PER_MINUTE + 7))).toBe(PER_MINUTE);
+
+    await db.delete(t.comments);
+    await wrote(PER_CAMPAIGN_HOUR - 1, SOMEBODY, 30 * MINUTE);
+    expect(taken(await send(stranger, PER_MINUTE))).toBe(1);
+  });
+
+  // PGlite has one connection and never mixes requests, so the two limits above would hold there without a lock.
+  it("lets nobody else write between the count and the comment", async () => {
+    const store = new DrizzleCommentStore(db);
+    const order: string[] = [];
+    const first = store.oneAtATime(CAMPAIGN, holder.address, async () => {
+      order.push("first in");
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      order.push("first out");
+    });
+    const second = store.oneAtATime(CAMPAIGN, holder.address, async () => void order.push("second in"));
+    await Promise.all([first, second]);
+    expect(order).toEqual(["first in", "first out", "second in"]);
+  });
+
+  it("stores the same words only once when they arrive twice at once", async () => {
+    const [first, second] = await Promise.all([say(holder, "Hello"), say(holder, "Hello")]);
+    expect(first).toBe(second);
+    expect(await read()).toMatchObject({ total: 1 });
   });
 
   it("takes the same words sent again for the same comment", async () => {

@@ -3,6 +3,7 @@ import type { NewUpdate, UpdateStore } from "../../../application/ports.js";
 import type { Address, Hex } from "../../../domain/types.js";
 import type { Update } from "../../../domain/updates.js";
 import type { DbHandle } from "../client.js";
+import { oneAtATime } from "../one-at-a-time.js";
 import * as t from "../schema.js";
 
 const u = t.campaignUpdates;
@@ -40,6 +41,10 @@ export class DrizzleUpdateStore implements UpdateStore {
   async add({ proof, ...update }: NewUpdate): Promise<Update | null> {
     const [row] = await this.db.insert(u).values({ ...update, ...proof }).onConflictDoNothing().returning();
     return row ? toUpdate(row) : null;
+  }
+
+  oneAtATime<T>(campaign: Address, write: (updates: UpdateStore) => Promise<T>): Promise<T> {
+    return oneAtATime(this.db, [`updates in ${campaign}`], (tx) => write(new DrizzleUpdateStore(tx)));
   }
 }
 

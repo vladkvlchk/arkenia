@@ -118,12 +118,13 @@ export class Comments {
       body,
       ...(answered ? { threadId: answered.threadId ?? answered.id, replyToId: answered.id } : {}),
     };
-    let comment = await this.comments.findSame(written, new Date(Date.now() - SAME_FOR_MS));
-    if (!comment) {
-      await this.checkPace(address, author, byHolder || author === creator);
-      comment = await this.comments.add({ ...written, createdAt: new Date() });
-      this.log.info({ campaign: address, author, comment: comment.id }, "comment written");
-    }
+    const { comment, isNew } = await this.comments.oneAtATime(address, author, async (comments) => {
+      const same = await comments.findSame(written, new Date(Date.now() - SAME_FOR_MS));
+      if (same) return { comment: same, isNew: false };
+      await checkPace(comments, address, author, byHolder || author === creator);
+      return { comment: await comments.add({ ...written, createdAt: new Date() }), isNew: true };
+    });
+    if (isNew) this.log.info({ campaign: address, author, comment: comment.id }, "comment written");
     const found = { comment, byHolder, liked: false, ...(answered ? { replyToAuthor: answered.author } : {}) };
     return view(found, creator);
   }
@@ -173,20 +174,17 @@ export class Comments {
     ]);
     return (position?.poolBalance ?? 0n) > 0n || shares.some((s) => s.shares > 0n);
   }
+}
 
-  private async checkPace(campaign: Address, author: Address, isMember: boolean): Promise<void> {
-    const since = (ms: number) => new Date(Date.now() - ms);
-    const [minute, day, hour] = await Promise.all([
-      this.comments.countBy(author, since(MINUTE_MS)),
-      this.comments.countBy(author, since(24 * HOUR_MS)),
-      this.comments.countIn(campaign, since(HOUR_MS)),
-    ]);
-    if (minute >= PER_MINUTE || day >= PER_DAY) {
-      throw new DomainError("too_many_comments", `at most ${PER_MINUTE} comments a minute and ${PER_DAY} a day`);
-    }
-    if (hour >= PER_CAMPAIGN_HOUR && !isMember) {
-      throw new DomainError("too_many_comments", "this campaign gets too many comments now: only holders can write");
-    }
+async function checkPace(comments: CommentStore, campaign: Address, author: Address, isMember: boolean): Promise<void> {
+  const since = (ms: number) => new Date(Date.now() - ms);
+  const minute = await comments.countBy(author, since(MINUTE_MS));
+  const day = await comments.countBy(author, since(24 * HOUR_MS));
+  if (minute >= PER_MINUTE || day >= PER_DAY) {
+    throw new DomainError("too_many_comments", `at most ${PER_MINUTE} comments a minute and ${PER_DAY} a day`);
+  }
+  if (!isMember && (await comments.countIn(campaign, since(HOUR_MS))) >= PER_CAMPAIGN_HOUR) {
+    throw new DomainError("too_many_comments", "this campaign gets too many comments now: only holders can write");
   }
 }
 

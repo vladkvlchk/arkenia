@@ -246,6 +246,13 @@ describe("updates", () => {
     expect((await send(last)).statusCode).toBe(201);
   });
 
+  it("takes only so many a day when they arrive at once", async () => {
+    await posted(UPDATES_PER_DAY - 1);
+    const signed = [await sign("One"), await sign("Two"), await sign("Three")];
+    const answers = await Promise.all(signed.map((update) => send(update)));
+    expect(answers.map((res) => res.statusCode).sort()).toEqual([201, 429, 429]);
+  });
+
   it("gives the newest first, page by page", async () => {
     await posted(5);
     const first = await read("?limit=2");

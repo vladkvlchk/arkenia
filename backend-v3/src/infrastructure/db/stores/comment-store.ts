@@ -26,6 +26,7 @@ import type {
 import type { Comment, Remover } from "../../../domain/comments.js";
 import type { Address } from "../../../domain/types.js";
 import type { DbHandle } from "../client.js";
+import { oneAtATime } from "../one-at-a-time.js";
 import * as t from "../schema.js";
 
 const c = t.comments;
@@ -146,6 +147,12 @@ export class DrizzleCommentStore implements CommentStore {
   async add(comment: NewComment): Promise<Comment> {
     const [row] = await this.db.insert(c).values(comment).returning();
     return toComment(row!);
+  }
+
+  oneAtATime<T>(campaign: Address, author: Address, write: (comments: CommentStore) => Promise<T>): Promise<T> {
+    return oneAtATime(this.db, [`comments in ${campaign}`, `comments by ${author}`], (tx) =>
+      write(new DrizzleCommentStore(tx))
+    );
   }
 
   async remove(id: number, by: Address, as: Remover): Promise<void> {

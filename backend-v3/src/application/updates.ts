@@ -74,20 +74,21 @@ export class Updates {
     }
 
     const update = { campaign, signer, body, createdAt: new Date(), issuedAt, proof: { message, signature } };
-    // The answer to the first attempt was lost. Whether it was signed again or not, nobody says this twice.
-    const same = () => this.updates.findSame(update, new Date(Date.now() - AUTH_MAX_AGE_MS - AUTH_MAX_AHEAD_MS));
-    const stored = await same();
-    if (stored) return stored;
+    const { posted, isNew } = await this.updates.oneAtATime(campaign, async (updates) => {
+      // The answer to the first attempt was lost. Whether it was signed again or not, nobody says this twice.
+      const same = await updates.findSame(update, new Date(Date.now() - AUTH_MAX_AGE_MS - AUTH_MAX_AHEAD_MS));
+      if (same) return { posted: same, isNew: false };
 
-    const today = await this.updates.countSince(campaign, new Date(Date.now() - DAY_MS));
-    if (today >= UPDATES_PER_DAY) {
-      throw new DomainError("too_many_updates", `a campaign can have at most ${UPDATES_PER_DAY} updates a day`);
-    }
-    // Both attempts may also arrive at once. Then one of them finds what the other has added.
-    const added = (await this.updates.add(update)) ?? (await same());
-    if (!added) throw new DomainError("superseded", "there is another update from this very moment: sign again");
-    this.log.info({ campaign, signer, update: added.id }, "campaign update posted");
-    return added;
+      const today = await updates.countSince(campaign, new Date(Date.now() - DAY_MS));
+      if (today >= UPDATES_PER_DAY) {
+        throw new DomainError("too_many_updates", `a campaign can have at most ${UPDATES_PER_DAY} updates a day`);
+      }
+      const added = await updates.add(update);
+      if (!added) throw new DomainError("superseded", "there is another update from this very moment: sign again");
+      return { posted: added, isNew: true };
+    });
+    if (isNew) this.log.info({ campaign, signer, update: posted.id }, "campaign update posted");
+    return posted;
   }
 
   /** Updates wait for the index: before that, a re-org could hand the campaign's address to another creator. */

@@ -174,6 +174,11 @@ export interface CommentStore {
   /** The same words by the same author in the same place, written since then and still there. */
   findSame(comment: Omit<NewComment, "createdAt">, since: Date): Promise<Comment | null>;
   add(comment: NewComment): Promise<Comment>;
+  /**
+   * Runs `write` while nobody else writes as this author or in this campaign, so what it has counted is still true
+   * when it adds. All of it is kept, or nothing.
+   */
+  oneAtATime<T>(campaign: Address, author: Address, write: (comments: CommentStore) => Promise<T>): Promise<T>;
   remove(id: number, by: Address, as: Remover): Promise<void>;
   /** Gives or takes back the like of an account, and says how many there are now. */
   like(id: number, account: Address, isLiked: boolean): Promise<number>;
@@ -194,6 +199,8 @@ export interface UpdateStore {
   countSince(campaign: Address, since: Date): Promise<number>;
   /** Null when the signer has an update from the same moment there already. */
   add(update: NewUpdate): Promise<Update | null>;
+  /** Runs `write` while nobody else writes in this campaign, so what it has counted is still true when it adds. */
+  oneAtATime<T>(campaign: Address, write: (updates: UpdateStore) => Promise<T>): Promise<T>;
 }
 
 export interface SessionStore {
