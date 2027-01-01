@@ -35,7 +35,10 @@ vi.mock("wagmi", async (original) => ({
 }));
 
 const visit = () => render(<TestnetChecklist />, { wrapper: ToastProvider });
+/** The card. A browser shows it on a wide screen, and the button that opens the same steps on a phone. */
 const list = () => screen.queryByRole("complementary", { name: "Get started on testnet" });
+const button = (done: number) => screen.queryByRole("button", { name: `Get started on testnet: ${done} of 3 steps done` });
+const sheet = () => screen.queryByRole("dialog", { name: "Get started on testnet" });
 const items = () => within(list()!).getAllByRole("listitem").map((li) => li.textContent);
 
 beforeEach(() => {
@@ -103,6 +106,36 @@ describe("TestnetChecklist", () => {
     visit();
 
     expect(list()).not.toBeInTheDocument();
+  });
+
+  // A card would lie on the form of a campaign there.
+  it("is a button with the progress on a phone, and opens the steps", async () => {
+    visit();
+    expect(sheet()).not.toBeInTheDocument();
+    await userEvent.click(button(1)!);
+    expect(within(sheet()!).getAllByRole("listitem")).toHaveLength(3);
+
+    // The steps make room for what they open.
+    await userEvent.click(within(sheet()!).getByRole("button", { name: "Get" }));
+    expect(sheet()).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Get test USDC" })).toBeInTheDocument();
+  });
+
+  it("leaves the row to the button that switches the network", () => {
+    wallet = { ...wallet, status: "wrong-network" };
+    visit();
+
+    expect(button(1)).not.toBeInTheDocument();
+  });
+
+  it("is over for good when it is closed on a phone", async () => {
+    visit();
+    await userEvent.click(button(1)!);
+    await userEvent.click(within(sheet()!).getByRole("button", { name: "Close" }));
+
+    expect(sheet()).not.toBeInTheDocument();
+    expect(button(1)).not.toBeInTheDocument();
+    expect(localStorage.getItem("arkenia:testnet-checklist")).not.toBeNull();
   });
 
   it("is over for good when it is closed", async () => {

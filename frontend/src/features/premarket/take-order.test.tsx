@@ -26,6 +26,7 @@ vi.mock("@/lib/hooks/campaign", () => ({
   useTokenActions: () => ({ approve }),
   useToken: () => ({ allowance }),
 }));
+vi.mock("@/lib/hooks/api", () => ({ useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -74,7 +75,20 @@ beforeEach(() => {
   tokenBalance = 1000;
   fillOrder.mockResolvedValue("0xfilled");
   approve.mockResolvedValue("0xapproval");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
+});
+
+/** The same that the maker of an order hears before the signature. Here the trade is done at once. */
+describe("taking an order, what to know before", () => {
+  it.each([
+    ["buyer", order(), "Shares pay what the creator returns"],
+    ["seller", order({ side: "bid" }), "The next profit goes to the buyer"],
+  ])("warns the %s", async (_, chosen, warning) => {
+    await take(chosen);
+
+    expect(screen.getByRole("dialog")).toHaveTextContent(warning);
+    expect(screen.getByRole("dialog")).toHaveTextContent("The order is not reserved for you");
+  });
 });
 
 describe("taking an order, how much", () => {
@@ -152,8 +166,28 @@ describe("taking an order", () => {
     await press(user, "Buy shares");
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toBeInTheDocument();
-    expect(approve).toHaveBeenCalledWith(CAMPAIGN, maxUint256);
+    expect(approve).toHaveBeenCalledWith(CAMPAIGN, 15_000_000n);
     expect(approve.mock.invocationCallOrder[0]).toBeLessThan(fillOrder.mock.invocationCallOrder[0]);
+  });
+
+  // The approval was for exactly 15. Without another one the purchase would fail, with the fee paid.
+  it("approves again when the amount grows after the approval", async () => {
+    allowance = 0n;
+    const user = await take(order(), "10");
+    approve.mockImplementation(async (_, amount) => {
+      allowance = amount;
+      return "0xapproval";
+    });
+    await press(user, `Approve ${TOKEN_SYMBOL}`);
+    expect(await dialog().findByRole("button", { name: "Buy shares" })).toBeEnabled();
+
+    await user.clear(shares());
+    await user.type(shares(), "20");
+    await press(user, `Approve ${TOKEN_SYMBOL}`);
+    await press(user, "Buy shares");
+
+    expect(await screen.findByRole("dialog", { name: "Done" })).toBeInTheDocument();
+    expect(approve.mock.calls.map(([, amount]) => amount)).toEqual([15_000_000n, 30_000_000n]);
   });
 
   // A sale takes shares. An approval would be a signature for nothing.

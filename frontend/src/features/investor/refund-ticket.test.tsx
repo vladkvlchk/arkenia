@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   status = "connected";
   refund.mockResolvedValue("0xrefund");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("RefundTicket", () => {

@@ -51,7 +51,7 @@ export function explain(error: unknown): Explanation {
       ? { outcome: "stopped", text: "You replaced the transaction in your wallet.", txHash: error.txHash }
       : {
           outcome: "failed",
-          text: "The contract refused it. Only the network fee was spent.",
+          text: `${CONTRACT[error.refusal ?? ""] ?? "The contract refused it."} Only the network fee was spent.`,
           txHash: error.txHash,
         };
   }
@@ -121,6 +121,7 @@ const CONTRACT: Record<string, string> = {
   InsufficientPool: "The pool holds less than that now. Somebody may have taken a refund.",
   DustWithdraw: "That is too little to send to work. The least is 0.01% of the pool.",
   NotCreator: "Only the campaign's creator can do this.",
+  TokenNotAllowed: "New campaigns are paused right now.",
   DepositsClosed: "This pool is closed, so it takes no new deposits. Refunds and claims still work.",
   EmptyCohort: "Nobody holds shares yet, so there is nobody to pay.",
   ZeroAmount: "There is nothing to move.",

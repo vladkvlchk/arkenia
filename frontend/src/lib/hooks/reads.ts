@@ -10,15 +10,19 @@ import { toAnswer } from "./answer";
  *
  * wagmi gives each answer on its own by default, and one that is missing is easily taken for a zero: a person with
  * money in a campaign would see none for as long as the network is silent. This way the last answers stand until there
- * are new ones, and `data` is undefined until there are any.
+ * are new ones, and `data` is undefined until there are any. `every` is for what hardly ever changes.
  */
-export function useReads(contracts: readonly unknown[]) {
+export function useReads(contracts: readonly unknown[], { every }: { every?: number } = {}) {
   const query = useReadContracts({
     allowFailure: false,
     // They are put together from lists, and wagmi wants to know the type of each one beforehand.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     contracts: contracts as any,
-    query: { enabled: contracts.length > 0, retry: (count, error) => count < 1 && !isNotThere(error) },
+    query: {
+      enabled: contracts.length > 0,
+      retry: (count, error) => count < 1 && !isNotThere(error),
+      ...(every && { refetchInterval: every, staleTime: every }),
+    },
   });
   return toAnswer(query as UseQueryResult<readonly unknown[]>);
 }

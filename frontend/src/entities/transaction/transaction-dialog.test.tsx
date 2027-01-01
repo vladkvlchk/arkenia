@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { WalletStatus } from "@/shared/lib/mock-wallet";
+import { nodeError, overfill, reasonLog, requestLog } from "@/lib/tx/test-helpers";
 import { TransactionDialog } from "./transaction-dialog";
 import { useTransaction, type Step } from "./use-transaction";
 
@@ -11,24 +12,26 @@ import { useTransaction, type Step } from "./use-transaction";
  * Everything that moves money goes through this window, so what is tested is what a wrong turn would
  * cost: money sent twice, an outcome nobody is told, a failure called a success.
  */
-const { send, approve, connect, invalidateQueries, switchNetwork, waitForTransactionReceipt } = vi.hoisted(() => ({
+const ME = "0x1111111111111111111111111111111111111111";
+const { send, approve, connect, invalidateQueries, switchNetwork, waitForTransactionReceipt, call } = vi.hoisted(() => ({
   send: vi.fn(),
   approve: vi.fn(),
   connect: vi.fn(),
   invalidateQueries: vi.fn(),
   switchNetwork: vi.fn(),
   waitForTransactionReceipt: vi.fn(),
+  call: vi.fn(),
 }));
 let status: WalletStatus;
 
-vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status, connect, switchNetwork }) }));
+vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status, address: ME, connect, switchNetwork }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries }),
 }));
 vi.mock("wagmi", async (original) => ({
   ...(await original<typeof import("wagmi")>()),
-  usePublicClient: () => ({ waitForTransactionReceipt }),
+  usePublicClient: () => ({ waitForTransactionReceipt, getTransaction: async () => ({}), call }),
 }));
 
 const approval: Step = { label: "Approve USDC", noun: "Approval", approval: true, send: approve };
@@ -78,7 +81,7 @@ beforeEach(() => {
   status = "connected";
   send.mockResolvedValue("0xdeposit");
   approve.mockResolvedValue("0xapproval");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 afterEach(() => void vi.useRealTimers());
 
@@ -107,7 +110,7 @@ describe("TransactionDialog", () => {
       expect.stringContaining("0xdeposit")
     );
 
-    await act(async () => network.resolve({ status: "success", transactionHash: "0xdeposit" }));
+    await act(async () => network.resolve({ status: "success", logs: [], transactionHash: "0xdeposit" }));
     expect(screen.getByRole("dialog", { name: "Done" })).toHaveTextContent("500 USDC is in the pool.");
     expect(invalidateQueries).toHaveBeenCalled();
     // The window has said it.
@@ -124,12 +127,25 @@ describe("TransactionDialog", () => {
     expect(screen.getByRole("dialog", { name: "Deposit" })).toBeInTheDocument();
   });
 
-  it("offers a refused transaction once more, from the review", async () => {
-    waitForTransactionReceipt.mockResolvedValue({ status: "reverted", transactionHash: "0xdeposit" });
+  // A contract wallet asks for things inside somebody else's transaction, which is a success either way.
+  it("looks at what became of this wallet's request, and not only at the transaction", async () => {
+    const logs = [reasonLog(ME, overfill), requestLog(ME, false)];
+    waitForTransactionReceipt.mockResolvedValue({ status: "success", logs, transactionHash: "0xdeposit" });
     const { user } = await openPage();
 
     await press(user, "Confirm deposit");
-    expect(await screen.findByRole("dialog", { name: "Transaction failed" })).toHaveTextContent("The contract refused it.");
+    expect(await screen.findByRole("dialog", { name: "Transaction failed" })).toHaveTextContent("Somebody was faster.");
+  });
+
+  it("says why the contract refused a transaction, and offers it once more, from the review", async () => {
+    waitForTransactionReceipt.mockResolvedValue({ status: "reverted", transactionHash: "0xdeposit" });
+    call.mockRejectedValue(nodeError(3, "execution reverted", overfill));
+    const { user } = await openPage();
+
+    await press(user, "Confirm deposit");
+    expect(await screen.findByRole("dialog", { name: "Transaction failed" })).toHaveTextContent(
+      "Somebody was faster. This order has fewer shares left. Only the network fee was spent."
+    );
 
     await press(user, "Try again");
     expect(screen.getByRole("dialog", { name: "Deposit" })).toBeInTheDocument();
@@ -263,7 +279,7 @@ describe("TransactionDialog that was closed too early", () => {
     expect(screen.getByText("500 USDC to Aurora Compute")).toBeInTheDocument();
 
     rerender(<p>another page</p>);
-    await act(async () => network.resolve({ status: "success", transactionHash: "0xdeposit" }));
+    await act(async () => network.resolve({ status: "success", logs: [], transactionHash: "0xdeposit" }));
 
     expect(await screen.findByText("Deposit confirmed")).toBeInTheDocument();
     expect(screen.queryByText("Deposit pending")).not.toBeInTheDocument();
@@ -424,7 +440,7 @@ describe("TransactionDialog without a review", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
     await screen.findByRole("dialog", { name: "Transaction pending" });
     await user.keyboard("{Escape}");
-    await act(async () => network.resolve({ status: "success", transactionHash: "0xdeposit" }));
+    await act(async () => network.resolve({ status: "success", logs: [], transactionHash: "0xdeposit" }));
 
     expect(await screen.findByText("Creating confirmed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();

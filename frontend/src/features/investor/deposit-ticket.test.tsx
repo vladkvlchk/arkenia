@@ -26,13 +26,14 @@ vi.mock("@/lib/hooks/campaign", () => ({
   useTokenActions: () => ({ approve }),
   useToken: () => ({ allowance }),
 }));
+vi.mock("@/lib/hooks/api", () => ({ useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("wagmi", async (original) => ({
   ...(await original<typeof import("wagmi")>()),
-  usePublicClient: () => ({ waitForTransactionReceipt }),
+  usePublicClient: () => ({ waitForTransactionReceipt, getTransaction: async () => ({}), call: async () => ({}) }),
 }));
 
 const CAMPAIGN = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
@@ -64,7 +65,7 @@ beforeEach(() => {
   };
   deposit.mockResolvedValue("0xdeposit");
   approve.mockResolvedValue("0xapproval");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("DepositTicket before the review", () => {
@@ -123,6 +124,14 @@ describe("DepositTicket review", () => {
     expect(approve).not.toHaveBeenCalled();
   });
 
+  // The contract lets the creator take the pool at any moment, and asks for nothing back.
+  it("says whose hands the money will be in", async () => {
+    await review("250");
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("You can take it back 1:1 until then");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Nothing obliges them to pay anything back");
+  });
+
   // The conversion is the one place where a slip costs a factor of a million.
   it("sends the amount in base units, and is empty again afterwards", async () => {
     const user = await review("250.5");
@@ -145,7 +154,7 @@ describe("DepositTicket review", () => {
 
     await user.click(dialog().getByRole("button", { name: `Approve ${TOKEN_SYMBOL}` }));
     const confirm = await dialog().findByRole("button", { name: "Confirm deposit" });
-    expect(approve).toHaveBeenCalledWith(CAMPAIGN, maxUint256);
+    expect(approve).toHaveBeenCalledWith(CAMPAIGN, 250_000_000n);
     expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xapproval" }));
     // Each request to the wallet follows a press of its own.
     expect(deposit).not.toHaveBeenCalled();

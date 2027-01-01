@@ -1,8 +1,6 @@
 /**
- * Pure display formatters for the presentational layer.
- * Mirrors the house style from src/lib/fmt.ts (space-separated thousands,
- * no trailing ".00") without a viem dependency, so UI components stay
- * mock-friendly. On-chain bigint amounts go through lib/fmt.ts#fmtToken.
+ * How figures, dates and addresses are written: spaces between thousands, no ".00" at the end. Plain numbers only, so
+ * that nothing that shows them needs viem. Amounts from the chain become numbers where they are read.
  */
 
 /** 1234567.8 → "1 234 567.8" (non-breaking spaces). */

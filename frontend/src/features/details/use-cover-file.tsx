@@ -11,11 +11,15 @@ import { COVER_TYPES, CoverRefused, readCover, type CoverImage } from "@/lib/det
 export function useCoverFile(onChoose: (cover: CoverImage) => void) {
   const { toast } = useToast();
   const ref = useRef<HTMLInputElement>(null);
+  const last = useRef<File>();
 
   async function choose(file: File | undefined) {
     if (!file) return;
+    last.current = file;
     try {
-      onChoose(await readCover(file));
+      const cover = await readCover(file);
+      // A large photo takes a moment, and a small one that was chosen after it is ready sooner.
+      if (last.current === file) onChoose(cover);
     } catch (e) {
       toast({
         title: e instanceof CoverRefused ? e.title : "The image could not be read",

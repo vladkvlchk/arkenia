@@ -1,9 +1,15 @@
 import { WaitForTransactionReceiptTimeoutError, type WaitForTransactionReceiptParameters } from "viem";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirmTransaction, TransactionStopped, TransactionUnconfirmed } from "./confirm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { confirmTransaction as confirm, TransactionStopped, TransactionUnconfirmed } from "./confirm";
+import { failedRequest, refusalOf } from "./refused";
+
+vi.mock("./refused", () => ({ failedRequest: vi.fn(), refusalOf: vi.fn() }));
 
 const HASH = "0xaaa";
 const OTHER = "0xbbb";
+const ME = "0x1111111111111111111111111111111111111111";
+
+const confirmTransaction = (client: unknown, hash: `0x${string}`) => confirm(client as never, hash, ME);
 
 /** A network that reports this receipt and, if asked to, that another transaction took the place. */
 function network(status: "success" | "reverted", replaced?: "repriced" | "cancelled" | "replaced") {
@@ -11,10 +17,11 @@ function network(status: "success" | "reverted", replaced?: "repriced" | "cancel
     if (replaced) onReplaced?.({ reason: replaced } as never);
     return { status, transactionHash: replaced ? OTHER : HASH };
   });
-  return { waitForTransactionReceipt } as never;
+  return { waitForTransactionReceipt };
 }
 
 describe("confirmTransaction", () => {
+  beforeEach(() => vi.resetAllMocks());
   afterEach(() => void vi.useRealTimers());
 
   it("returns the hash once the network has done it", async () => {
@@ -25,10 +32,23 @@ describe("confirmTransaction", () => {
     await expect(confirmTransaction(network("success", "repriced"), HASH)).resolves.toBe(OTHER);
   });
 
-  it("does not take a refusal for success", async () => {
+  it("does not take a refusal for success, and passes the reason on", async () => {
+    vi.mocked(refusalOf).mockResolvedValue("InsufficientPool");
     const error = await confirmTransaction(network("reverted"), HASH).catch((e) => e);
     expect(error).toBeInstanceOf(TransactionStopped);
-    expect(error).toMatchObject({ reason: "reverted", txHash: HASH });
+    expect(error).toMatchObject({ reason: "reverted", txHash: HASH, refusal: "InsufficientPool" });
+  });
+
+  // A contract wallet asks for things inside somebody else's transaction, which is a success either way.
+  it("does not take the success of a transaction for that of a request in it", async () => {
+    vi.mocked(failedRequest).mockReturnValue({ refusal: "Overfill" });
+    await expect(confirmTransaction(network("success"), HASH)).rejects.toMatchObject({
+      name: "TransactionStopped",
+      reason: "reverted",
+      txHash: HASH,
+      refusal: "Overfill",
+    });
+    expect(failedRequest).toHaveBeenCalledWith(expect.objectContaining({ transactionHash: HASH }), ME);
   });
 
   it.each(["cancelled", "replaced"] as const)("does not take a %s transaction for success", async (reason) => {
@@ -43,7 +63,7 @@ describe("confirmTransaction", () => {
     vi.useFakeTimers();
     const cause = new Error("timed out");
     const client = { waitForTransactionReceipt: vi.fn().mockRejectedValue(cause) };
-    const answer = confirmTransaction(client as never, HASH).catch((e) => e);
+    const answer = confirmTransaction(client, HASH).catch((e) => e);
     await vi.advanceTimersByTimeAsync(61_000);
     const error = await answer;
     expect(error).toBeInstanceOf(TransactionUnconfirmed);

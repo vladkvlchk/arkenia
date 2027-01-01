@@ -40,7 +40,7 @@ function list(orders: ApiOrder[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   cancelOrder.mockResolvedValue("0xcancelled");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("OpenOrders", () => {

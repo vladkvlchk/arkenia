@@ -26,6 +26,7 @@ let earned: number | undefined;
 let orders: ApiOrder[] | undefined;
 let history: ApiActivityItem[] | undefined;
 let campaigns: Campaign[];
+let isPaused: boolean;
 
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => wallet }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
@@ -39,7 +40,7 @@ vi.mock("@/lib/hooks/api", () => ({
 vi.mock("@/lib/hooks/campaign-data", () => ({
   useAllCampaigns: () => ({ campaigns, isLoading: false, isError: false, retry: refetch }),
 }));
-vi.mock("@/lib/hooks/campaign", () => ({ useClaim: () => claim }));
+vi.mock("@/lib/hooks/campaign", () => ({ useClaim: () => claim, useIsCreationPaused: () => isPaused }));
 vi.mock("@/lib/hooks/premarket", () => ({ usePremarket: () => ({ cancelOrder }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
@@ -93,6 +94,7 @@ const rows = () => screen.getAllByRole("row").slice(1);
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState(null, "", "/profile/me");
+  isPaused = false;
   wallet = { status: "connected", address: ME, connect: vi.fn(), disconnect: vi.fn(), switchNetwork: vi.fn() };
   positions = [];
   earned = 0;
@@ -101,7 +103,7 @@ beforeEach(() => {
   campaigns = [campaign(AURORA, "Aurora Compute"), campaign(QUARRY, "Quarry Rail", { poolClosed: true })];
   claim.mockResolvedValue("0xclaim");
   cancelOrder.mockResolvedValue("0xcancel");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -323,7 +325,7 @@ describe("ProfileScreen tabs", () => {
 
     waitForTransactionReceipt.mockImplementation(async ({ hash }) => {
       positions = many("Campaign 1");
-      return { status: "success", transactionHash: hash };
+      return { status: "success", logs: [], transactionHash: hash };
     });
     await user.click(screen.getByRole("button", { name: "Claim from Campaign 1" }));
     await user.click(dialog().getByRole("button", { name: "Claim" }));
@@ -378,5 +380,15 @@ describe("ProfileScreen tabs", () => {
     expect(rows()).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Manage: Aurora Compute" })).toHaveAttribute("href", `/campaign/${AURORA}`);
     expect(screen.getByRole("link", { name: /New campaign/ })).toHaveAttribute("href", "/create");
+  });
+
+  it("offers no new campaign while they are paused", async () => {
+    isPaused = true;
+    campaigns = [campaign(AURORA, "Aurora Compute", { creator: { address: ME } })];
+    profile();
+    await userEvent.click(screen.getByRole("tab", { name: "My campaigns" }));
+
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /New campaign/ })).not.toBeInTheDocument();
   });
 });
