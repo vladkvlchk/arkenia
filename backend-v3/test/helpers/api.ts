@@ -29,7 +29,7 @@ export function peopleApi(db: DbHandle, parts: Partial<ApiParts> = {}) {
       chainId: CHAIN_ID,
       tokenDecimals: 6,
       maxCoverBytes: 1024,
-      corsOrigin: `https://${SITE}`,
+      origins: [`https://${SITE}`],
       moderators: [moderator.address],
     },
     log: { debug() {}, info() {}, warn() {}, error() {} },

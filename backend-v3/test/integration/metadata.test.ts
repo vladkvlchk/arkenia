@@ -98,7 +98,7 @@ describe("campaign details", () => {
         chainId: CHAIN_ID,
         tokenDecimals: 6,
         maxCoverBytes: MAX_COVER_BYTES,
-        corsOrigin: "https://app.test",
+        origins: ["https://app.test"],
         moderators: [],
       },
       log,

@@ -28,18 +28,17 @@ export interface ApiParts {
   registry: CampaignRegistry;
   personalSign: PersonalSignVerifier;
   files: FileStore;
-  config: Pick<AppConfig, "chainId" | "tokenDecimals" | "maxCoverBytes" | "corsOrigin" | "moderators">;
+  config: Pick<AppConfig, "chainId" | "tokenDecimals" | "maxCoverBytes" | "origins" | "moderators">;
   log: Logger;
 }
 
 export function createApi({ db, registry, personalSign, files, config, log }: ApiParts) {
-  const { chainId } = config;
+  const { chainId, origins } = config;
   const campaigns = new DrizzleCampaignQueryStore(db);
   const orders = new DrizzleOrderStore(db);
   const metadata = new DrizzleMetadataStore(db);
   const projections = new DrizzleProjectionStore(db);
   const uploads = new CoverUploads(files, config.maxCoverBytes);
-  const origins = config.corsOrigin === "*" ? null : config.corsOrigin.split(",").map((origin) => origin.trim());
   // A message to sign in with counts only if it was signed for a site that may use this API.
   const sites = origins && origins.map((origin) => new URL(origin).host);
 
