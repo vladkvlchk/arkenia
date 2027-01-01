@@ -199,7 +199,8 @@ function fields(viewer?: Address) {
       ? sql<boolean>`exists (select 1 from ${t.commentLikes}
           where ${t.commentLikes.commentId} = ${c.id} and ${t.commentLikes.account} = ${viewer})`
       : sql<boolean>`false`,
-    replyToAuthor: answered.author,
+    // Of a comment that was taken away, its author is not given out: not by the replies to it either.
+    replyToAuthor: sql<string | null>`case when ${answered.removedAs} is null then ${answered.author} end`,
   };
 }
 

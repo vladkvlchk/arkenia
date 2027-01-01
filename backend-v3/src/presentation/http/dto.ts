@@ -200,7 +200,7 @@ export function makeDto(tokenDecimals: number) {
           body: c.body,
           likes: c.likes,
           liked,
-          ...(c.replyToId !== undefined ? { replyTo: { id: String(c.replyToId), author: replyToAuthor } } : {}),
+          ...(replyToAuthor ? { replyTo: { id: String(c.replyToId), author: replyToAuthor } } : {}),
         }),
   });
 

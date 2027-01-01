@@ -381,7 +381,9 @@ describe("comments", () => {
     ]);
     expect(comments[0].replies[0].body).toBe("Answer");
     expect(comments[0]).not.toHaveProperty("author");
+    expect(comments[0].replies[0]).not.toHaveProperty("replyTo");
     expect(JSON.stringify(comments)).not.toContain("secret words");
+    expect(JSON.stringify(comments)).not.toContain(holder.address);
 
     await remove(answer, creator);
     expect(await read()).toEqual({ comments: [], total: 0 });

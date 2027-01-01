@@ -311,7 +311,7 @@ nothing else: orders, campaign details and updates have a signature of their own
 - `byHolder` says whether the author has money in the campaign now, as in `believers`.
 - A comment comes with its first 3 replies. The others are behind `/comments/:id/replies?after=<id>`.
   A thread has one level: a reply to a reply stands in the same thread, and `replyTo` says whom it
-  answers.
+  answers, unless that comment was taken away.
 - `POST` takes `{ body, replyTo? }`. A text has 1 to 500 characters after everything that cannot be
   seen is taken out of it. It is safe to send again when no answer has come: the same words in the
   same place are one comment for 10 minutes.
@@ -324,7 +324,8 @@ Who may take a comment away, and what is left of it:
 | the campaign's creator | `removedBy: "creator"`: believers can see that something was said |
 | an account in `MODERATORS` | nothing, or `removedBy: "moderator"` if somebody has answered it |
 
-Neither the words nor the author of such a comment are given out. Both stay in the database.
+Neither the words nor the author of such a comment are given out, and a reply to it comes without
+`replyTo`. All of it stays in the database.
 
 Limits: an account may write 5 comments a minute and 50 a day. A campaign takes 300 an hour, and after
 that only from its holders and its creator, because another wallet costs nothing. One address on the
