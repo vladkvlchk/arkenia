@@ -62,8 +62,8 @@ Things in here worth a closer look if you're reviewing the engineering:
 ### Deployed contracts
 
 **Base mainnet**
-- Factory — [`0xeA12…F807`](https://basescan.org/address/0xeA129C45a04716712824c87Cf69896614fcaF807)
-- Campaign impl — [`0xf247…CE3d`](https://basescan.org/address/0xf24725F0E2536B2976e88Beaf0c0ecb4b1B1CE3d)
+- Factory — [`0xB1a8…75B4`](https://basescan.org/address/0xB1a81C74aa011aA8e50eEC8F843d0102d51875B4)
+- Campaign impl — [`0xfFd9…fc6D`](https://basescan.org/address/0xfFd9B2EE7803ea71528FA3B322e7F212314Bfc6D)
 - USDC — [`0x8335…2913`](https://basescan.org/address/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913)
 
 **Base Sepolia**
