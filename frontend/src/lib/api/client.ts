@@ -240,7 +240,9 @@ export class ApiError extends Error {
   constructor(
     public code: string,
     message: string,
-    public status: number
+    public status: number,
+    /** It was only a question, so nothing can have changed on the server, whatever became of it. */
+    public isRead = false
   ) {
     super(message);
     this.name = "ApiError";
@@ -258,10 +260,11 @@ async function request<T>(path: string, init: RequestInit & { timeout?: number }
   const { timeout = init.method ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS, ...rest } = init;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeout);
+  const failed = (code: string, message: string, status = 0) => new ApiError(code, message, status, !init.method);
   const unanswered = () =>
     abort.signal.aborted
-      ? new ApiError("timeout", "The server did not answer in time", 0)
-      : new ApiError("network_error", "The server could not be reached", 0);
+      ? failed("timeout", "The server did not answer in time")
+      : failed("network_error", "The server could not be reached");
 
   try {
     let res: Response;
@@ -290,10 +293,10 @@ async function request<T>(path: string, init: RequestInit & { timeout?: number }
 
     if (!res.ok) {
       const err = (body as { error?: { code?: string; message?: string } } | null)?.error ?? {};
-      throw new ApiError(err.code ?? `http_${res.status}`, err.message ?? res.statusText, res.status);
+      throw failed(err.code ?? `http_${res.status}`, err.message ?? res.statusText, res.status);
     }
     // A login page of a public network answers 200 with HTML.
-    if (body === null) throw new ApiError("bad_response", "The answer did not come from our server", res.status);
+    if (body === null) throw failed("bad_response", "The answer did not come from our server", res.status);
     return body as T;
   } finally {
     clearTimeout(timer);

@@ -31,6 +31,8 @@ const campaign = { address: `0x${"ca".repeat(20)}` as const, name: "Aurora Compu
 /** The clock of the server. The one of this device says something else. */
 const SERVER_TIME = "2026-12-24T09:00:00.000Z";
 const SILENT = new ApiError("network_error", "The server could not be reached", 0);
+/** The same, for what only reads. */
+const SILENT_READ = new ApiError("network_error", "The server could not be reached", 0, true);
 
 // The server
 let stored: UpdateDto[];
@@ -214,7 +216,7 @@ describe("when something is wrong with the server", () => {
     const { user } = await open();
     server.post.mockRejectedValueOnce(SILENT);
     await write(user, "Hello");
-    expect(await screen.findByRole("dialog", { name: "Update failed" })).toHaveTextContent("Our server did not answer. Try again in a minute.");
+    expect(await screen.findByRole("dialog", { name: "Not confirmed yet" })).toHaveTextContent("your update may be public already");
     await press(user, "Try again");
     await user.click(submit());
     await screen.findByRole("dialog", { name: "Done" });
@@ -226,7 +228,7 @@ describe("when something is wrong with the server", () => {
     const { user } = await open();
     server.post.mockRejectedValueOnce(SILENT);
     await write(user, "Hello");
-    await screen.findByRole("dialog", { name: "Update failed" });
+    await screen.findByRole("dialog", { name: "Not confirmed yet" });
     await press(user, "Try again");
     await user.type(field(), " again");
     await user.click(submit());
@@ -247,9 +249,10 @@ describe("when something is wrong with the server", () => {
 
   it("does not open the wallet for nothing", async () => {
     const { user } = await open();
-    server.time.mockRejectedValue(SILENT);
+    server.time.mockRejectedValue(SILENT_READ);
     await write(user, "Hello");
-    await screen.findByRole("dialog", { name: "Update failed" });
+    // Nothing was sent, so there is no doubt to tell about.
+    expect(await screen.findByRole("dialog", { name: "Update failed" })).toHaveTextContent("Our server did not answer. Try again in a minute.");
     expect(signMessageAsync).not.toHaveBeenCalled();
   });
 });

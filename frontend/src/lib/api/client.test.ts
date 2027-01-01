@@ -289,7 +289,9 @@ describe("a server that cannot be reached", () => {
   // Offline, DNS, a refused connection, CORS: fetch reports all of them as a bare TypeError.
   it("is an ApiError too, so that callers need to know only one kind", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    await expect(api.listCampaigns()).rejects.toMatchObject({ name: "ApiError", code: "network_error", status: 0 });
+    await expect(api.listCampaigns()).rejects.toMatchObject({ name: "ApiError", code: "network_error", status: 0, isRead: true });
+    // What was sent may have arrived, and only its answer is lost.
+    await expect(api.postComment("token", ADDRESS, "Hello")).rejects.toMatchObject({ code: "network_error", isRead: false });
   });
 
   it("is recognised when the connection breaks in the middle of the answer", async () => {

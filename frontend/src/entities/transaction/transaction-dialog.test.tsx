@@ -154,16 +154,18 @@ describe("TransactionDialog", () => {
   it.each([
     ["in the window", false],
     ["in a notice, when the window is closed", true],
-  ])("offers to repeat what can be done twice without harm, %s", async (_, isClosed) => {
+  ])("offers to repeat what can safely be sent once more, and says that it may have arrived, %s", async (_, isClosed) => {
     const answer = later<void>();
     send.mockReturnValue(answer.promise);
-    const { user } = await openPage([{ ...deposit, noun: "Update", signature: true, harmless: true }]);
+    const unanswered = "Your update may be public already.";
+    const { user } = await openPage([{ ...deposit, noun: "Update", signature: true, unanswered }]);
     await press(user, "Confirm deposit");
     if (isClosed) await press(user, "Cancel");
 
     await act(async () => answer.reject(new ApiError("timeout", "The server did not answer in time", 0)));
 
-    expect(await screen.findByText("Update failed")).toBeInTheDocument();
+    expect(await screen.findByText(unanswered)).toBeInTheDocument();
+    expect(screen.getByText(isClosed ? "Update not confirmed yet" : "Not confirmed yet")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: isClosed ? "Retry" : "Try again" }));
     expect(await screen.findByRole("button", { name: "Confirm deposit" })).toBeEnabled();
   });

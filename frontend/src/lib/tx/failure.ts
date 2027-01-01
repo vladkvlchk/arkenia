@@ -30,7 +30,10 @@ export interface Explanation {
  * a like can, so there is no doubt to tell about when no answer comes.
  */
 export function failureToast(noun: string, error: unknown, isHarmless = false): ToastOptions {
-  const { outcome, text, ...rest } = isHarmless ? explainHarmless(error) : explain(error);
+  return toToast(noun, isHarmless ? explainHarmless(error) : explain(error));
+}
+
+export function toToast(noun: string, { outcome, text, ...rest }: Explanation): ToastOptions {
   const { is, intent } = OUTCOME[outcome];
   return { title: `${noun} ${is}`, description: text, intent, ...rest };
 }
@@ -81,10 +84,10 @@ export function explain(error: unknown): Explanation {
 /** For what can be done twice without harm. There, no answer is a failure like any other. */
 export function explainHarmless(error: unknown): Explanation {
   const found = explain(error);
-  return found.outcome === "unknown"
-    ? { outcome: "failed", text: "Our server did not answer. Try again in a minute." }
-    : found;
+  return found.outcome === "unknown" ? NO_ANSWER : found;
 }
+
+const NO_ANSWER: Explanation = { outcome: "failed", text: "Our server did not answer. Try again in a minute." };
 
 const says = (e: Cause, pattern: RegExp) =>
   [e.message, e.shortMessage, e.details].some((text) => text && pattern.test(text));
@@ -146,6 +149,7 @@ const CONTRACT: Record<string, string> = {
 
 function fromServer(error: ApiError): Explanation {
   if (error.status === 0 || error.status >= 500 || error.code === "bad_response") {
+    if (error.isRead) return NO_ANSWER;
     return {
       outcome: "unknown",
       text: "Our server did not answer, so we do not know if it arrived. Check before you try again.",

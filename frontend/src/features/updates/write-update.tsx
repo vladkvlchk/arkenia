@@ -36,7 +36,8 @@ export function WriteUpdate({ tx, campaign }: WriteUpdateProps) {
           about: campaign.name,
           result: "Everyone can read your update now.",
           signature: true,
-          harmless: true,
+          unanswered:
+            "Our server did not answer, so your update may be public already. Try again with the same words: they are not posted twice.",
           send: () => post(text),
           onDone: () => setTyped(""),
         },
