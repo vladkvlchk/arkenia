@@ -7,17 +7,9 @@
 import type { FastifyInstance } from "fastify";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApi } from "../../src/app/api.js";
 import { ChainSync } from "../../src/application/chain-sync.js";
-import {
-  CoverUploads,
-  GetDetailsHistory,
-  GetMetadata,
-  metadataMessage,
-  PutCover,
-  PutMetadata,
-} from "../../src/application/metadata.js";
-import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
-import { Queries } from "../../src/application/queries.js";
+import { metadataMessage } from "../../src/application/metadata.js";
 import { RAY } from "../../src/domain/constants.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
 import {
@@ -26,14 +18,8 @@ import {
   ViemOrderSignatureVerifier,
   ViemPersonalSignVerifier,
 } from "../../src/infrastructure/chain/verifiers.js";
-import { DrizzleMetadataStore } from "../../src/infrastructure/db/stores/metadata-store.js";
-import { DrizzleOrderStore } from "../../src/infrastructure/db/stores/order-store.js";
-import {
-  DrizzleProjectionStore,
-  DrizzleUnitOfWork,
-} from "../../src/infrastructure/db/stores/projection-store.js";
-import { DrizzleCampaignQueryStore } from "../../src/infrastructure/db/stores/query-store.js";
-import { buildServer } from "../../src/presentation/http/server.js";
+import { DrizzleUnitOfWork } from "../../src/infrastructure/db/stores/projection-store.js";
+import { DisabledFileStore } from "../../src/infrastructure/storage/r2-file-store.js";
 import { createTestDb } from "../helpers/db.js";
 import { addr, CHAIN_ID, EventScript, FakeChainSource, USDC } from "../helpers/fake-chain.js";
 
@@ -49,6 +35,8 @@ const CREATOR = creator.address.toLowerCase() as `0x${string}`;
 const TOKEN = addr(0x70);
 const A = addr(0xaa);
 const B = addr(0xbb);
+/** A contract wallet. It has no key and says itself which signatures it accepts. */
+const WALLET = addr(0xca);
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -56,6 +44,8 @@ describe("HTTP API", () => {
   let db: DbHandle;
   let close: () => Promise<void>;
   let app: FastifyInstance;
+  /** What the wallet says to any signature. Undefined: the network does not answer. */
+  let walletsAnswer: string | undefined = "0x";
 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
@@ -87,39 +77,21 @@ describe("HTTP API", () => {
     );
     while ((await sync.runOnce()) !== null) {/* drain */}
 
-    const queryStore = new DrizzleCampaignQueryStore(db);
-    const orderStore = new DrizzleOrderStore(db);
-    const metadataStore = new DrizzleMetadataStore(db);
-    const projectionStore = new DrizzleProjectionStore(db);
-    const verifier = new ViemOrderSignatureVerifier(CHAIN_ID);
-    const uploads = new CoverUploads(
-      { enabled: false, putCover: () => Promise.reject(new Error("disabled")) },
-      1024 * 1024
-    );
-
-    app = buildServer({
-      queries: new Queries(queryStore, metadataStore, orderStore, CHAIN_ID),
-      submitOrder: new SubmitOrder(queryStore, orderStore, verifier),
-      getOrderBook: new GetOrderBook(queryStore, orderStore),
-      getAccountOrders: new GetAccountOrders(orderStore),
-      putMetadata: new PutMetadata(
-        queryStore,
-        { creatorOf: async () => null },
-        metadataStore,
-        new ViemPersonalSignVerifier({ getCode: async () => undefined, verifyMessage: async () => false }),
-        uploads,
-        CHAIN_ID,
-        silent
-      ),
-      putCover: new PutCover(metadataStore, uploads, silent),
-      getMetadata: new GetMetadata(queryStore, metadataStore),
-      getDetailsHistory: new GetDetailsHistory(queryStore, metadataStore),
-      coverStorage: false,
-      indexerStatus: async () => ({ lastIndexedBlock: await projectionStore.getCursor(CHAIN_ID) }),
-      chainId: CHAIN_ID,
-      tokenDecimals: 6,
-      maxCoverBytes: 1024 * 1024,
-      corsOrigin: "*",
+    app = createApi({
+      db,
+      registry: { creatorOf: async () => null },
+      orderSignature: new ViemOrderSignatureVerifier(CHAIN_ID, {
+        call: async ({ to }: { to: string }) => {
+          if (walletsAnswer === undefined) throw new Error("rpc timeout");
+          return { data: to === WALLET ? walletsAnswer : undefined };
+        },
+      } as never),
+      personalSign: new ViemPersonalSignVerifier({
+        getCode: async () => undefined,
+        verifyMessage: async () => false,
+      }),
+      files: new DisabledFileStore(),
+      config: { chainId: CHAIN_ID, tokenDecimals: 6, maxCoverBytes: 1024 * 1024, origins: null, moderators: [] },
       log: silent,
     });
     await app.ready();
@@ -179,6 +151,26 @@ describe("HTTP API", () => {
     expect(positions[0].cohorts).toEqual([{ index: 1, shares: 300, claimable: 30 }]);
   });
 
+  it("GET /campaigns/:address/holders says who has money in it, and what part of all", async () => {
+    const holders = (query = "") => app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}/holders${query}` });
+    const res = await holders();
+    expect(res.statusCode).toBe(200);
+    // A has taken its 900 back and has 100 shares; B has 2700 in the pool and 300 shares.
+    expect(res.json()).toEqual({
+      total: 2,
+      inPool: 1,
+      holders: [
+        { account: B, refundable: 2700, shares: 300, claimable: 30, claimed: 0, part: 0.967741 },
+        { account: A, refundable: 0, shares: 100, claimable: 10, claimed: 0, part: 0.032258 },
+      ],
+    });
+    const { campaign } = (await app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}` })).json();
+    expect(campaign.believers).toBe(2);
+
+    expect((await holders("?limit=1")).json()).toMatchObject({ total: 2, holders: [{ account: B }] });
+    expect((await holders("?limit=0")).statusCode).toBe(400);
+  });
+
   it("GET activity endpoints return UI-shaped items", async () => {
     const campaign = await app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}/activity` });
     expect(campaign.json().activity.map((a: { type: string }) => a.type).sort()).toEqual([
@@ -201,6 +193,8 @@ describe("HTTP API", () => {
       usdcAmount: "120000000",
       nonce: "0",
       deadline: String(Math.floor(Date.now() / 1000) + 3600),
+      // The cohort was paid 40 for its 400 shares.
+      accRay: String(RAY / 10n),
     };
 
     const sign = (o: typeof order, campaign = CAMPAIGN) =>
@@ -216,6 +210,7 @@ describe("HTTP API", () => {
           usdcAmount: BigInt(o.usdcAmount),
           nonce: BigInt(o.nonce),
           deadline: BigInt(o.deadline),
+          accRay: BigInt(o.accRay),
         },
       });
 
@@ -241,7 +236,8 @@ describe("HTTP API", () => {
       expect(body.book.asks).toEqual([{ price: 1.2, size: 100 }]);
       expect(body.book.bids).toEqual([]);
       expect(body.orders).toHaveLength(1);
-      expect(body.orders[0].fill.order.usdcAmount).toBe("120000000");
+      // Word for word what was signed: with anything else the contract would not accept the signature.
+      expect(body.orders[0].fill.order).toEqual(order);
     });
 
     it("serves the maker what they have on offer, whichever campaign it is in", async () => {
@@ -252,6 +248,51 @@ describe("HTTP API", () => {
         { campaignAddress: CAMPAIGN, cohortIndex: 1, side: "ask", price: 1.2, remaining: 100, status: "open" },
       ]);
       expect(await ordersOf(A)).toEqual([]);
+    });
+
+    it("has the listed order in the maker's activity only when it is asked for", async () => {
+      const url = `/api/v3/accounts/${maker.address}/activity`;
+      const activity = async (query = "") => (await app.inject({ method: "GET", url: url + query })).json().activity;
+
+      expect(await activity()).toEqual([]);
+      const [listed] = await activity("?include=orders");
+      expect(listed).toMatchObject({ type: "order", amount: 120, cohortIndex: 1, campaignAddress: CAMPAIGN });
+      expect(listed).not.toHaveProperty("txHash");
+    });
+
+    it("takes an order of a contract wallet when the wallet stands by it", async () => {
+      const theirs = { ...order, maker: WALLET };
+      const submit = () =>
+        app.inject({
+          method: "POST",
+          url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+          payload: { order: theirs, signature: `0x${"AB".repeat(300)}` },
+        });
+
+      walletsAnswer = `0xffffffff${"0".repeat(56)}`;
+      expect((await submit()).json().error.code).toBe("invalid_signature");
+
+      // Nobody can say now, so it is not called wrong.
+      walletsAnswer = undefined;
+      const silent = await submit();
+      expect([silent.statusCode, silent.json().error.code]).toEqual([503, "chain_unavailable"]);
+
+      walletsAnswer = `0x1626ba7e${"0".repeat(56)}`;
+      const taken = await submit();
+      expect(taken.statusCode).toBe(201);
+      // The contract gets every byte of it.
+      expect(taken.json().order.fill.signature).toBe(`0x${"ab".repeat(300)}`);
+    });
+
+    it("takes no signature that is half a byte, or a book", async () => {
+      for (const signature of ["0x123", "0x", `0x${"ab".repeat(4_097)}`]) {
+        const sent = await app.inject({
+          method: "POST",
+          url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+          payload: { order: { ...order, nonce: "77" }, signature },
+        });
+        expect(sent.statusCode).toBe(400);
+      }
     });
 
     it("rejects duplicates, foreign signatures, expiry and unknown cohorts", async () => {
@@ -293,6 +334,33 @@ describe("HTTP API", () => {
         payload: { order, signature: await sign(order) },
       });
       expect(unknown.statusCode).toBe(404);
+    });
+
+    it("rejects an order from before the last payout, and one that counts a payout it has not seen", async () => {
+      const submit = async (accRay: bigint, nonce: string) => {
+        const other = { ...order, nonce, accRay: String(accRay) };
+        const res = await app.inject({
+          method: "POST",
+          url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+          payload: { order: other, signature: await sign(other) },
+        });
+        return [res.statusCode, res.json().error.code];
+      };
+
+      expect(await submit(0n, "6")).toEqual([409, "stale_order"]);
+      expect(await submit(RAY / 10n + 1n, "7")).toEqual([409, "unknown_payout"]);
+    });
+
+    // Without the field there is nothing to end the order with. The signature would not fit either.
+    it("rejects an order that does not say what the cohort had been paid", async () => {
+      const { accRay: _, ...without } = order;
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+        payload: { order: without, signature: await sign(order) },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe("invalid_request");
     });
 
     // Cohort 1 has 400 shares, and that never changes.

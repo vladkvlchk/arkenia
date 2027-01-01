@@ -1,8 +1,9 @@
 "use client";
 
-import { useSignTypedData, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
 import { campaignContract } from "../contracts";
 import { activeChain } from "../config";
+import { refusal } from "../tx/declined";
 
 type Addr = `0x${string}`;
 
@@ -15,6 +16,8 @@ export interface Order {
   usdcAmount: bigint; // total USDC for the full shareAmount
   nonce: bigint;
   deadline: bigint; // unix seconds
+  /** What a share of the cohort had been paid when this was signed (`LiveCohort.accRay`). The next payout ends it. */
+  accRay: bigint;
 }
 
 // Must match CampaignV4's ORDER_TYPEHASH field order exactly.
@@ -27,8 +30,12 @@ const ORDER_TYPES = {
     { name: "usdcAmount", type: "uint256" },
     { name: "nonce", type: "uint256" },
     { name: "deadline", type: "uint256" },
+    { name: "accRay", type: "uint256" },
   ],
 } as const;
+
+/** What the contract says of an order that is over for good. */
+const OVER = ["StaleOrder", "OrderInactive", "OrderExpired", "Overfill", "BadSignature"];
 
 /**
  * Premarket: EIP-712 order signing (gasless) + on-chain settlement.
@@ -39,6 +46,8 @@ const ORDER_TYPES = {
 export function usePremarket(campaign: Addr) {
   const { signTypedDataAsync, ...sign } = useSignTypedData();
   const { writeContractAsync, ...write } = useWriteContract();
+  const { address: account } = useAccount();
+  const client = usePublicClient();
   const c = campaignContract(campaign);
 
   const domain = {
@@ -51,12 +60,19 @@ export function usePremarket(campaign: Addr) {
   return {
     sign,
     write,
-    /** Sign an order off-chain. Returns the 65-byte signature to store in the order book. */
+    /** Sign an order off-chain. Returns the signature to store in the order book: 65 bytes, or more from a smart wallet. */
     signOrder: (order: Order) =>
       signTypedDataAsync({ domain, types: ORDER_TYPES, primaryType: "Order", message: order }),
     /** Taker fills (part of) a maker's signed order. */
-    fillOrder: (order: Order, signature: Addr, fillShares: bigint) =>
-      writeContractAsync({ ...c, functionName: "fillOrder", args: [order, signature, fillShares], chainId: activeChain.id }),
+    fillOrder: async (order: Order, signature: Addr, fillShares: bigint) => {
+      const fill = { ...c, functionName: "fillOrder", args: [order, signature, fillShares], chainId: activeChain.id } as const;
+      // An order can end at any moment, and the contract takes the network fee for saying so. Here the same answer is
+      // free. Any other refusal is left to the wallet: a machine of the network may not have seen the approval yet.
+      await client?.simulateContract({ ...fill, account }).catch((error) => {
+        if (OVER.includes(refusal(error) ?? "")) throw error;
+      });
+      return writeContractAsync(fill);
+    },
     /** Maker cancels a specific order by its exact fields. */
     cancelOrder: (order: Order) =>
       writeContractAsync({ ...c, functionName: "cancelOrder", args: [order], chainId: activeChain.id }),

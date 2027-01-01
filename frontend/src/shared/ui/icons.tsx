@@ -101,6 +101,22 @@ export const Shield = icon(
     d="M8 .3C7.7 2 6.4 2.8 2.75 3.5v6.4c0 2.4 2 3.7 5.25 5.2 3.25-1.5 5.25-2.8 5.25-5.2V3.5C9.6 2.8 8.3 2 8 .3z"
   />
 );
+/** Full with `fill="currentColor"`. */
+export const Heart = icon(
+  <path
+    strokeLinejoin="miter"
+    d="m8 3.06-.52-.53a3.94 3.94 0 0 0-5.57 5.57L8 14.2l6.09-6.1a3.94 3.94 0 0 0-5.57-5.57z"
+  />
+);
+export const Smile = icon(
+  <>
+    <circle cx="8" cy="8" r="7.25" />
+    {dot(5.75, 6.75)}
+    {dot(10.25, 6.75)}
+    <path d="M4.9 10.1C5.5 11.3 6.7 12 8 12s2.5-.7 3.1-1.9" />
+  </>
+);
+export const More = icon([2.5, 8, 13.5].map((x) => dot(x, 8, 1.5)));
 export const Picture = icon(
   <>
     <path strokeLinejoin="miter" d="M.75 1.75h14.5v11a1.5 1.5 0 0 1-1.5 1.5H2.25a1.5 1.5 0 0 1-1.5-1.5z" />

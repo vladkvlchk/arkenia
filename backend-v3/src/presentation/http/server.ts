@@ -6,18 +6,25 @@
 
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { ZodError } from "zod";
+import type { Comments } from "../../application/comments.js";
 import type { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../application/orders.js";
 import type { GetDetailsHistory, GetMetadata, PutCover, PutMetadata } from "../../application/metadata.js";
 import type { Queries } from "../../application/queries.js";
 import type { Logger } from "../../application/ports.js";
+import type { Sessions } from "../../application/sessions.js";
+import type { Updates } from "../../application/updates.js";
 import { DomainError, type DomainErrorCode } from "../../domain/errors.js";
 import { makeDto } from "./dto.js";
 import { registerAccountRoutes } from "./routes/accounts.js";
 import { registerCampaignRoutes } from "./routes/campaigns.js";
+import { registerCommentRoutes } from "./routes/comments.js";
 import { registerMetadataRoutes } from "./routes/metadata.js";
 import { registerOrderRoutes } from "./routes/orders.js";
+import { registerSessionRoutes } from "./routes/session.js";
+import { registerUpdateRoutes } from "./routes/updates.js";
 
 export interface HttpDeps {
   queries: Queries;
@@ -28,6 +35,9 @@ export interface HttpDeps {
   putCover: PutCover;
   getMetadata: GetMetadata;
   getDetailsHistory: GetDetailsHistory;
+  sessions: Sessions;
+  comments: Comments;
+  updates: Updates;
   /** Ops probe: whether uploaded covers have somewhere to go. */
   coverStorage: boolean;
   /** Ops probe: last indexed block (null before the first batch). */
@@ -35,7 +45,8 @@ export interface HttpDeps {
   chainId: number;
   tokenDecimals: number;
   maxCoverBytes: number;
-  corsOrigin: string;
+  /** The sites that may use this API from a browser. Null: any site. */
+  origins: readonly string[] | null;
   log: Logger;
 }
 
@@ -46,6 +57,8 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   too_many_shares: 400,
   unknown_campaign: 404,
   order_expired: 400,
+  stale_order: 409,
+  unknown_payout: 409,
   nonce_invalidated: 409,
   duplicate_order: 409,
   duplicate_nonce: 409,
@@ -55,6 +68,15 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   superseded: 409,
   too_many_changes: 429,
   invalid_metadata: 400,
+  invalid_sign_in: 400,
+  signed_out: 401,
+  invalid_comment: 400,
+  unknown_comment: 404,
+  not_allowed: 403,
+  too_many_comments: 429,
+  invalid_update: 400,
+  too_many_updates: 429,
+  too_many_requests: 429,
   cover_mismatch: 409,
   cover_too_large: 413,
   unsupported_cover_type: 415,
@@ -67,16 +89,23 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
 const PREFLIGHT_MAX_AGE_S = 24 * 60 * 60;
 
 export function buildServer(deps: HttpDeps): FastifyInstance {
-  const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
+  // nginx is on this machine and says who asks. From anywhere else, nobody is believed about that.
+  const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, trustProxy: "loopback" });
   const dto = makeDto(deps.tokenDecimals);
 
   void app.register(cors, {
-    origin: deps.corsOrigin === "*" ? true : deps.corsOrigin.split(",").map((s) => s.trim()),
-    methods: ["GET", "POST", "PUT", "OPTIONS"],
+    origin: deps.origins ? [...deps.origins] : true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     maxAge: PREFLIGHT_MAX_AGE_S,
   });
   void app.register(multipart, {
     limits: { fileSize: deps.maxCoverBytes, files: 1, fields: 8 },
+  });
+  // Only for the routes that name a limit. It is counted by address: enough for IPv4, but whoever has IPv6 has
+  // a whole network of addresses.
+  void app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: () => new DomainError("too_many_requests", "too many requests, try again in a minute"),
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -119,6 +148,12 @@ export function buildServer(deps: HttpDeps): FastifyInstance {
   registerAccountRoutes(app, deps, dto);
   registerOrderRoutes(app, deps, dto);
   registerMetadataRoutes(app, deps, dto);
+  // In a scope of their own, which begins only when the limits are there.
+  void app.register(async (scope) => {
+    registerSessionRoutes(scope, deps);
+    registerCommentRoutes(scope, deps, dto);
+    registerUpdateRoutes(scope, deps, dto);
+  });
 
   return app;
 }

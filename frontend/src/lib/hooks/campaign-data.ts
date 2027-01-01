@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatUnits, isAddress } from "viem";
-import type { Campaign, CampaignStatus, Cohort } from "@/entities/campaign";
+import type { Campaign, CampaignStatus, LiveCohort } from "@/entities/campaign";
 import { API_ENABLED } from "@/shared/config";
 import { useLast } from "@/shared/lib/use-last";
 import type { CampaignMetadataDto } from "../api/client";
@@ -215,7 +215,8 @@ export function useCampaignView(address?: Addr) {
     base = chain ?? indexed ?? (pending && fromPending(pending));
   }
 
-  const campaign = waiting ? undefined : base && withDetails(base, known, pending);
+  const links = pending?.links ?? metaQ.data?.links;
+  const campaign = waiting ? undefined : base && { ...withDetails(base, known, pending), links };
   const isAsking = waiting || (!campaign && (isLoading || (!isMissing && apiQ.isLoading)));
   return {
     campaign,
@@ -277,7 +278,7 @@ export function useCohortsView(address?: Addr, user?: Addr, currentCohort = 0n) 
   const { answers } = known;
   const isTheirs = known.viewer === user;
   const [globalAcc, accrued] = answers;
-  const cohorts = Array.from({ length: (answers.length - COMMON_READS) / READS_PER_COHORT }, (_, k): Cohort => {
+  const cohorts = Array.from({ length: (answers.length - COMMON_READS) / READS_PER_COHORT }, (_, k): LiveCohort => {
     const from = COMMON_READS + k * READS_PER_COHORT;
     const [totalShares, cohortAcc, globalAccAtBirth, yourShares, withAccrued] = answers.slice(from, from + READS_PER_COHORT);
     // Per share. What all cohorts got before this one was there is not its own.
@@ -290,6 +291,7 @@ export function useCohortsView(address?: Addr, user?: Addr, currentCohort = 0n) 
       totalShares: toNum(totalShares),
       // The contract keeps profit per share, rounded down. Rounding up gives back the amount that was sent.
       returned: toNum((totalShares * returned + RAY - 1n) / RAY),
+      accRay: cohortAcc + globalAcc,
       yourShares: isTheirs ? toNum(yourShares) : undefined,
       yourClaimable: isTheirs ? toNum(withAccrued > accrued ? withAccrued - accrued : 0n) : undefined,
     };

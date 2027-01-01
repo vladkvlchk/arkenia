@@ -86,6 +86,8 @@ export function TransactionDialog({ tx, title, steps, disabled, back, notice, ch
               </Button>
             </DialogClose>
           </Outcome>
+        ) : stage.name === "signed" ? (
+          <Outcome icon={Spinner} title={`${stage.step.noun} signed`} text={stage.text} />
         ) : stage.name === "pending" ? (
           <Outcome
             icon={Spinner}
@@ -148,6 +150,7 @@ function Steps({ done, left }: { done: Step[]; left: Step[] }) {
 
 function Failure({ tx, stage: { step, failure } }: { tx: Transaction; stage: Extract<Transaction["stage"], { name: "failed" }> }) {
   const failed = failure.outcome === "failed";
+  const canRetry = failed || step.unanswered !== undefined;
   return (
     <Outcome
       icon={failed ? CrossCircle : Warning}
@@ -163,14 +166,14 @@ function Failure({ tx, stage: { step, failure } }: { tx: Transaction; stage: Ext
           </a>
         </Button>
       )}
-      {/* Nobody knows whether it went through, so it is not offered once more. */}
-      {failed && (
+      {/* Where nobody knows whether it went through, it is offered once more only if that does no harm. */}
+      {canRetry && (
         <Button size="xl" onClick={tx.review}>
           Try again
         </Button>
       )}
       <DialogClose asChild>
-        <Button size="xl" variant={failed ? "outline" : "primary"}>
+        <Button size="xl" variant={canRetry ? "outline" : "primary"}>
           Close
         </Button>
       </DialogClose>
@@ -187,7 +190,7 @@ interface OutcomeProps {
   text: string;
   /** Something is being waited for. */
   dots?: boolean;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 function Outcome({ icon: Icon, iconClass, title, text, dots, children }: OutcomeProps) {
@@ -197,7 +200,7 @@ function Outcome({ icon: Icon, iconClass, title, text, dots, children }: Outcome
       <DialogTitle className="mt-[21px]">{title}</DialogTitle>
       {dots && <Dots className="mt-5" />}
       <p className="mb-[25px] mt-5 max-w-[340px] text-pretty text-sm leading-[19px] text-ink-subtle">{text}</p>
-      <Buttons className="w-full">{children}</Buttons>
+      {children && <Buttons className="w-full">{children}</Buttons>}
     </div>
   );
 }

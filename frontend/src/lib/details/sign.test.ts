@@ -48,6 +48,19 @@ describe("signing details", () => {
     expect(store.get(id)).toMatchObject({ stage: "saving", signature: "0xsigned", issuedAt: iso(NOW) });
   });
 
+  it("signs the links too, when there was a form to give them in", async () => {
+    const links = { x: "https://x.com/aurora" };
+    id = store.add({ ...DETAILS, links }, { stage: "signing", campaign: CAMPAIGN, basedOn: 0 }).id;
+    await sign();
+    const [, message] = signMessage.mock.calls[0];
+    expect(message.split("\n").slice(3, 7)).toEqual([
+      "name: Aurora Compute",
+      "website: none",
+      "x: https://x.com/aurora",
+      "discord: none",
+    ]);
+  });
+
   it("shows that the wallet is open while it is", async () => {
     let answer!: (signature: string) => void;
     signMessage.mockReturnValue(new Promise((resolve) => (answer = resolve)));

@@ -3,9 +3,10 @@
  * Believers decide on the strength of these words, so they can see when the words were changed.
  */
 
+import { LINK_KINDS, type LinkKind } from "./links.js";
 import type { Address, Details, DetailsLogLine, SignedMessage } from "./types.js";
 
-export type DetailsField = "name" | "description" | "cover";
+export type DetailsField = "name" | "description" | LinkKind | "cover";
 
 /** One version: the text under one signature, together with the cover it named. */
 export interface DetailsChange {
@@ -27,6 +28,7 @@ export function changedFields(before: Details | null, after: Details): DetailsFi
   const changed: DetailsField[] = [];
   if (before?.name !== after.name) changed.push("name");
   if ((before?.description ?? "") !== after.description) changed.push("description");
+  changed.push(...LINK_KINDS.filter((kind) => before?.links[kind] !== after.links[kind]));
   if (before?.coverUrl !== after.coverUrl) changed.push("cover");
   return changed;
 }
@@ -64,6 +66,6 @@ export function detailsChanges(lines: DetailsLogLine[], complete: boolean): Deta
   return (complete ? changes : changes.slice(1)).reverse();
 }
 
-function detailsOf({ name, description, coverUrl }: Details): Details {
-  return { name, description, ...(coverUrl ? { coverUrl } : {}) };
+function detailsOf({ name, description, links, coverUrl }: Details): Details {
+  return { name, description, links, ...(coverUrl ? { coverUrl } : {}) };
 }

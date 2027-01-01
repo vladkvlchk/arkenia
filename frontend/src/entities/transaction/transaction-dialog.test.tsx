@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import type { WalletStatus } from "@/shared/lib/mock-wallet";
+import { ApiError } from "@/lib/api/client";
 import { nodeError, overfill, reasonLog, requestLog } from "@/lib/tx/test-helpers";
 import { TransactionDialog } from "./transaction-dialog";
 import { useTransaction, type Step } from "./use-transaction";
@@ -166,6 +167,25 @@ describe("TransactionDialog", () => {
     expect(within(dialog).getByRole("link", { name: "View on BaseScan" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["in the window", false],
+    ["in a notice, when the window is closed", true],
+  ])("offers to repeat what can safely be sent once more, and says that it may have arrived, %s", async (_, isClosed) => {
+    const answer = later<void>();
+    send.mockReturnValue(answer.promise);
+    const unanswered = "Your update may be public already.";
+    const { user } = await openPage([{ ...deposit, noun: "Update", signature: true, unanswered }]);
+    await press(user, "Confirm deposit");
+    if (isClosed) await press(user, "Cancel");
+
+    await act(async () => answer.reject(new ApiError("timeout", "The server did not answer in time", 0)));
+
+    expect(await screen.findByText(unanswered)).toBeInTheDocument();
+    expect(screen.getByText(isClosed ? "Update not confirmed yet" : "Not confirmed yet")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: isClosed ? "Retry" : "Try again" }));
+    expect(await screen.findByRole("button", { name: "Confirm deposit" })).toBeEnabled();
+  });
+
   it("speaks of a signature, not of a transaction, where nothing is sent", async () => {
     send.mockRejectedValue(new Error("boom"));
     const { user } = await openPage([{ ...deposit, noun: "Order", signature: true }]);
@@ -173,6 +193,22 @@ describe("TransactionDialog", () => {
     await press(user, "Confirm deposit");
 
     expect(await screen.findByRole("dialog", { name: "Order failed" })).toBeInTheDocument();
+  });
+
+  /** "Confirm in your wallet" would send the person to a wallet that asks for nothing. */
+  it("says what else is waited for after a signature", async () => {
+    const server = later<void>();
+    send.mockImplementation((wait) => (wait("The server is behind."), server.promise));
+    const { user } = await openPage([{ ...deposit, noun: "Order", signature: true }]);
+
+    await press(user, "Confirm deposit");
+    expect(await screen.findByRole("dialog", { name: "Order signed" })).toHaveTextContent("The server is behind.");
+
+    await press(user, "Close");
+    expect(await screen.findByText("Order pending")).toBeInTheDocument();
+
+    await act(async () => server.resolve());
+    expect(await screen.findByText("Order confirmed")).toBeInTheDocument();
   });
 
   it("asks for a wallet first where there is none", async () => {

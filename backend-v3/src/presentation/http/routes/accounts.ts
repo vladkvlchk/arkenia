@@ -5,6 +5,7 @@ import { addressParam, type HttpDeps } from "../server.js";
 
 const activityQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  include: z.literal("orders").optional(),
 });
 
 export function registerAccountRoutes(app: FastifyInstance, deps: HttpDeps, dto: Dto): void {
@@ -33,8 +34,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: HttpDeps, dto:
     async (req, reply) => {
       const address = addressParam(req.params.address, reply);
       if (!address) return;
-      const query = activityQuery.parse(req.query);
-      const items = await deps.queries.accountActivity(address, query.limit);
+      const { limit, include } = activityQuery.parse(req.query);
+      const items = await deps.queries.accountActivity(address, limit, { withOrders: include === "orders" });
       return { activity: items.map(dto.activity) };
     }
   );

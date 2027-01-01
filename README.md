@@ -30,9 +30,9 @@ Arkenia is a full-stack Web3 product that rethinks crowdfunding around a **trust
 
 The result is a fundraising primitive where backers keep optionality (refund early, or hold a claim on upside) and the operator can only ever touch capital they've openly deployed.
 
-![Campaign detail for "Meridian Yield": 300 tUSDC refundable in the pool, 1 200 deposited, 900 deployed across one cohort, 1 210 returned at 1.34× — with the believer's position, cohort ledger and deposit panel below](.github/assets/campaign.png)
+![Page of the campaign "Aurora Compute": 120 000 tUSDC deposited by 48 investors, 60 000 of it still refundable, 60 000 sent to work, and 4 800 of profit returned. Under it what the campaign is about, its links, and a drawing of where the money went. Beside it the form for a deposit, and the position of whoever is looking](.github/assets/campaign.webp)
 
-<sub>Live testnet data. The 1 209.999999 in the cohort ledger against 1 210 returned is floored dust from the contract's RAY accounting, not a rounding error — the indexer reproduces it exactly.</sub>
+<sub>A local chain with sample campaigns. On the site a cohort is called a round.</sub>
 
 ---
 
@@ -62,29 +62,28 @@ Things in here worth a closer look if you're reviewing the engineering:
 ### Deployed contracts
 
 **Base mainnet**
-- Factory — [`0xeA12…F807`](https://basescan.org/address/0xeA129C45a04716712824c87Cf69896614fcaF807)
-- Campaign impl — [`0xf247…CE3d`](https://basescan.org/address/0xf24725F0E2536B2976e88Beaf0c0ecb4b1B1CE3d)
+- Factory — [`0xB1a8…75B4`](https://basescan.org/address/0xB1a81C74aa011aA8e50eEC8F843d0102d51875B4)
+- Campaign impl — [`0xfFd9…fc6D`](https://basescan.org/address/0xfFd9B2EE7803ea71528FA3B322e7F212314Bfc6D)
 - USDC — [`0x8335…2913`](https://basescan.org/address/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913)
 
 **Base Sepolia**
-- Factory — [`0xFFAC…33E3`](https://sepolia.basescan.org/address/0xFFAC03C3e5278a43D5d34350A1de00F9Ed2533E3)
+- Factory — [`0x18F6…7Ca2`](https://sepolia.basescan.org/address/0x18F610931Ba07A74de6329a7A07883EB81907Ca2)
 - TestUSDC (faucet) — [`0xe112…E79C`](https://sepolia.basescan.org/address/0xe1124725E81B3af7A06Ca823af5eF3958DaBE79C)
 
 ---
 
 ## 📸 Screenshots
 
-The explorer, the campaign and the portfolio are the live Base Sepolia contour with a wallet
-connected: real campaigns, real on-chain figures. The premarket is a local chain with sample
-orders, because real ones expire after a day.
+All four run on a local chain: the contracts, the server and the site are the real ones, and the
+campaigns are samples.
 
 | Explorer | Campaign detail |
 |---|---|
-| [![Campaign explorer: search, status filters, sort and a switch between cards and a table, with Meridian Yield featured](.github/assets/explorer.png)](.github/assets/explorer.png) | [![Campaign detail: pool, deployed and returned totals above the believer's position, cohort ledger and deposit panel](.github/assets/campaign.png)](.github/assets/campaign.png) |
-| Search, filter by lifecycle, sort by raised/returned/believers. The band under each campaign is one square per 100 tUSDC raised — hollow once returned. | Pool, cohorts and the deposit/refund panel. Figures come from the indexer, with direct chain reads as the fallback. |
+| [![List of campaigns: search, three ways to sort, a filter by status, and a switch between cards and a table. Every card says how much was deposited, how much was sent to work, and by how many investors](.github/assets/explorer.webp)](.github/assets/explorer.webp) | [![Campaign page: totals of the pool above the tabs Overview, Rounds, Activity, Premarket and Updates, with the form for a deposit and the position of the investor beside them](.github/assets/campaign.webp)](.github/assets/campaign.webp) |
+| Search, sort and filter by status, as cards or as a table. The list comes from the indexer, and without it from the chain. | Pool, rounds, and one panel to deposit, refund and sell. Figures come from the indexer, with direct chain reads as the fallback. |
 | **Premarket** | **Portfolio** |
-| [![Premarket order book for cohort #3: bids and asks with sizes, spread, orders to fill, and a ticket for signing a new one](.github/assets/premarket.png)](.github/assets/premarket.png) | [![Portfolio: pooled, cohort shares and claimable totals above a table of positions across four campaigns](.github/assets/portfolio.png)](.github/assets/portfolio.png) |
-| Per-cohort share book. Orders are EIP-712 intents signed off-chain — free to place and cancel-safe, settled on-chain when filled. | Balances across every campaign, and a claim that batches one transaction per campaign. |
+| [![Premarket for round 1 of a campaign: an order book with bids, asks and the spread, orders of other investors to fill, and a form that signs a new order](.github/assets/premarket.webp)](.github/assets/premarket.webp) | [![Account page: total invested, refundable, at work, claimable and profit earned, a button that claims from five campaigns, and a table of positions](.github/assets/portfolio.webp)](.github/assets/portfolio.webp) |
+| One book for the shares of each round. Orders are EIP-712 intents signed off-chain — free to place and cancel-safe, settled on-chain when filled. | Balances across every campaign, and a claim that batches one transaction per campaign. |
 
 ---
 

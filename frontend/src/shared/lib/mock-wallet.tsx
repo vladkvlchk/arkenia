@@ -7,6 +7,7 @@ import { formatUnits } from "viem";
 import { CONNECT_NOTE } from "@/shared/config";
 import { activeChain } from "@/lib/config";
 import { tokenContract } from "@/lib/contracts";
+import { sessions } from "@/lib/session";
 
 /**
  * Real wallet session, exposed as the WalletView shape the UI already consumes.
@@ -57,7 +58,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       tokenBalance: isKnown && balance !== undefined ? Number(formatUnits(balance as bigint, 6)) : undefined,
       // The session outlives the wallet, which may be locked or told to forget the site. Privy ignores a login then.
       connect: () => (authenticated ? connectWallet({ description: CONNECT_NOTE }) : login()),
-      disconnect: () => logout(),
+      disconnect: () => {
+        if (address) sessions.end(address);
+        void logout();
+      },
       switchNetwork: () => switchChain({ chainId: activeChain.id }),
     };
   }, [ready, authenticated, isConnected, address, chainId, balance, login, connectWallet, logout, switchChain]);

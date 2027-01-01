@@ -31,7 +31,7 @@ export const TOKEN_ADDRESS =
 
 /** CampaignV4Factory. Without the variable, the one on Base mainnet. */
 export const FACTORY_ADDRESS =
-  process.env.NEXT_PUBLIC_FACTORY_ADDRESS || "0xeA129C45a04716712824c87Cf69896614fcaF807";
+  process.env.NEXT_PUBLIC_FACTORY_ADDRESS || "0xB1a81C74aa011aA8e50eEC8F843d0102d51875B4";
 
 /** Stands in the window that connects a wallet. */
 export const CONNECT_NOTE = "We only see your address and never ask for your seed phrase.";

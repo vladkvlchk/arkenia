@@ -10,17 +10,23 @@ import CampaignPage from "./page";
  * The parts are tested on their own. Here it is about figures that nobody has given: a zero in their place tells people
  * that their money is gone.
  */
-const { useApiCampaignActivity, useCohortsView, useRefundable, refetch } = vi.hoisted(() => ({
+const { useApiCampaignActivity, useCohortsView, useRefundable, useUpdates, refetch } = vi.hoisted(() => ({
   useApiCampaignActivity: vi.fn(),
   useCohortsView: vi.fn(),
   useRefundable: vi.fn(),
+  useUpdates: vi.fn(),
   refetch: vi.fn(),
 }));
 let campaign: Campaign;
 
+vi.mock("@/shared/config", async (original) => ({
+  ...(await original<typeof import("@/shared/config")>()),
+  API_ENABLED: true,
+}));
 vi.mock("next/navigation", () => ({ useParams: () => ({ address: CAMPAIGN }) }));
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: "connected", address: ME, tokenBalance: 100 }) }));
 vi.mock("@/lib/hooks/api", () => ({ useApiCampaignActivity, useApiAccountOrders: () => ({ data: [] }) }));
+vi.mock("@/lib/hooks/updates", () => ({ useUpdates, usePostUpdate: () => vi.fn() }));
 vi.mock("@/lib/hooks/campaign-data", () => ({ useCampaignView: () => ({ campaign }), useCohortsView }));
 vi.mock("@/lib/hooks/campaign", () => ({
   useCampaignActions: () => ({}),
@@ -32,7 +38,9 @@ vi.mock("@/lib/hooks/campaign", () => ({
 vi.mock("@/features/details/details-history", () => ({ DetailsHistory: () => null }));
 vi.mock("@/features/details/details-status", () => ({ DetailsStatus: () => null }));
 vi.mock("@/features/details/edit-details-dialog", () => ({ EditDetailsDialog: () => null }));
+vi.mock("@/features/creator/manage-panel", () => ({ ManagePanel: () => null }));
 vi.mock("@/features/money-flow/money-flow", () => ({ MoneyFlow: () => null }));
+vi.mock("@/widgets/campaign-community/campaign-community", () => ({ CampaignCommunity: () => null }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -73,6 +81,7 @@ beforeEach(() => {
     refetch,
   });
   useApiCampaignActivity.mockReturnValue({ data: [], isLoading: false, refetch });
+  useUpdates.mockReturnValue({ list: [], isLoading: false, error: null });
 });
 
 describe("CampaignPage", () => {
@@ -82,6 +91,18 @@ describe("CampaignPage", () => {
     expect(mine("Refundable")).toHaveTextContent("25");
     expect(mine("Shares")).toHaveTextContent("45");
     expect(screen.getByText("No activity yet")).toBeInTheDocument();
+  });
+
+  it("says where else the campaign can be found, with or without words about it", () => {
+    campaign.links = { x: "https://x.com/aurora" };
+    page();
+    expect(within(section("About")).getByRole("link", { name: "X" })).toHaveAttribute("href", "https://x.com/aurora");
+  });
+
+  it("has nothing to say about a campaign without words and links", () => {
+    campaign.links = {};
+    page();
+    expect(screen.queryByRole("heading", { name: "About" })).not.toBeInTheDocument();
   });
 
   // The contract itself keeps no such sum. The server does, and it may be down.
@@ -114,6 +135,29 @@ describe("CampaignPage", () => {
     expect(mine("Shares")).toHaveTextContent("—");
     expect(screen.queryByText("No shares to sell")).not.toBeInTheDocument();
     expect(within(section("Funding rounds")).getByRole("table")).toBeInTheDocument();
+  });
+
+  describe("with updates", () => {
+    const HELLO = { id: "1", createdAt: "2026-12-24T09:00:00.000Z", body: "Round 1 is at work." };
+
+    it("has them behind the last name in the row, after the way to the premarket", async () => {
+      useUpdates.mockReturnValue({ list: [HELLO], isLoading: false, error: null });
+      page();
+      const row = screen.getByRole("link", { name: "Premarket" }).parentElement!;
+      expect(row).toHaveTextContent(/^OverviewRoundsActivityPremarketUpdates$/);
+
+      await userEvent.click(screen.getByRole("tab", { name: "Updates" }));
+      expect(section("Updates")).toHaveTextContent("Round 1 is at work.");
+      expect(screen.queryByRole("button", { name: "Write an update" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Funding rounds" })).not.toBeInTheDocument();
+    });
+
+    it("lets the creator begin", async () => {
+      campaign.creator = { address: ME };
+      page();
+      await userEvent.click(screen.getByRole("tab", { name: "Updates" }));
+      expect(screen.getByRole("button", { name: "Write an update" })).toBeInTheDocument();
+    });
   });
 
   it("does not call it quiet when the server is silent", () => {

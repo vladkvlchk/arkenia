@@ -37,6 +37,7 @@ export async function signDetails({ store, server, signMessage }: Deps, id: stri
     const details: Omit<SignedDetails, "signature"> = {
       name: record.name,
       description: record.description,
+      links: record.links,
       cover: coverLine(record),
       issuedAt,
     };

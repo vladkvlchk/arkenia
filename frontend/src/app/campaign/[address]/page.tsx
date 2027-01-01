@@ -16,12 +16,15 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/shared/ui";
+import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { API_ENABLED } from "@/shared/config";
 import { sumTokens } from "@/shared/lib/format";
+import { CampaignLinks } from "@/entities/campaign";
 import { useRefundable } from "@/lib/hooks/campaign";
 import { useCampaignView, useCohortsView } from "@/lib/hooks/campaign-data";
 import { useApiCampaignActivity } from "@/lib/hooks/api";
+import { useUpdates } from "@/lib/hooks/updates";
 import { ActivityTable } from "@/features/activity/activity-table";
 import { ManagePanel } from "@/features/creator/manage-panel";
 import { DetailsStatus } from "@/features/details/details-status";
@@ -31,10 +34,16 @@ import { PositionCard } from "@/features/investor/position-card";
 import { RoundsTable } from "@/features/investor/rounds-table";
 import { MoneyFlow } from "@/features/money-flow/money-flow";
 import { SellTicket } from "@/features/premarket/sell-ticket";
+import { Updates } from "@/features/updates/updates";
+import { UpdatesTab } from "@/features/updates/updates-tab";
+import { CampaignCommunity } from "@/widgets/campaign-community/campaign-community";
 import { CampaignHeader, CampaignNotFound } from "@/widgets/campaign-header/campaign-header";
 
 /** The most the server gives at once. */
 const ACTIVITY_LIMIT = 200;
+
+/** Between the tabs. All five have to fit on a phone of 360 pixels: nobody looks for one that is out of sight. */
+const TABS_GAP = "gap-2.5 min-[390px]:gap-4 sm:gap-7";
 
 export default function CampaignPage() {
   const params = useParams();
@@ -47,6 +56,7 @@ export default function CampaignPage() {
   const { cohorts: rounds, accrued, ...roundsQ } = useCohortsView(address, wallet.address, BigInt(roundCount));
   const inPool = useRefundable(address, wallet.address);
   const { data: activity, ...activityQ } = useApiCampaignActivity(address, ACTIVITY_LIMIT);
+  const updates = useUpdates(address);
 
   if (!campaign) {
     return (
@@ -56,7 +66,8 @@ export default function CampaignPage() {
     );
   }
 
-  const { name, description } = campaign;
+  const { name, description, links } = campaign;
+  const hasLinks = !!links && Object.keys(links).length > 0;
   const refundable = inPool === undefined ? undefined : Number(formatUnits(inPool, 6));
   const isCreator = wallet.address?.toLowerCase() === campaign.creator.address.toLowerCase();
   const hasPosition = !!refundable || accrued > 0 || !!rounds?.some((r) => r.yourShares);
@@ -109,24 +120,35 @@ export default function CampaignPage() {
       <div className="mt-10 grid grid-cols-1 items-start gap-y-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-12">
         <Tabs defaultValue="overview" className="min-w-0 lg:pt-1.5">
           {/* The premarket has a page of its own, so its name is a link beside the tabs, in the same row. */}
-          <div className="flex gap-4 overflow-x-auto sm:gap-7 shadow-[inset_0_-1px_0_hsl(var(--line))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <TabsList className="overflow-visible shadow-none">
+          <div
+            className={cn(
+              "flex overflow-x-auto shadow-[inset_0_-1px_0_hsl(var(--line))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              TABS_GAP
+            )}
+          >
+            <TabsList className={cn("overflow-visible shadow-none", TABS_GAP)}>
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="rounds">Rounds</TabsTrigger>
               <TabsTrigger value="activity">Activity</TabsTrigger>
             </TabsList>
             <Link
               href={`/campaign/${address}/premarket`}
-              className="shrink-0 pb-3.5 text-[15px] leading-[22px] text-ink-subtle sm:text-tab transition-colors duration-150 hover:text-ink focus-visible:-outline-offset-2"
+              className="shrink-0 pb-3.5 text-sm leading-[22px] text-ink-subtle sm:text-tab transition-colors duration-150 hover:text-ink focus-visible:-outline-offset-2"
             >
               Premarket
             </Link>
+            {API_ENABLED && <UpdatesTab updates={updates} isCreator={isCreator} />}
           </div>
 
           <TabsContent value="overview" className="mt-10 space-y-14 lg:mt-14">
-            {description && (
+            {(description || hasLinks) && (
               <Section title="About">
-                <p className="text-base leading-[24.8px] text-ink-muted [overflow-wrap:anywhere]">{description}</p>
+                {description && (
+                  <p className="mb-5 text-base leading-[24.8px] text-ink-muted [overflow-wrap:anywhere] last:mb-0">
+                    {description}
+                  </p>
+                )}
+                {hasLinks && <CampaignLinks links={links} />}
               </Section>
             )}
             {rounds ? (
@@ -136,12 +158,16 @@ export default function CampaignPage() {
             )}
             {table(3)}
             {events(6)}
+            {API_ENABLED && <CampaignCommunity key={address} campaign={campaign} />}
           </TabsContent>
           <TabsContent value="rounds" className="mt-10 lg:mt-14">
             {table(10)}
           </TabsContent>
           <TabsContent value="activity" className="mt-10 lg:mt-14">
             {events(20)}
+          </TabsContent>
+          <TabsContent value="updates" className="mt-10 lg:mt-14">
+            <Updates key={address} campaign={campaign} updates={updates} isCreator={isCreator} />
           </TabsContent>
         </Tabs>
 

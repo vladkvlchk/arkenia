@@ -32,6 +32,7 @@ export {
 } from "./table";
 export { Section } from "./section";
 export { PeriodSelect } from "./period-select";
+export { ShowMore } from "./show-more";
 export { Skeleton } from "./skeleton";
 export { EmptyState } from "./empty-state";
 export { LoadError, NotLoaded } from "./load-error";

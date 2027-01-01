@@ -6,6 +6,20 @@ import {CampaignV4} from "../contracts/CampaignV4.sol";
 import {CampaignV4Factory} from "../contracts/CampaignV4Factory.sol";
 import {TestUSDC} from "../contracts/testnet/TestUSDC.sol";
 
+/// A wallet that is a contract. It has no key, and accepts what its owner has signed (EIP-1271).
+contract ContractWallet {
+  address internal immutable owner;
+
+  constructor(address owner_) {
+    owner = owner_;
+  }
+
+  function isValidSignature(bytes32 hash, bytes calldata sig) external view returns (bytes4) {
+    address signer = ecrecover(hash, uint8(sig[64]), bytes32(sig[0:32]), bytes32(sig[32:64]));
+    return signer == owner ? bytes4(0x1626ba7e) : bytes4(0);
+  }
+}
+
 /// Runs the same random actions on two CampaignV4 pools.
 ///
 ///   lazy   Plain V4. A share move settles both sides through the moved cohort only, and random
@@ -37,6 +51,9 @@ contract CampaignHandler is Test {
   /// Every reward realisation may round one base unit in the holder's favour.
   uint256 public realisations;
 
+  /// Fills of an order that was signed before a payout to its cohort. The old price would be for
+  /// shares that have just paid their profit to somebody else.
+  uint256 public staleFills;
   uint256 public depositsAfterClose;
   bool public closed;
   bool public diverged;
@@ -50,6 +67,8 @@ contract CampaignHandler is Test {
   CampaignV4.Order internal lastOrder;
   bytes internal lastSigLazy;
   bytes internal lastSigEager;
+  /// Kept here, and not read from the pool: the pool's own counter is what is being tested.
+  bool internal paidSinceSigned;
 
   constructor() {
     usdc = new TestUSDC();
@@ -65,6 +84,7 @@ contract CampaignHandler is Test {
     string[4] memory names = ["alice", "bob", "carol", "dave"];
     for (uint256 i; i < names.length; i++) {
       (address who, uint256 key) = makeAddrAndKey(names[i]);
+      if (i == 3) who = address(new ContractWallet(who)); // dave signs for a wallet
       actors.push(who);
       keyOf[who] = key;
       _fund(who);
@@ -111,6 +131,7 @@ contract CampaignHandler is Test {
     bytes memory data = abi.encodeCall(CampaignV4.returnFunds, (bound(amount, 1, 1e10), n));
     (uint256 out, uint256 inflow) = _run(lazy, creator, data);
     returned += inflow;
+    if (n == lastOrder.cohortId) paidSinceSigned = true;
     _mirror(creator, data, out, inflow, "returnFunds");
   }
 
@@ -118,6 +139,7 @@ contract CampaignHandler is Test {
     bytes memory data = abi.encodeCall(CampaignV4.returnFundsToAll, (bound(amount, 1, 1e10)));
     (uint256 out, uint256 inflow) = _run(lazy, creator, data);
     returned += inflow;
+    paidSinceSigned = true;
     _mirror(creator, data, out, inflow, "returnFundsToAll");
   }
 
@@ -171,8 +193,10 @@ contract CampaignHandler is Test {
       shareAmount: shareAmount,
       usdcAmount: bound(price, 1, shareAmount * 3),
       nonce: nextNonce++,
-      deadline: FAR
+      deadline: FAR,
+      accRay: lazy.cohortAccRay(n) + lazy.globalAccRay()
     });
+    paidSinceSigned = false;
     lastSigLazy = _sign(lazy, lastOrder);
     lastSigEager = _sign(eager, lastOrder);
     _fill(taker, bound(part, 1, shareAmount));
@@ -245,6 +269,7 @@ contract CampaignHandler is Test {
   function _fill(address taker, uint256 part) internal {
     CampaignV4.Order memory o = lastOrder;
     (uint256 out, uint256 inflow) = _run(lazy, taker, abi.encodeCall(CampaignV4.fillOrder, (o, lastSigLazy, part)));
+    if (paidSinceSigned) staleFills++;
     realisations += 2;
     _mirror(taker, abi.encodeCall(CampaignV4.fillOrder, (o, lastSigEager, part)), out, inflow, "fill");
   }
@@ -403,6 +428,12 @@ contract CampaignV4InvariantTest is Test {
       if (held > minted) slack += ((held - minted) * (lazy.cohortAccRay(n) + globalAcc)) / RAY + 1;
     }
     assertLe(owed, lazy.rewardReserves() + slack, "rewards owed beyond the reserve");
+  }
+
+  /// An order ends with the next payout to its cohort: nobody gets both the payout and the price
+  /// from before it.
+  function invariant_noStaleFills() public view {
+    assertEq(h.staleFills(), 0, "an order outlived a payout");
   }
 
   /// A closed pool stays closed and never takes another deposit.

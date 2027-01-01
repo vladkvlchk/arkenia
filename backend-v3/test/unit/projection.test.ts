@@ -10,11 +10,11 @@ import {
   applyFundsReturnedToAll,
   applyWithdrawn,
   claim,
-  cohortSharesOf,
+  claimableOf,
+  holdingOf,
   pendingReward,
-  pendingRewardOf,
-  refundableOf,
   settle,
+  stakeOf,
   transferShares,
 } from "../../src/domain/projection.js";
 import type { CampaignState, CohortState, PositionState, ShareState } from "../../src/domain/types.js";
@@ -216,28 +216,74 @@ describe("campaign aggregates", () => {
   });
 });
 
-describe("read-time views (lazy settlement aware)", () => {
-  // A deposited 1000; c1 took 10% (global return of 0.5/share happened before c2's birth);
+describe("what an account has, whether it is settled or not", () => {
+  // A deposited 1000; c1 took 10% (a return to all of 0.5 a share happened before the birth of c2);
   // c2 took 10% of the rest. A has NOT settled.
-  const refs = [cohortRef(1, RAY / 10n), cohortRef(2, RAY / 10n, RAY / 2n)];
+  const cohort = (cohortId: number, { fractionRay = RAY / 10n, birth = 0n, accRay = 0n } = {}) => ({
+    ...cohortRef(cohortId, fractionRay, birth),
+    accRay,
+  });
+  const cohorts = [cohort(1), cohort(2, { birth: RAY / 2n })];
+  const pool = { poolTotal: 10_000n * USDC, globalAccRay: RAY / 2n };
   const p = position({ poolBalance: 1000n * USDC });
 
-  it("cohortSharesOf materialises pending conversions without mutating", () => {
-    expect(cohortSharesOf(p, 0n, refs, 1)).toBe(100n * USDC);
-    expect(cohortSharesOf(p, 0n, refs, 2)).toBe(90n * USDC); // 10% of 900
+  it("adds the shares and the reward of the rounds that came after its checkpoint", () => {
+    expect(holdingOf(pool, cohorts, p, [])).toEqual({
+      refundable: 810n * USDC,
+      accrued: 0n,
+      cohorts: [
+        { cohortId: 1, shares: 100n * USDC, claimable: 50n * USDC }, // born at 0: 100 shares × 0.5
+        { cohortId: 2, shares: 90n * USDC, claimable: 0n }, // 10% of 900, born at 0.5: nothing since
+      ],
+    });
   });
 
-  it("refundableOf runs the conversion chain and clamps to poolTotal", () => {
-    expect(refundableOf(p, refs, 2, 10_000n * USDC)).toBe(810n * USDC);
-    expect(refundableOf(p, refs, 2, 500n * USDC)).toBe(500n * USDC); // clamp
+  it("does not promise more than the pool has", () => {
+    expect(holdingOf({ ...pool, poolTotal: 500n * USDC }, cohorts, p, []).refundable).toBe(500n * USDC);
   });
 
-  it("pendingRewardOf uses birth-acc debt for unsettled cohorts (contract view parity)", () => {
-    // global acc now 0.5/share; c2 was born at 0.5 → no pending for c2
-    const c2 = { cohortId: 2, accRay: 0n, globalAccAtBirthRay: RAY / 2n };
-    expect(pendingRewardOf(p, undefined, refs, c2, RAY / 2n)).toBe(0n);
-    // c1 born at 0 → 100 shares × 0.5 = 50 pending
-    const c1 = { cohortId: 1, accRay: 0n, globalAccAtBirthRay: 0n };
-    expect(pendingRewardOf(p, undefined, refs, c1, RAY / 2n)).toBe(50n * USDC);
+  it("counts shares that came from somebody else together with its own", () => {
+    const bought = share({ cohortId: 2, shares: 10n * USDC });
+    expect(holdingOf(pool, cohorts, p, [bought]).cohorts[1]).toMatchObject({ shares: 100n * USDC });
+  });
+
+  it("leaves out the rounds in which it has nothing", () => {
+    const seller = position({ settledUpTo: 2, accruedReward: 7n });
+    const sold = share({ cohortId: 1, shares: 0n, rewardDebt: 5n });
+    expect(holdingOf(pool, cohorts, seller, [sold])).toEqual({ refundable: 0n, accrued: 7n, cohorts: [] });
+  });
+
+  it("sums the reward, and the money that is still in the campaign", () => {
+    const holding = holdingOf(pool, cohorts, { ...p, accruedReward: 3n * USDC }, []);
+    expect(claimableOf(holding)).toBe(53n * USDC);
+    expect(stakeOf(holding)).toBe(1000n * USDC);
+  });
+
+  // Settling only writes down what was already so: it must not change what anybody has.
+  it("is the same before and after settling, whatever the fractions and the checkpoint", () => {
+    let seed = 7;
+    const random = (max: number) => (seed = (seed * 48_271) % 2_147_483_647) % max;
+
+    for (let run = 0; run < 200; run++) {
+      const n = 1 + random(6);
+      let birth = 0n;
+      const all = Array.from({ length: n }, (_, i) => {
+        birth += BigInt(random(1_000)) * 10n ** 23n;
+        const whole = random(8) === 0;
+        const fractionRay = whole ? RAY : (RAY * BigInt(1 + random(999_983))) / 1_000_000n;
+        return cohort(i + 1, { fractionRay, birth, accRay: BigInt(random(5_000)) * 10n ** 23n });
+      });
+      const state = { poolTotal: 10n ** 30n, globalAccRay: birth + BigInt(random(1_000)) * 10n ** 23n };
+      const before = position({ poolBalance: BigInt(random(1_000_000_007)), settledUpTo: random(n) });
+      const own = all
+        .filter((c) => c.cohortId <= before.settledUpTo)
+        .map((c) => share({ cohortId: c.cohortId, shares: BigInt(random(1_000_000)), rewardDebt: BigInt(random(9_999)) }));
+
+      const settled = settle(before, all, n);
+      const after = { ...before, poolBalance: settled.poolBalance, settledUpTo: settled.settledUpTo };
+      const written = settled.conversions.map((c) => share(c));
+
+      expect(holdingOf(state, all, after, [...own, ...written])).toEqual(holdingOf(state, all, before, own));
+    }
   });
 });

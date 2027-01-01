@@ -4,6 +4,8 @@
  * TODO(onchain): map indexer/contract reads onto these shapes.
  */
 
+import type { Links } from "./links";
+
 export type CampaignStatus = "open" | "returning" | "closed";
 
 export interface AccountRef {
@@ -37,6 +39,8 @@ export interface Campaign {
   /** Empty until the server knows the campaign: the chain does not say when. */
   createdAt: string;
   coverUrl?: string;
+  /** Only the campaign's own page asks for them. Undefined until the server, if it knows links at all, has said it. */
+  links?: Links;
   /** What was deposited during the last so many days. Only the server knows it. */
   depositedWithin?: Record<"7" | "30" | "90", number>;
 }
@@ -56,11 +60,20 @@ export interface Cohort {
   yourClaimable?: number;
 }
 
+/** A cohort as the network itself tells of it. */
+export interface LiveCohort extends Cohort {
+  /**
+   * What a share has been paid so far, as the contract counts it: in USDC, times 10^27. It only grows. An order for
+   * the cohort is signed for this number, and the contract refuses the order once the number has changed.
+   */
+  accRay: bigint;
+}
+
 /**
- * `close`: the creator closed the pool (no amount). `buy` and `sell`: shares changed hands on the premarket. Those
- * two are only told about an account, never about a campaign.
+ * `close`: the creator closed the pool (no amount). The last three are of the premarket, and only told about an
+ * account, never about a campaign: `buy` and `sell` when shares changed hands, `order` when it put an order up.
  */
-export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close" | "buy" | "sell";
+export type ActivityType = "deposit" | "withdraw" | "return" | "claim" | "refund" | "close" | "buy" | "sell" | "order";
 
 export interface ActivityItem {
   id: string;
@@ -69,6 +82,7 @@ export interface ActivityItem {
   amount: number;
   /** Present for cohort-scoped events (withdraw mints, returns, claims). */
   cohortIndex?: number;
-  txHash: `0x${string}`;
+  /** An order has none: it is signed, not sent. */
+  txHash?: `0x${string}`;
   at: string;
 }

@@ -141,7 +141,7 @@ export function MoreRows({ shown, total, atLeast, onMore }: MoreRowsProps) {
         </button>
       )}
       <span className="text-xs text-ink-subtle">
-        {isEnd ? "Older ones are not shown." : `Showing ${shown} of ${total}${atLeast ? "+" : ""}`}
+        {isEnd ? "The rest is not shown." : `Showing ${shown} of ${total}${atLeast ? "+" : ""}`}
       </span>
     </div>
   );

@@ -17,6 +17,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /** uint256 ↔ bigint via Postgres numeric(78,0). */
@@ -153,6 +154,7 @@ export const orders = pgTable(
     usdcAmount: u256("usdc_amount").notNull(),
     nonce: u256("nonce").notNull(),
     deadline: u256("deadline").notNull(),
+    accRay: u256("acc_ray").notNull(),
     signature: text("signature").notNull(),
     status: text("status").notNull(), // open | filled | cancelled | invalidated
     filledShares: u256("filled_shares").notNull(),
@@ -197,6 +199,9 @@ export const campaignMetadata = pgTable("campaign_metadata", {
   campaign: addr("campaign").primaryKey(),
   name: text("name").notNull(),
   description: text("description").notNull(),
+  website: text("website"),
+  x: text("x"),
+  discord: text("discord"),
   coverUrl: text("cover_url"),
   updatedAt: ts("updated_at").notNull(),
   authIssuedAt: ts("auth_issued_at").notNull(),
@@ -204,6 +209,70 @@ export const campaignMetadata = pgTable("campaign_metadata", {
   signer: addr("signer"),
   coverDigest: text("cover_digest"),
   pendingCoverDigest: text("pending_cover_digest"),
+});
+
+/** What people say about a campaign. Rows stay, also those of comments that were taken away. */
+export const comments = pgTable(
+  "comments",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    campaign: addr("campaign").notNull(),
+    author: addr("author").notNull(),
+    body: text("body").notNull(),
+    // Of a reply: the comment that began the thread, and the one that it answers.
+    threadId: bigint("thread_id", { mode: "number" }),
+    replyToId: bigint("reply_to_id", { mode: "number" }),
+    // The number of rows in `comment_likes`, here to sort by.
+    likes: integer("likes").notNull().default(0),
+    createdAt: ts("created_at").notNull(),
+    removedAt: ts("removed_at"),
+    removedBy: addr("removed_by"),
+    removedAs: text("removed_as"), // author | creator | moderator
+  },
+  (t) => [
+    index("comments_campaign_idx").on(t.campaign, t.id),
+    index("comments_thread_idx").on(t.threadId, t.id),
+    index("comments_author_idx").on(t.author, t.createdAt),
+  ]
+);
+
+export const commentLikes = pgTable(
+  "comment_likes",
+  {
+    commentId: bigint("comment_id", { mode: "number" }).notNull(),
+    account: addr("account").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.account] })]
+);
+
+/** What creators tell those who have put money in, with the signature that proves it. Rows are only ever added. */
+export const campaignUpdates = pgTable(
+  "campaign_updates",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    campaign: addr("campaign").notNull(),
+    signer: addr("signer").notNull(),
+    body: text("body").notNull(),
+    createdAt: ts("created_at").notNull(),
+    issuedAt: ts("issued_at").notNull(),
+    message: text("message").notNull(),
+    signature: text("signature").notNull(),
+  },
+  (t) => [
+    index("campaign_updates_campaign_idx").on(t.campaign, t.id),
+    // One that arrives twice at the same time is stored once.
+    uniqueIndex("campaign_updates_issued_idx").on(t.campaign, t.signer, t.issuedAt),
+  ]
+);
+
+export const sessions = pgTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  account: addr("account").notNull(),
+  // A signed message counts once.
+  nonce: text("nonce").notNull().unique(),
+  createdAt: ts("created_at").notNull(),
+  expiresAt: ts("expires_at").notNull(),
 });
 
 /**
@@ -220,6 +289,9 @@ export const campaignMetadataLog = pgTable(
     signer: addr("signer"),
     name: text("name").notNull(),
     description: text("description").notNull(),
+    website: text("website"),
+    x: text("x"),
+    discord: text("discord"),
     coverUrl: text("cover_url"),
     // Null when the row records the arrival of a cover, which was signed for earlier, and on rows
     // that were copied here when the log was introduced.

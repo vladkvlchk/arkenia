@@ -20,6 +20,8 @@ const { withdraw, returnFunds, returnFundsToAll, approve, waitForTransactionRece
   waitForTransactionReceipt: vi.fn(),
 }));
 let allowance: bigint;
+/** How many the server counts, or nothing from a server that does not. */
+let inPool: number | undefined;
 
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: "connected", address: "0x1", tokenBalance: 5000 }) }));
 vi.mock("@/lib/hooks/campaign", () => ({
@@ -27,7 +29,10 @@ vi.mock("@/lib/hooks/campaign", () => ({
   useTokenActions: () => ({ approve }),
   useToken: () => ({ allowance }),
 }));
-vi.mock("@/lib/hooks/api", () => ({ useApiAccountOrders: () => ({ data: [] }) }));
+vi.mock("@/lib/hooks/api", () => ({
+  useApiAccountOrders: () => ({ data: [] }),
+  useApiHolders: () => ({ data: inPool === undefined ? undefined : { inPool } }),
+}));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -67,6 +72,7 @@ async function openPanel(tab?: string, change: Partial<Campaign> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   allowance = maxUint256;
+  inPool = 48;
   withdraw.mockResolvedValue("0xsent");
   returnFunds.mockResolvedValue("0xreturn");
   returnFundsToAll.mockResolvedValue("0xreturnall");
@@ -116,6 +122,21 @@ describe("ManagePanel, sending to work", () => {
 
     expect(dialog().getByRole("checkbox")).not.toBeChecked();
     expect(withdraw).not.toHaveBeenCalled();
+  });
+
+  it("says whose money it is, as far as the server knows", async () => {
+    const user = await openPanel();
+    await user.type(field(), "400");
+    await user.click(screen.getByRole("button", { name: "Send to work" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Investors affected48");
+  });
+
+  it("does not count them itself when the server does not", async () => {
+    inPool = undefined;
+    const user = await openPanel();
+    await user.type(field(), "400");
+    await user.click(screen.getByRole("button", { name: "Send to work" }));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Investors affected");
   });
 
   it("sends the amount in base units", async () => {
