@@ -35,7 +35,7 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
   // waits for, builds its own client with the patient defaults.
   const apiClient = createViemClient(config.rpcUrl, { timeout: 5_000, retryCount: 1 });
 
-  const orderVerifier = new ViemOrderSignatureVerifier(config.chainId);
+  const orderVerifier = new ViemOrderSignatureVerifier(config.chainId, apiClient);
   const personalVerifier = new ViemPersonalSignVerifier(apiClient);
   const registry = new ViemCampaignRegistry(apiClient, config.factoryAddress);
   const fileStore = config.r2 ? new R2FileStore(config.r2) : new DisabledFileStore();

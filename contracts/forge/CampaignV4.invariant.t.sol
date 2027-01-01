@@ -6,6 +6,20 @@ import {CampaignV4} from "../contracts/CampaignV4.sol";
 import {CampaignV4Factory} from "../contracts/CampaignV4Factory.sol";
 import {TestUSDC} from "../contracts/testnet/TestUSDC.sol";
 
+/// A wallet that is a contract. It has no key, and accepts what its owner has signed (EIP-1271).
+contract ContractWallet {
+  address internal immutable owner;
+
+  constructor(address owner_) {
+    owner = owner_;
+  }
+
+  function isValidSignature(bytes32 hash, bytes calldata sig) external view returns (bytes4) {
+    address signer = ecrecover(hash, uint8(sig[64]), bytes32(sig[0:32]), bytes32(sig[32:64]));
+    return signer == owner ? bytes4(0x1626ba7e) : bytes4(0);
+  }
+}
+
 /// Runs the same random actions on two CampaignV4 pools.
 ///
 ///   lazy   Plain V4. A share move settles both sides through the moved cohort only, and random
@@ -70,6 +84,7 @@ contract CampaignHandler is Test {
     string[4] memory names = ["alice", "bob", "carol", "dave"];
     for (uint256 i; i < names.length; i++) {
       (address who, uint256 key) = makeAddrAndKey(names[i]);
+      if (i == 3) who = address(new ContractWallet(who)); // dave signs for a wallet
       actors.push(who);
       keyOf[who] = key;
       _fund(who);

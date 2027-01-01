@@ -136,7 +136,7 @@ closes the pool: from then on it takes no deposits, and everything else keeps wo
     "nonce": "0", "deadline": "1760000000",         // uint256s as decimal strings
     "accRay": "0"                                    // cohortAccRay(cohortId) + globalAccRay()
   },
-  "signature": "0x…"                                 // 65-byte EIP-712 signature
+  "signature": "0x…"                                 // EIP-712, at most 4096 bytes
 }
 ```
 
@@ -145,6 +145,10 @@ exactly what `frontend/src/lib/hooks/premarket.ts` signs. Rejected: bad/high-s s
 expired deadline, unknown cohort, nonce below the maker's on-chain `minValidNonce`,
 duplicate order hash, duplicate open nonce. Each served order carries `fill.order` +
 `fill.signature` ready for `fillOrder`.
+
+The maker may be a contract wallet. Then the server asks it about the signature, in the words the
+contract would use (ERC-1271), at most 60 times a minute for all orders together. If the chain does
+not answer, the order is rejected as `chain_unavailable` (503): send it again later.
 
 `accRay` ties an order to what its cohort had been paid when it was signed. The next payout to the
 cohort ends the order: the contract refuses it, and the book leaves it out. An order that is late is

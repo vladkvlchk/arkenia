@@ -14,6 +14,7 @@ import { parseCoverChoice, sniffCoverType, type CoverChoice } from "../domain/co
 import { changedFields, detailsChanges, type DetailsChange } from "../domain/details-log.js";
 import { DomainError } from "../domain/errors.js";
 import type { Address, CampaignMetadata, Hex, StoredMetadata } from "../domain/types.js";
+import { chainAnswer } from "./chain-answer.js";
 import type {
   CampaignQueryStore,
   CampaignRegistry,
@@ -370,13 +371,4 @@ function readIssuedAt(value: string): Date {
     throw new DomainError("stale_auth", "the signature is too old, or stamped in the future: sign again");
   }
   return issuedAt;
-}
-
-/** Tells "the chain did not answer" apart from "the chain said no". */
-async function chainAnswer<T>(answer: Promise<T>): Promise<T> {
-  try {
-    return await answer;
-  } catch (cause) {
-    throw new DomainError("chain_unavailable", "the chain cannot be read right now, try again later", { cause });
-  }
 }

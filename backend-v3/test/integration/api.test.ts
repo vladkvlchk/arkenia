@@ -49,6 +49,8 @@ const CREATOR = creator.address.toLowerCase() as `0x${string}`;
 const TOKEN = addr(0x70);
 const A = addr(0xaa);
 const B = addr(0xbb);
+/** A contract wallet. It has no key and says itself which signatures it accepts. */
+const WALLET = addr(0xca);
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -56,6 +58,8 @@ describe("HTTP API", () => {
   let db: DbHandle;
   let close: () => Promise<void>;
   let app: FastifyInstance;
+  /** What the wallet says to any signature. Undefined: the network does not answer. */
+  let walletsAnswer: string | undefined = "0x";
 
   beforeAll(async () => {
     ({ db, close } = await createTestDb());
@@ -91,7 +95,12 @@ describe("HTTP API", () => {
     const orderStore = new DrizzleOrderStore(db);
     const metadataStore = new DrizzleMetadataStore(db);
     const projectionStore = new DrizzleProjectionStore(db);
-    const verifier = new ViemOrderSignatureVerifier(CHAIN_ID);
+    const verifier = new ViemOrderSignatureVerifier(CHAIN_ID, {
+      call: async ({ to }: { to: string }) => {
+        if (walletsAnswer === undefined) throw new Error("rpc timeout");
+        return { data: to === WALLET ? walletsAnswer : undefined };
+      },
+    } as never);
     const uploads = new CoverUploads(
       { enabled: false, putCover: () => Promise.reject(new Error("disabled")) },
       1024 * 1024
@@ -256,6 +265,41 @@ describe("HTTP API", () => {
         { campaignAddress: CAMPAIGN, cohortIndex: 1, side: "ask", price: 1.2, remaining: 100, status: "open" },
       ]);
       expect(await ordersOf(A)).toEqual([]);
+    });
+
+    it("takes an order of a contract wallet when the wallet stands by it", async () => {
+      const theirs = { ...order, maker: WALLET };
+      const submit = () =>
+        app.inject({
+          method: "POST",
+          url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+          payload: { order: theirs, signature: `0x${"AB".repeat(300)}` },
+        });
+
+      walletsAnswer = `0xffffffff${"0".repeat(56)}`;
+      expect((await submit()).json().error.code).toBe("invalid_signature");
+
+      // Nobody can say now, so it is not called wrong.
+      walletsAnswer = undefined;
+      const silent = await submit();
+      expect([silent.statusCode, silent.json().error.code]).toEqual([503, "chain_unavailable"]);
+
+      walletsAnswer = `0x1626ba7e${"0".repeat(56)}`;
+      const taken = await submit();
+      expect(taken.statusCode).toBe(201);
+      // The contract gets every byte of it.
+      expect(taken.json().order.fill.signature).toBe(`0x${"ab".repeat(300)}`);
+    });
+
+    it("takes no signature that is half a byte, or a book", async () => {
+      for (const signature of ["0x123", "0x", `0x${"ab".repeat(4_097)}`]) {
+        const sent = await app.inject({
+          method: "POST",
+          url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+          payload: { order: { ...order, nonce: "77" }, signature },
+        });
+        expect(sent.statusCode).toBe(400);
+      }
     });
 
     it("rejects duplicates, foreign signatures, expiry and unknown cohorts", async () => {

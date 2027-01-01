@@ -1,6 +1,6 @@
 import { expect } from "chai";
 import { ethers } from "hardhat";
-import { CampaignV4, CampaignV4Factory, MockUSDC } from "../typechain-types";
+import { CampaignV4, CampaignV4Factory, MockSmartWallet, MockUSDC } from "../typechain-types";
 import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { anyValue } from "@nomicfoundation/hardhat-chai-matchers/withArgs";
 
@@ -478,6 +478,124 @@ describe("CampaignV4", () => {
         await expect(campaign.connect(alice).fillOrder(order, sig, u(40))).to.be.revertedWithCustomError(
           campaign, "StaleOrder"
         );
+      });
+    });
+
+    /** A Safe or a Coinbase Smart Wallet has no key. It says itself which signatures it accepts (EIP-1271). */
+    describe("with a contract wallet", () => {
+      let wallet: MockSmartWallet;
+      const MAGIC = "0x1626ba7e";
+      const ZEROS = "00".repeat(28);
+
+      /** Carol owns the wallet. It has 50 C1 shares, like alice and bob, and USDC that the campaign may take. */
+      beforeEach(async () => {
+        wallet = (await (await ethers.getContractFactory("MockSmartWallet")).deploy(
+          carol.address
+        )) as unknown as MockSmartWallet;
+        await usdc.connect(carol).transfer(await wallet.getAddress(), u(1000));
+        await act(usdc, "approve", await campaign.getAddress(), ethers.MaxUint256);
+        await campaign.connect(alice).transferShares(1, await wallet.getAddress(), u(50));
+      });
+
+      const act = async (target: any, name: string, ...args: unknown[]) =>
+        wallet.connect(carol).execute(await target.getAddress(), target.interface.encodeFunctionData(name, args));
+
+      const order = async (over: object = {}) => ({
+        maker: await wallet.getAddress(),
+        isSell: true,
+        cohortId: 1n,
+        shareAmount: u(20),
+        usdcAmount: u(30),
+        nonce: 1n,
+        deadline: FAR,
+        accRay: 0n,
+        ...over,
+      });
+      /** What the wallet software hands over: which owner it is, and the signature of that owner. */
+      const wrapped = (signature: string) => ethers.concat([ethers.zeroPadValue("0x01", 32), signature]);
+
+      it("fills its ask, in parts", async () => {
+        const ask = await order();
+        const sig = wrapped(await signOrder(carol, ask));
+        const at = await wallet.getAddress();
+        const before = await usdc.balanceOf(at);
+
+        await campaign.connect(bob).fillOrder(ask, sig, u(5));
+        await campaign.connect(bob).fillOrder(ask, sig, u(15));
+
+        expect(await campaign.cohortSharesOf(at, 1)).to.equal(u(30));
+        expect(await campaign.cohortSharesOf(bob.address, 1)).to.equal(u(70));
+        expect((await usdc.balanceOf(at)) - before).to.equal(u(30));
+        await expect(campaign.connect(bob).fillOrder(ask, sig, 1n)).to.be.revertedWithCustomError(campaign, "Overfill");
+        await expectSolvent();
+      });
+
+      it("fills its bid", async () => {
+        const bid = await order({ isSell: false });
+        const sig = wrapped(await signOrder(carol, bid));
+        const at = await wallet.getAddress();
+        const before = await usdc.balanceOf(bob.address);
+
+        await campaign.connect(bob).fillOrder(bid, sig, u(20));
+
+        expect(await campaign.cohortSharesOf(at, 1)).to.equal(u(70));
+        expect((await usdc.balanceOf(bob.address)) - before).to.equal(u(30));
+      });
+
+      it("lets it cancel, and ends its orders with a payout, like anybody else's", async () => {
+        const ask = await order();
+        const sig = wrapped(await signOrder(carol, ask));
+        await campaign.connect(creator).returnFunds(u(10), 1);
+        await expect(campaign.connect(bob).fillOrder(ask, sig, u(1))).to.be.revertedWithCustomError(campaign, "StaleOrder");
+
+        const next = await order({ accRay: await accRay(1) });
+        const sig2 = wrapped(await signOrder(carol, next));
+        await act(campaign, "cancelOrder", next);
+        await expect(campaign.connect(bob).fillOrder(next, sig2, u(1))).to.be.revertedWithCustomError(campaign, "OrderInactive");
+      });
+
+      it("refuses what the wallet does not accept", async () => {
+        const ask = await order();
+        const refused = (sig: string, o: object = ask) =>
+          expect(campaign.connect(bob).fillOrder(o as never, sig, u(1))).to.be.revertedWithCustomError(campaign, "BadSignature");
+
+        await refused(wrapped(await signOrder(bob, ask))); // somebody else has signed
+        await refused(await signOrder(carol, ask)); // the owner has, but not for the wallet
+        await refused("0x");
+        await refused(wrapped(await signOrder(carol, ask)), { ...ask, usdcAmount: u(1) }); // another price
+      });
+
+      // Only the exact word means yes. The first one is what a fallback that echoes its input would say.
+      for (const [name, answer] of [
+        ["its own question", ethers.concat([MAGIC, "0x" + "ab".repeat(96)])],
+        ["nothing", "0x"],
+        ["the word, cut short", MAGIC],
+        ["31 bytes of it", ethers.concat([MAGIC, "0x" + "00".repeat(27)])],
+        ["true", ethers.zeroPadValue("0x01", 32)],
+        ["the word on the wrong side", ethers.zeroPadValue(MAGIC, 32)],
+        ["zero", ethers.ZeroHash],
+      ] as const) {
+        it(`does not take "${name}" for a yes`, async () => {
+          await wallet.answerWith(answer);
+          await expect(campaign.connect(bob).fillOrder(await order(), "0x1234", u(1))).to.be.revertedWithCustomError(
+            campaign,
+            "BadSignature"
+          );
+        });
+      }
+
+      it("takes the word with anything after it: the answer is its first 32 bytes", async () => {
+        await wallet.answerWith(ethers.concat([MAGIC, "0x" + ZEROS, "0x" + "ff".repeat(64)]));
+        await expect(campaign.connect(bob).fillOrder(await order(), "0x1234", u(1))).to.emit(campaign, "OrderFilled");
+      });
+
+      it("refuses a contract that is no wallet, and an address with no code", async () => {
+        for (const maker of [await usdc.getAddress(), await factory.getAddress(), richard.address]) {
+          const ask = await order({ maker });
+          await expect(
+            campaign.connect(bob).fillOrder(ask, wrapped(await signOrder(carol, ask)), u(1))
+          ).to.be.revertedWithCustomError(campaign, "BadSignature");
+        }
       });
     });
 

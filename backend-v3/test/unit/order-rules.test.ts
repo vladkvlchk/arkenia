@@ -1,9 +1,10 @@
+import { createPublicClient, custom, decodeFunctionData, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DomainError } from "../../src/domain/errors.js";
 import {
-  assertCanonicalSignature,
   assertSubmittable,
+  isKeySignature,
   isLive,
   remainingShares,
 } from "../../src/domain/order-rules.js";
@@ -103,28 +104,38 @@ describe("assertSubmittable", () => {
   });
 });
 
-describe("assertCanonicalSignature", () => {
-  it("accepts a real 65-byte low-s signature", async () => {
+describe("isKeySignature", () => {
+  it("knows a real signature of an ordinary wallet", async () => {
     const signature = await maker.signTypedData({
       domain: orderDomain(31337, CAMPAIGN),
       types: ORDER_TYPES,
       primaryType: "Order",
       message: intent(),
     });
-    expect(() => assertCanonicalSignature(signature)).not.toThrow();
+    expect(isKeySignature(signature)).toBe(true);
   });
 
-  it("rejects malformed shapes the contract would reject", () => {
-    expect(code(() => assertCanonicalSignature("0x1234"))).toBe("invalid_signature"); // wrong length
-    const high_s = `0x${"11".repeat(32)}${"ff".repeat(32)}1b`; // s > half order
-    expect(code(() => assertCanonicalSignature(high_s))).toBe("invalid_signature");
-    const bad_v = `0x${"11".repeat(32)}${"22".repeat(32)}00`; // v = 0
-    expect(code(() => assertCanonicalSignature(bad_v))).toBe("invalid_signature");
+  it("knows the shapes in which the contract would not take one", () => {
+    expect(isKeySignature("0x1234")).toBe(false); // wrong length
+    expect(isKeySignature(`0x${"11".repeat(32)}${"ff".repeat(32)}1b`)).toBe(false); // s > half order
+    expect(isKeySignature(`0x${"11".repeat(32)}${"22".repeat(32)}00`)).toBe(false); // v = 0
+    expect(isKeySignature(`0x${"zz".repeat(65)}`)).toBe(false);
   });
 });
 
 describe("ViemOrderSignatureVerifier", () => {
-  const verifier = new ViemOrderSignatureVerifier(31337);
+  /** What the network says to a call: the data, or an error as an RPC server sends it. */
+  let answer: () => unknown = () => "0x";
+  const request = vi.fn(async ({ method }: { method: string; params?: unknown }) => {
+    expect(method).toBe("eth_call");
+    return answer();
+  });
+  const client = createPublicClient({ transport: custom({ request }, { retryCount: 0 }) });
+  const verifier = new ViemOrderSignatureVerifier(31337, client);
+  afterEach(() => {
+    answer = () => "0x";
+    request.mockClear();
+  });
 
   it("verifies the maker's signature and rejects tampering", async () => {
     const order = intent();
@@ -144,6 +155,73 @@ describe("ViemOrderSignatureVerifier", () => {
     expect(
       await verifier.verifyOrder("0x00000000000000000000000000000000000000dd", order, signature)
     ).toBe(false);
+  });
+
+  it("does not bother the network with the signature of an ordinary wallet", async () => {
+    const order = intent();
+    const signature = await maker.signTypedData({
+      domain: orderDomain(31337, CAMPAIGN),
+      types: ORDER_TYPES,
+      primaryType: "Order",
+      message: order,
+    });
+    await verifier.verifyOrder(CAMPAIGN, order, signature);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  // A Safe or a Coinbase Smart Wallet has no key. The contract asks it, so the server asks the same.
+  describe("with a contract wallet", () => {
+    const WALLET = "0x00000000000000000000000000000000000000aa" as const;
+    const YES = `0x1626ba7e${"0".repeat(56)}`;
+    const order = intent({ maker: WALLET });
+    const signature = `0x${"ab".repeat(300)}` as const;
+    const verify = (says: () => unknown, sent: `0x${string}` = signature) => {
+      answer = says;
+      return new ViemOrderSignatureVerifier(31337, client).verifyOrder(CAMPAIGN, order, sent);
+    };
+    const fail = (error: object) => () => {
+      throw Object.assign(new Error("rpc"), error);
+    };
+
+    it("asks it in the words of the contract", async () => {
+      expect(await verify(() => YES)).toBe(true);
+
+      const [{ from, to, data }] = request.mock.lastCall![0].params as [{ from: string; to: string; data: `0x${string}` }];
+      const abi = parseAbi(["function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)"]);
+      expect([from, to]).toEqual([CAMPAIGN, WALLET]);
+      expect(decodeFunctionData({ abi, data }).args).toEqual([verifier.hashOrder(CAMPAIGN, order), signature]);
+    });
+
+    it("takes only the whole word for a yes", async () => {
+      expect(await verify(() => `${YES}${"ff".repeat(32)}`)).toBe(true);
+      expect(await verify(() => "0x")).toBe(false); // no code there
+      expect(await verify(() => "0x1626ba7e")).toBe(false);
+      expect(await verify(() => `0x1626ba7e${"ab".repeat(28)}`)).toBe(false);
+      expect(await verify(() => `0xffffffff${"0".repeat(56)}`)).toBe(false);
+    });
+
+    it("takes a wallet that reverts for a no", async () => {
+      expect(await verify(fail({ code: 3, message: "execution reverted", data: YES }))).toBe(false);
+      expect(await verify(fail({ code: -32000, message: "execution reverted" }))).toBe(false);
+    });
+
+    // "Cannot check" is not "wrong". The person would be told to sign again, for nothing.
+    it("does not take a silent network for a no", async () => {
+      await expect(verify(fail({ message: "fetch failed" }))).rejects.toThrow();
+      await expect(verify(fail({ code: -32005, message: "request limit reached" }))).rejects.toThrow();
+    });
+
+    it("stops asking when somebody sends one after another", async () => {
+      answer = () => "0x";
+      const flooded = new ViemOrderSignatureVerifier(31337, client);
+      for (let i = 0; i < 60; i++) await flooded.verifyOrder(CAMPAIGN, intent({ maker: WALLET, nonce: BigInt(i) }), signature);
+      await expect(flooded.verifyOrder(CAMPAIGN, order, signature)).rejects.toThrow("too many");
+      expect(request).toHaveBeenCalledTimes(60);
+
+      vi.useFakeTimers({ now: Date.now() + 61_000 });
+      expect(await flooded.verifyOrder(CAMPAIGN, order, signature)).toBe(false);
+      vi.useRealTimers();
+    });
   });
 
   it("hashOrder is deterministic and campaign-scoped", () => {

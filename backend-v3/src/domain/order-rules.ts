@@ -69,23 +69,14 @@ export function assertSubmittable(order: OrderIntent, orderHash: string, ctx: Or
 }
 
 /**
- * Contract `_validSig` shape checks (65 bytes, low-s, v ∈ {27, 28}) — enforced here
- * so a stored order can never be rejected at fill time for signature shape.
- * Cryptographic recovery itself happens behind the OrderSignatureVerifier port.
+ * The only shape in which the contract takes the signature of an ordinary wallet: 65 bytes, low s (EIP-2), v 27 or 28.
+ * Libraries recover a signer from other shapes too, and such an order could be stored and never filled.
  */
-export function assertCanonicalSignature(signature: string): void {
-  const hex = signature.startsWith("0x") ? signature.slice(2) : signature;
-  if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length !== 130) {
-    throw new DomainError("invalid_signature", "signature must be 65 bytes of hex");
-  }
-  const s = BigInt(`0x${hex.slice(64, 128)}`);
-  if (s > SECP256K1_HALF_N) {
-    throw new DomainError("invalid_signature", "signature s-value must be low-s (EIP-2)");
-  }
-  const v = parseInt(hex.slice(128, 130), 16);
-  if (v !== 27 && v !== 28) {
-    throw new DomainError("invalid_signature", "signature v must be 27 or 28");
-  }
+export function isKeySignature(signature: string): boolean {
+  if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) return false;
+  const s = BigInt(`0x${signature.slice(66, 130)}`);
+  const v = parseInt(signature.slice(130), 16);
+  return s <= SECP256K1_HALF_N && (v === 27 || v === 28);
 }
 
 /** Remaining fillable shares of a stored order. */

@@ -140,7 +140,10 @@ export interface CampaignRegistry {
 export interface OrderSignatureVerifier {
   /** EIP-712 order hash for the campaign's domain (name CampaignV4, version 1). */
   hashOrder(campaign: Address, order: OrderIntent): Hex;
-  /** True when `signature` is the maker's signature over the order. */
+  /**
+   * True when `fillOrder` would take `signature` for the maker's: made with the maker's key, or accepted by the maker's
+   * contract wallet (ERC-1271). Throws when the chain had to be asked and did not answer.
+   */
   verifyOrder(campaign: Address, order: OrderIntent, signature: Hex): Promise<boolean>;
 }
 

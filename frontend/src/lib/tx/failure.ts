@@ -132,6 +132,8 @@ const CONTRACT: Record<string, string> = {
   MakerNotSettled: "This order cannot be filled until the person who placed it updates their position.",
   InsufficientShares: "There are not that many shares left to sell.",
   SelfFill: "This is your own order.",
+  // The server has checked it, so this is a smart wallet that has changed its mind, or its owners.
+  BadSignature: "The wallet that placed this order does not stand by it any more. Nobody can fill it.",
   TransferFailed: `The ${TOKEN_SYMBOL} could not be moved. The balance or the approval is too small.`,
 };
 

@@ -35,7 +35,7 @@ const ORDER_TYPES = {
 } as const;
 
 /** What the contract says of an order that is over for good. */
-const OVER = ["StaleOrder", "OrderInactive", "OrderExpired", "Overfill"];
+const OVER = ["StaleOrder", "OrderInactive", "OrderExpired", "Overfill", "BadSignature"];
 
 /**
  * Premarket: EIP-712 order signing (gasless) + on-chain settlement.
@@ -60,7 +60,7 @@ export function usePremarket(campaign: Addr) {
   return {
     sign,
     write,
-    /** Sign an order off-chain. Returns the 65-byte signature to store in the order book. */
+    /** Sign an order off-chain. Returns the signature to store in the order book: 65 bytes, or more from a smart wallet. */
     signOrder: (order: Order) =>
       signTypedDataAsync({ domain, types: ORDER_TYPES, primaryType: "Order", message: order }),
     /** Taker fills (part of) a maker's signed order. */

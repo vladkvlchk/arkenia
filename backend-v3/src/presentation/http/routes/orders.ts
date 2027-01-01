@@ -19,7 +19,11 @@ const submitBody = z.object({
     deadline: uint256,
     accRay: uint256,
   }),
-  signature: z.string().regex(/^0x[0-9a-fA-F]+$/),
+  // 65 bytes from an ordinary wallet. A passkey, or a Safe with many owners, needs more.
+  signature: z
+    .string()
+    .max(2 + 2 * 4_096)
+    .regex(/^0x([0-9a-fA-F]{2})+$/),
 });
 
 const bookQuery = z.object({

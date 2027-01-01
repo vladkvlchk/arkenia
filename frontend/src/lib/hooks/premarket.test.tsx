@@ -146,7 +146,7 @@ describe("usePremarket settlement", () => {
       expect(writeContractAsync).toHaveBeenCalledWith(asked);
     });
 
-    it.each(["StaleOrder", "OrderInactive", "OrderExpired", "Overfill"])("does not open the wallet after %s", async (reason) => {
+    it.each(["StaleOrder", "OrderInactive", "OrderExpired", "Overfill", "BadSignature"])("does not open the wallet after %s", async (reason) => {
       refuses(reason);
 
       await expect(renderPremarket().current.fillOrder(order, "0xsig", 10n)).rejects.toThrow("dump");
