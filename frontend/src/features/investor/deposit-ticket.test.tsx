@@ -33,7 +33,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
 }));
 vi.mock("wagmi", async (original) => ({
   ...(await original<typeof import("wagmi")>()),
-  usePublicClient: () => ({ waitForTransactionReceipt }),
+  usePublicClient: () => ({ waitForTransactionReceipt, getTransaction: async () => ({}), call: async () => ({}) }),
 }));
 
 const CAMPAIGN = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
@@ -65,7 +65,7 @@ beforeEach(() => {
   };
   deposit.mockResolvedValue("0xdeposit");
   approve.mockResolvedValue("0xapproval");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("DepositTicket before the review", () => {

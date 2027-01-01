@@ -40,7 +40,7 @@ beforeEach(() => {
   };
   eth = { value: 1n };
   faucet.mockResolvedValue("0xfaucet");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("FaucetPage", () => {
@@ -51,7 +51,7 @@ describe("FaucetPage", () => {
     await userEvent.click(get());
 
     expect(await screen.findByRole("dialog", { name: "Transaction pending" })).toBeInTheDocument();
-    mined({ status: "success", transactionHash: "0xfaucet" });
+    mined({ status: "success", logs: [], transactionHash: "0xfaucet" });
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toHaveTextContent(/10.000 \w+ are in your wallet\./);
     expect(screen.getByRole("link", { name: /BaseScan/ })).toHaveAttribute("href", expect.stringContaining("0xfaucet"));
