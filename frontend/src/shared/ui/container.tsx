@@ -7,13 +7,13 @@ export function Container({ className, ...props }: React.HTMLAttributes<HTMLDivE
 
 /** A page that is not the landing: what is on it begins well below the header. */
 export function Page({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <Container className={cn("pb-16 pt-10 md:pt-20 lg:pb-[115px] lg:pt-[126px]", className)} {...props} />;
+  return <Container className={cn("pb-16 pt-6 sm:pt-10 md:pt-20 lg:pb-[115px] lg:pt-[126px]", className)} {...props} />;
 }
 
 export function PageTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h1
-      className={cn("text-[34px] leading-[38px] tracking-[-0.025em] text-ink [overflow-wrap:anywhere] sm:text-title", className)}
+      className={cn("text-[30px] leading-[34px] tracking-[-0.025em] text-ink [overflow-wrap:anywhere] min-[390px]:text-[34px] min-[390px]:leading-[38px] sm:text-title", className)}
       {...props}
     />
   );

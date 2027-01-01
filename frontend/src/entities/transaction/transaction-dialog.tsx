@@ -131,8 +131,11 @@ function Steps({ done, left }: { done: Step[]; left: Step[] }) {
                 className={cn("h-3 w-3 shrink-0 rounded-full", isNext ? "bg-accent" : "border-[1.5px] border-ink-faint")}
               />
             )}
-            <span className="min-w-0 truncate">
-              {i + 1}. {step.label}
+            <span className="min-w-0">
+              <span className="block truncate">
+                {i + 1}. {step.label}
+              </span>
+              {step.note && <span className="block text-xs text-ink-subtle">{step.note}</span>}
             </span>
             {step.amount && <span className="ml-auto shrink-0">{step.amount}</span>}
             {isDone && <span className="sr-only">(done)</span>}

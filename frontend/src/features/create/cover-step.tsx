@@ -60,7 +60,7 @@ export const CoverStep = forwardRef<HTMLHeadingElement, CoverStepProps>(
               <Picture className="text-ink-subtle transition-colors duration-150 group-hover:text-ink" />
               <span className="mt-[5px] text-sm text-ink">Upload cover</span>
               <span id="cover-hint" className="mt-[5px] text-xs text-ink-subtle">
-                Drag an image here or browse. PNG, JPG or WebP, up to 5 MB.
+                Drag an image here or browse. PNG, JPG or WebP.
               </span>
             </button>
           )}

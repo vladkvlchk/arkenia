@@ -27,6 +27,7 @@ vi.mock("@/lib/hooks/campaign", () => ({
   useTokenActions: () => ({ approve }),
   useToken: () => ({ allowance }),
 }));
+vi.mock("@/lib/hooks/api", () => ({ useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -70,7 +71,7 @@ beforeEach(() => {
   returnFunds.mockResolvedValue("0xreturn");
   returnFundsToAll.mockResolvedValue("0xreturnall");
   approve.mockResolvedValue("0xapproval");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("ManagePanel, sending to work", () => {
@@ -149,6 +150,7 @@ describe("ManagePanel, returning profit", () => {
     await user.type(field(), "60");
     await review(user);
     expect(screen.getByRole("dialog")).toHaveTextContent("Holders of all rounds get profit");
+    expect(screen.getByRole("dialog")).toHaveTextContent("A share of the newest round gets as much as a share of the first");
     await user.click(dialog().getByRole("button", { name: "Return profit" }));
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toHaveTextContent("for the holders of all rounds");
@@ -163,6 +165,7 @@ describe("ManagePanel, returning profit", () => {
     await user.click(screen.getByRole("option", { name: "Round 1" }));
     await review(user);
     expect(screen.getByRole("dialog")).toHaveTextContent("Holders of round 1 get profit");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("A share of the newest round");
     await user.click(dialog().getByRole("button", { name: "Return profit" }));
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toHaveTextContent("for the holders of round 1");
@@ -181,7 +184,7 @@ describe("ManagePanel, returning profit", () => {
     await user.click(await dialog().findByRole("button", { name: "Return profit" }));
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toBeInTheDocument();
-    expect(approve).toHaveBeenCalledWith(ADDRESS, maxUint256);
+    expect(approve).toHaveBeenCalledWith(ADDRESS, 60_000_000n);
     expect(approve.mock.invocationCallOrder[0]).toBeLessThan(returnFundsToAll.mock.invocationCallOrder[0]);
   });
 

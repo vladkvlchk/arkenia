@@ -10,7 +10,7 @@ import { StepPicture } from "./step-picture";
 const STEPS = [
   {
     title: "Deposit",
-    body: `Add ${TOKEN_SYMBOL} to the campaign pool. Until it's sent to work, refund 1:1 anytime. No approval needed.`,
+    body: `Add ${TOKEN_SYMBOL} to the campaign pool. Until it's sent to work, refund 1:1 anytime. You do not have to ask the creator.`,
   },
   {
     title: "Sent to work",

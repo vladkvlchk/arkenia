@@ -38,7 +38,7 @@ async function openIt() {
 beforeEach(() => {
   vi.clearAllMocks();
   closePool.mockResolvedValue("0xclose");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("CloseDeposits", () => {

@@ -9,7 +9,7 @@ import type { CampaignMetadataDto } from "../api/client";
 import { campaignContract } from "../contracts";
 import { coverUrl, findPending, type PendingDetails } from "../details";
 import { useAllPendingDetails, usePendingDetails } from "../details/hooks";
-import { campaignMeta, isDerivedName, type CampaignMeta } from "../metadata";
+import { campaignMeta, isDerivedName, isStored, type CampaignMeta } from "../metadata";
 import { useCampaigns, useCampaignSummary, type CampaignSummary } from "./campaign";
 import { useApiCampaign, useApiCampaigns, useApiCampaignMetadata, useApiMetadataOf } from "./api";
 import { useReads } from "./reads";
@@ -60,9 +60,9 @@ function storedInIndex(c: Campaign): CampaignMeta | undefined {
   return isDerivedName(c.address, c.name) ? undefined : c;
 }
 
-/** What the creator has stored. The backend marks a name that it only made up with the year 1970. */
+/** What the creator has stored. */
 function storedOnServer(m: CampaignMetadataDto | undefined): CampaignMetadataDto | undefined {
-  return m && new Date(m.updatedAt).getTime() > 0 ? m : undefined;
+  return m && isStored(m) ? m : undefined;
 }
 
 /**

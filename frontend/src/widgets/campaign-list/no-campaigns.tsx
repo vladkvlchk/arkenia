@@ -1,22 +1,27 @@
 import Link from "next/link";
 import { Button, LogoMark } from "@/shared/ui";
 import { stopColour } from "@/shared/lib/stop-colour";
+import { useIsCreationPaused } from "@/lib/hooks/campaign";
 
 /** In place of the list. `onClear` is there when something was searched for. */
 export function NoCampaigns({ onClear }: { onClear?: () => void }) {
+  const isPaused = useIsCreationPaused();
+
   return (
     <div className="flex flex-col items-center rounded-xl border border-line bg-surface px-6 py-14 text-center sm:py-20">
       <Folder />
       <h2 className="mt-[30px] text-section text-ink">{onClear ? "No campaigns found" : "No campaigns yet"}</h2>
       <p className="mt-1 max-w-[400px] text-pretty text-base leading-[25px] text-ink-subtle">
         {onClear
-          ? "Nothing matches what you are looking for. Try a different search or start a campaign yourself."
-          : "Campaigns appear here once somebody opens a pool. You can be the first."}
+          ? `Nothing matches what you are looking for. Try a different search${isPaused ? "." : " or start a campaign yourself."}`
+          : `Campaigns appear here once somebody opens a pool. ${isPaused ? "New ones are paused right now." : "You can be the first."}`}
       </p>
       <div className="mt-7 flex flex-wrap justify-center gap-3">
-        <Button asChild>
-          <Link href="/create">Create a campaign</Link>
-        </Button>
+        {!isPaused && (
+          <Button asChild>
+            <Link href="/create">Create a campaign</Link>
+          </Button>
+        )}
         {onClear && (
           <Button variant="secondary" onClick={onClear}>
             Clear search

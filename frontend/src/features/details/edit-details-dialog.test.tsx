@@ -9,6 +9,8 @@ import { EditDetailsDialog } from "./edit-details-dialog";
 
 const { requestSignature } = vi.hoisted(() => ({ requestSignature: vi.fn() }));
 
+// There is nothing to draw with here, so a cover goes up as it was chosen.
+vi.mock("@/lib/details/shrink", () => ({ shrink: async (file: File) => file }));
 vi.mock("@/lib/details", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/details")>()),
   requestSignature,

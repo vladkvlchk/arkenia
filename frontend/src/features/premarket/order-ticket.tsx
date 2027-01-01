@@ -15,10 +15,15 @@ import { api, type ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
 import { useCampaignActions, useNeedsSettling, useToken } from "@/lib/hooks/campaign";
 import { checkOrder } from "./check-order";
+import { ShareNotice } from "./share-notice";
 
 type Addr = `0x${string}`;
 
-const ORDER_TTL_DAYS = 7;
+/**
+ * Short on purpose. An order is an offer at the price of today, and the creator can change what a share is worth at any
+ * moment. The longer it waits, the more likely somebody fills it because they know something that its maker does not.
+ */
+const ORDER_TTL_HOURS = 24;
 
 export interface OrderTicketProps {
   campaign: Addr;
@@ -81,7 +86,7 @@ export function OrderTicket(props: OrderTicketProps) {
       shareAmount: order.shareAmount,
       usdcAmount: order.usdcAmount,
       nonce: BigInt(Date.now()),
-      deadline: BigInt(Math.floor(Date.now() / 1000) + ORDER_TTL_DAYS * 86_400),
+      deadline: BigInt(Math.floor(Date.now() / 1000) + ORDER_TTL_HOURS * 3_600),
     };
     const signature = await premarket.signOrder(signed);
     await api.submitOrder(
@@ -98,6 +103,8 @@ export function OrderTicket(props: OrderTicketProps) {
       signature
     );
     void queryClient.invalidateQueries({ queryKey: ["v3", "orderbook", campaign.toLowerCase()] });
+    // The next approval has to cover this bid, too.
+    void queryClient.invalidateQueries({ queryKey: ["v3", "account-orders", signed.maker.toLowerCase()] });
   }
 
   const steps: Step[] = [
@@ -116,7 +123,7 @@ export function OrderTicket(props: OrderTicketProps) {
       label: "Sign order",
       noun: "Order",
       about: `${buying ? "Bid" : "Ask"} for ${summary}`,
-      result: `Your ${buying ? "bid" : "ask"} for ${summary} is in the order book. It expires in ${ORDER_TTL_DAYS} days.`,
+      result: `Your ${buying ? "bid" : "ask"} for ${summary} is in the order book. It expires in ${ORDER_TTL_HOURS} hours.`,
       signature: true,
       send: place,
       onDone: () => {
@@ -189,10 +196,13 @@ export function OrderTicket(props: OrderTicketProps) {
         disabled={!order.valid || needsSettling === undefined}
         steps={steps}
         notice={
-          <Notice title={steps.length + tx.done.length > 1 ? "The signature itself is free" : "Signature only, no gas"}>
-            Your {buying ? `${TOKEN_SYMBOL} stays` : "shares stay"} yours until the order fills. Expires in{" "}
-            {ORDER_TTL_DAYS} days.
-          </Notice>
+          <>
+            <ShareNotice side={side} />
+            <Notice title={steps.length + tx.done.length > 1 ? "The signature itself is free" : "Signature only, no gas"}>
+              Your {buying ? `${TOKEN_SYMBOL} stays` : "shares stay"} yours until the order fills. Expires in{" "}
+              {ORDER_TTL_HOURS} hours.
+            </Notice>
+          </>
         }
       >
         <Summary>

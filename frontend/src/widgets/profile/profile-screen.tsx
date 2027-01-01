@@ -26,6 +26,7 @@ import type { Campaign } from "@/entities/campaign";
 import { useCancelOrder } from "@/features/premarket/cancel-dialog";
 import { useCancelled } from "@/features/premarket/use-cancelled";
 import { useAccountPositions } from "@/lib/hooks/account";
+import { useIsCreationPaused } from "@/lib/hooks/campaign";
 import { useApiAccountActivity, useApiAccountOrders } from "@/lib/hooks/api";
 import { useAllCampaigns } from "@/lib/hooks/campaign-data";
 import { CampaignTable } from "@/widgets/campaign-list/campaign-table";
@@ -225,6 +226,7 @@ function Created({ campaigns, action }: { campaigns: Campaign[]; action: string 
 }
 
 function NewCampaign({ className }: { className?: string }) {
+  if (useIsCreationPaused()) return null;
   return (
     <Button variant="outline" asChild className={cn("h-9", className)}>
       <Link href="/create">

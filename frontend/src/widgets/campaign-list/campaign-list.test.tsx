@@ -1,11 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Campaign } from "@/entities/campaign";
 import { CampaignGrid } from "./campaign-grid";
 import { CampaignTable } from "./campaign-table";
 import { NoCampaigns } from "./no-campaigns";
 import { ViewSwitch } from "./view-switch";
+
+const factory = vi.hoisted(() => ({ isPaused: false }));
+vi.mock("@/lib/hooks/campaign", () => ({ useIsCreationPaused: () => factory.isPaused }));
+beforeEach(() => void (factory.isPaused = false));
 
 function campaign(overrides: Partial<Campaign> & { address: `0x${string}` }): Campaign {
   return {
@@ -162,5 +166,17 @@ describe("NoCampaigns", () => {
     await user.click(screen.getByRole("button", { name: "Clear search" }));
 
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("invites to start a campaign, unless new ones are paused", () => {
+    const { rerender } = render(<NoCampaigns />);
+    expect(screen.getByRole("link", { name: "Create a campaign" })).toHaveAttribute("href", "/create");
+
+    factory.isPaused = true;
+    for (const onClear of [undefined, vi.fn()]) {
+      rerender(<NoCampaigns onClear={onClear} />);
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      expect(screen.queryByText(/start a campaign|be the first/)).not.toBeInTheDocument();
+    }
   });
 });

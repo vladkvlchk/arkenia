@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { ConnectWallet, Container, LogoMark } from "@/shared/ui";
+import { TestnetChecklist } from "../testnet-checklist/testnet-checklist";
 
 const LINKS = [
   { label: "Campaigns", href: "/campaigns" },
@@ -42,7 +43,10 @@ export function SiteHeader() {
               </Link>
             ))}
           </nav>
-          <ConnectWallet wallet={wallet} className="ml-auto" />
+          <div className="ml-auto flex items-center gap-2">
+            <TestnetChecklist />
+            <ConnectWallet wallet={wallet} />
+          </div>
         </Container>
       </header>
       {/* The sky goes on under the header, and ends where the page begins. */}

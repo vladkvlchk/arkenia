@@ -76,6 +76,19 @@ describe("failureToast", () => {
     });
   });
 
+  it("says why, and that no more than the fee is lost", () => {
+    expect(failureToast("Purchase", new TransactionStopped("reverted", TX, "Overfill"))).toMatchObject({
+      description: "Somebody was faster. This order has fewer shares left. Only the network fee was spent.",
+      txHash: TX,
+    });
+    // One that has no words here, and one that nobody could tell.
+    for (const refusal of ["AlreadyInitialized", undefined]) {
+      expect(failureToast("Purchase", new TransactionStopped("reverted", TX, refusal)).description).toBe(
+        "The contract refused it. Only the network fee was spent."
+      );
+    }
+  });
+
   it("does not call it a failure when nobody knows", () => {
     expect(failureToast("Deposit", new TransactionUnconfirmed(TX))).toMatchObject({
       title: "Deposit not confirmed yet",

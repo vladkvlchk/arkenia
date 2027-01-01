@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { WalletProvider } from "@/shared/lib/mock-wallet";
+import { SITE_URL } from "@/shared/config";
 import { ToastProvider } from "@/shared/ui";
-import { SiteHeader, SiteFooter, TestnetChecklist } from "@/widgets";
+import { SiteHeader, SiteFooter } from "@/widgets";
 import { DetailsSync } from "@/features/details/details-sync";
 import "@/globals.css";
 
@@ -13,13 +14,20 @@ const sourceSerif = Source_Serif_4({ subsets: ["latin"], axes: ["opsz"], variabl
 // Everything else, figures too.
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
+/** A page adds its title, and a description if it has a better one. Both go into the preview of a link as well. */
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Arkenia — onchain fundraising",
     template: "%s — Arkenia",
   },
   description:
     "Pooled angel investing: back a campaign with a fully refundable pool. Money sent to work becomes round shares. Claim the profit or trade them on the premarket.",
+  // Vercel shows the same pages at addresses of its own. Search engines learn from this which one counts.
+  alternates: { canonical: "./" },
+  openGraph: { siteName: "Arkenia", type: "website", url: "./" },
+  // The picture is opengraph-image.jpg, which /design/link-picture is the original of.
+  twitter: { card: "summary_large_image" },
 };
 
 /** The colour of the browser around the page: --wash of globals.css, the sky that every page but the landing begins with. */
@@ -50,7 +58,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <main className="flex-1">{children}</main>
                 <SiteFooter />
               </div>
-              <TestnetChecklist />
             </ToastProvider>
           </WalletProvider>
         </Providers>

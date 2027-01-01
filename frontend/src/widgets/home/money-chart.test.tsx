@@ -39,6 +39,13 @@ function step(name: string) {
 }
 
 describe("MoneyChart", () => {
+  // The figures are made up. Right under the name of the site they would pass for its totals.
+  it("says in plain sight that it is an example", () => {
+    render(<MoneyChart />);
+
+    expect(screen.getByText("Example:")).toBeVisible();
+  });
+
   it("starts with all of the money in the pool, and waits there until somebody sees it", () => {
     render(<MoneyChart />);
     pause(ALL_OF_IT);

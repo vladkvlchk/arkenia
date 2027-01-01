@@ -76,30 +76,34 @@ export function MoneyChart({ className }: { className?: string }) {
 
   return (
     <div ref={chart} className={className}>
-      <dl className="flex justify-between gap-x-3 text-[13px] leading-5 sm:grid sm:grid-cols-[116px_138px_auto] sm:justify-start sm:gap-x-0">
-        {PLACES.map(({ label, bullet }, i) => (
-          <div key={label} className="sm:flex sm:items-center">
-            <dt
-              className={cn(
-                "flex items-center transition-colors duration-300",
-                i === step ? "text-ink" : "text-ink-subtle"
-              )}
-            >
-              <span aria-hidden className="mr-[5px] flex w-2.5 justify-center">
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full transition-transform duration-300",
-                    bullet,
-                    i === step && "scale-125"
-                  )}
-                />
-              </span>
-              {label}
-            </dt>
-            <dd className="text-ink-subtle max-sm:pl-[15px] sm:ml-2.5">{fmtNum(amounts[i])}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="text-[13px] leading-5 sm:flex sm:gap-x-5">
+        {/* Without it they look like the totals of the site. */}
+        <p className="text-ink-subtle max-sm:mb-2">Example:</p>
+        <dl className="flex justify-between gap-x-3 sm:grid sm:grid-cols-[116px_138px_auto] sm:gap-x-0">
+          {PLACES.map(({ label, bullet }, i) => (
+            <div key={label} className="sm:flex sm:items-center">
+              <dt
+                className={cn(
+                  "flex items-center transition-colors duration-300",
+                  i === step ? "text-ink" : "text-ink-subtle"
+                )}
+              >
+                <span aria-hidden className="mr-[5px] flex w-2.5 justify-center">
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full transition-transform duration-300",
+                      bullet,
+                      i === step && "scale-125"
+                    )}
+                  />
+                </span>
+                {label}
+              </dt>
+              <dd className="text-ink-subtle max-sm:pl-[15px] sm:ml-2.5">{fmtNum(amounts[i])}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
 
       <svg
         viewBox={`0 0 ${CHART.width} ${CHART.height}`}
