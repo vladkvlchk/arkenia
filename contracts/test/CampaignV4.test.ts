@@ -660,6 +660,22 @@ describe("CampaignV4", () => {
       );
     });
 
+    it("tells its own campaigns from contracts that only look like one", async () => {
+      expect(await factory.isCampaign(await campaign.getAddress())).to.equal(true);
+
+      // The very same code, from a factory of somebody else. It answers every question as ours do.
+      const copies = (await (await ethers.getContractFactory("CampaignV4Factory")).deploy(
+        await factory.implementation()
+      )) as unknown as CampaignV4Factory;
+      await copies.setToken(await usdc.getAddress(), true);
+      await copies.connect(bob).createCampaign(await usdc.getAddress());
+      const [copy] = await copies.getCampaigns();
+
+      expect(await factory.isCampaign(copy)).to.equal(false);
+      expect(await factory.isCampaign(await factory.implementation())).to.equal(false);
+      expect(await factory.isCampaign(bob.address)).to.equal(false);
+    });
+
     it("factory ownership transfer is two-step", async () => {
       await factory.connect(owner).transferOwnership(alice.address);
       expect(await factory.owner()).to.equal(owner.address); // not yet

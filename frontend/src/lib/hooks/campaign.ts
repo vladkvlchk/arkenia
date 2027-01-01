@@ -52,14 +52,14 @@ export interface CampaignSummary {
  *
  * Anyone can deploy a contract that answers every one of these questions, and then keeps whatever is sent to it. A
  * link to it would open a page of this site, with a form that lets it take a person's USDC. So what an address says
- * about itself counts for nothing until the factory names it among those that it has created.
+ * about itself counts for nothing until the factory says that it has created it.
  */
 export function useCampaignSummary(campaign?: Addr) {
   const c = campaign && campaignContract(campaign);
   const { data, error, ...rest } = useReads(
     c
       ? [
-          { ...factoryContract, functionName: "getCampaigns" },
+          { ...factoryContract, functionName: "isCampaign", args: [campaign] },
           { ...c, functionName: "creator" },
           { ...c, functionName: "token" },
           { ...c, functionName: "poolTotal" },
@@ -69,7 +69,7 @@ export function useCampaignSummary(campaign?: Addr) {
         ]
       : []
   );
-  const isCreatedHere = data && (data[0] as Addr[]).some((a) => a.toLowerCase() === campaign?.toLowerCase());
+  const isCreatedHere = data && (data[0] as boolean);
   const summary: CampaignSummary | undefined = isCreatedHere
     ? {
         creator: data[1] as Addr,
