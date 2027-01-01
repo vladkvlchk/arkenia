@@ -24,6 +24,7 @@ vi.mock("wagmi", async (importOriginal) => ({
 }));
 
 const CAMPAIGN = "0x1234567890abcdef1234567890abcdef12345678" as const;
+const CREATOR = "0x9999999999999999999999999999999999999999" as const;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -61,7 +62,26 @@ describe("useCampaignSummary", () => {
     expect(hear({ error: getContractError(new AbiDecodingZeroDataError(), call) })).toBe(true);
     expect(hear({})).toBe(true); // asked again, no answer yet
     expect(hear({ error: new HttpRequestError({ url: "https://rpc.test" }) })).toBe(true);
-    expect(hear({ data: ["0x9999999999999999999999999999999999999999", CAMPAIGN, 0n, 0n, 0n, false] })).toBe(false);
+    expect(hear({ data: [[CAMPAIGN], CREATOR, CREATOR, 0n, 0n, 0n, false] })).toBe(false);
+  });
+
+  /** What the page is made of: the list of the factory, and what the address says about itself. */
+  const answers = (created: string[]) => {
+    useReadContracts.mockReturnValue({ data: [created, CREATOR, CREATOR, 7n, 2n, 5n, true], error: null });
+    return renderHook(() => useCampaignSummary(CAMPAIGN)).result.current;
+  };
+
+  it("reads a campaign that the factory has created, however its address is written", () => {
+    const expected = { creator: CREATOR, token: CREATOR, poolTotal: 7n, currentCohort: 2n, totalShares: 5n, poolClosed: true };
+
+    expect(answers([CREATOR, CAMPAIGN])).toMatchObject({ summary: expected, isMissing: false });
+    expect(answers([CAMPAIGN.toUpperCase().replace("0X", "0x")])).toMatchObject({ summary: expected, isMissing: false });
+  });
+
+  // Anyone can deploy a contract with the same functions that keeps the money, and send people a link to its page here.
+  it("does not take the word of a contract that the factory does not know", () => {
+    expect(answers([CREATOR])).toMatchObject({ summary: undefined, isMissing: true });
+    expect(answers([])).toMatchObject({ summary: undefined, isMissing: true });
   });
 });
 
