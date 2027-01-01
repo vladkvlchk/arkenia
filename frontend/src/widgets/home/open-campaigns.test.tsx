@@ -3,11 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Campaign, CampaignStatus } from "@/entities/campaign";
 import { OpenCampaigns } from "./open-campaigns";
 
-const list = vi.hoisted(() => ({ campaigns: [] as Campaign[], isLoading: false }));
+const { list, factory } = vi.hoisted(() => ({
+  list: { campaigns: [] as Campaign[], isLoading: false },
+  factory: { isPaused: false },
+}));
 
 vi.mock("@/lib/hooks/campaign-data", () => ({ useAllCampaigns: () => list }));
+vi.mock("@/lib/hooks/campaign", () => ({ useIsCreationPaused: () => factory.isPaused }));
 
-function campaign(name: string, status: CampaignStatus, poolClosed = false): Campaign {
+function campaign(name: string, status: CampaignStatus, poolClosed = false, totalDeposited = 0, lately = 0): Campaign {
   return {
     address: `0x${name.toLowerCase()}`,
     name,
@@ -16,7 +20,8 @@ function campaign(name: string, status: CampaignStatus, poolClosed = false): Cam
     status,
     poolClosed,
     poolBalance: 0,
-    totalDeposited: 0,
+    totalDeposited,
+    depositedWithin: { "7": lately, "30": lately, "90": lately },
     totalWithdrawn: 0,
     totalReturned: 0,
     cohortCount: 0,
@@ -30,6 +35,7 @@ const shown = () => screen.queryAllByRole("heading", { level: 3 }).map((heading)
 beforeEach(() => {
   list.campaigns = [];
   list.isLoading = false;
+  factory.isPaused = false;
 });
 
 describe("OpenCampaigns", () => {
@@ -47,6 +53,19 @@ describe("OpenCampaigns", () => {
     expect(shown()).toEqual(["B", "C", "D"]);
   });
 
+  // The list begins with the newest. On a test network that is somebody's empty "test 1".
+  it("begins with those that people put money into", () => {
+    list.campaigns = [
+      campaign("New", "open"),
+      campaign("Newer", "open"),
+      campaign("Large", "open", false, 5_000),
+      campaign("Lively", "open", false, 900, 300),
+    ];
+    render(<OpenCampaigns />);
+
+    expect(shown()).toEqual(["Lively", "Large", "New"]);
+  });
+
   // A closed pool takes no deposits, even while no round has been sent to work and its status is still "open".
   it("leaves out a pool its creator has closed", () => {
     list.campaigns = [campaign("A", "open", true), campaign("B", "open"), campaign("C", "open", true)];
@@ -55,7 +74,7 @@ describe("OpenCampaigns", () => {
     expect(shown()).toEqual(["B"]);
   });
 
-  it("shows the latest ones when none is open", () => {
+  it("shows those there are when none is open", () => {
     list.campaigns = [campaign("A", "closed"), campaign("B", "returning", true)];
     render(<OpenCampaigns />);
 
@@ -67,6 +86,14 @@ describe("OpenCampaigns", () => {
 
     expect(screen.getByText(/No open campaigns yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create campaign" })).toHaveAttribute("href", "/create");
+  });
+
+  it("invites nobody while new campaigns are paused", () => {
+    factory.isPaused = true;
+    render(<OpenCampaigns />);
+
+    expect(screen.getByText("No open campaigns yet. New ones are paused right now.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Create campaign" })).not.toBeInTheDocument();
   });
 
   // "None yet" would be false while nobody has answered.
