@@ -43,6 +43,7 @@ export class SubmitOrder {
     assertSubmittable(input.order, orderHash, {
       currentCohort: campaign.currentCohort,
       cohortShares: cohort?.totalShares ?? null,
+      accRay: campaign.globalAccRay + (cohort?.accRay ?? 0n),
       minValidNonce,
       existingOrderHashes: duplicate ? new Set([orderHash.toLowerCase()]) : new Set(),
       openNoncesForMaker: new Set(openNonces),

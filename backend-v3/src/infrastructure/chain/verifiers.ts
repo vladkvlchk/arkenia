@@ -25,6 +25,7 @@ export const ORDER_TYPES = {
     { name: "usdcAmount", type: "uint256" },
     { name: "nonce", type: "uint256" },
     { name: "deadline", type: "uint256" },
+    { name: "accRay", type: "uint256" },
   ],
 } as const;
 

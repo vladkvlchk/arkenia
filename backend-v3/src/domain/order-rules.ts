@@ -17,6 +17,8 @@ export interface OrderContext {
    * creator withdraws, so no order can ever fill for more: a bigger one only shows depth that is not there.
    */
   cohortShares: bigint | null;
+  /** What a share of that cohort has been paid so far, as far as it is indexed: see `OrderIntent.accRay`. */
+  accRay: bigint;
   /** Contract `minValidNonce[maker]` mirror — orders below are bulk-cancelled. */
   minValidNonce: bigint;
   /** Same-maker open orders (duplicate-nonce / duplicate-hash checks). */
@@ -42,6 +44,14 @@ export function assertSubmittable(order: OrderIntent, orderHash: string, ctx: Or
   }
   if (order.shareAmount > ctx.cohortShares) {
     throw new DomainError("too_many_shares", `cohort ${order.cohortId} has only ${ctx.cohortShares} shares`);
+  }
+  // The price was meant for shares that still had this payout ahead of them.
+  if (order.accRay < ctx.accRay) {
+    throw new DomainError("stale_order", `cohort ${order.cohortId} was paid after this order was signed`);
+  }
+  // Signed right after a payout that is on its way here. Or made up: a counter that only grows may never get there.
+  if (order.accRay > ctx.accRay) {
+    throw new DomainError("unknown_payout", `this order counts a payout to cohort ${order.cohortId} that is not indexed`);
   }
   const nowSec = BigInt(Math.floor(ctx.now.getTime() / 1000));
   if (order.deadline <= nowSec) {

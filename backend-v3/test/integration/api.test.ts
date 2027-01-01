@@ -201,6 +201,8 @@ describe("HTTP API", () => {
       usdcAmount: "120000000",
       nonce: "0",
       deadline: String(Math.floor(Date.now() / 1000) + 3600),
+      // The cohort was paid 40 for its 400 shares.
+      accRay: String(RAY / 10n),
     };
 
     const sign = (o: typeof order, campaign = CAMPAIGN) =>
@@ -216,6 +218,7 @@ describe("HTTP API", () => {
           usdcAmount: BigInt(o.usdcAmount),
           nonce: BigInt(o.nonce),
           deadline: BigInt(o.deadline),
+          accRay: BigInt(o.accRay),
         },
       });
 
@@ -241,7 +244,8 @@ describe("HTTP API", () => {
       expect(body.book.asks).toEqual([{ price: 1.2, size: 100 }]);
       expect(body.book.bids).toEqual([]);
       expect(body.orders).toHaveLength(1);
-      expect(body.orders[0].fill.order.usdcAmount).toBe("120000000");
+      // Word for word what was signed: with anything else the contract would not accept the signature.
+      expect(body.orders[0].fill.order).toEqual(order);
     });
 
     it("serves the maker what they have on offer, whichever campaign it is in", async () => {
@@ -293,6 +297,33 @@ describe("HTTP API", () => {
         payload: { order, signature: await sign(order) },
       });
       expect(unknown.statusCode).toBe(404);
+    });
+
+    it("rejects an order from before the last payout, and one that counts a payout it has not seen", async () => {
+      const submit = async (accRay: bigint, nonce: string) => {
+        const other = { ...order, nonce, accRay: String(accRay) };
+        const res = await app.inject({
+          method: "POST",
+          url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+          payload: { order: other, signature: await sign(other) },
+        });
+        return [res.statusCode, res.json().error.code];
+      };
+
+      expect(await submit(0n, "6")).toEqual([409, "stale_order"]);
+      expect(await submit(RAY / 10n + 1n, "7")).toEqual([409, "unknown_payout"]);
+    });
+
+    // Without the field there is nothing to end the order with. The signature would not fit either.
+    it("rejects an order that does not say what the cohort had been paid", async () => {
+      const { accRay: _, ...without } = order;
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/v3/campaigns/${CAMPAIGN}/orders`,
+        payload: { order: without, signature: await sign(order) },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe("invalid_request");
     });
 
     // Cohort 1 has 400 shares, and that never changes.

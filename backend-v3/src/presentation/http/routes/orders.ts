@@ -17,6 +17,7 @@ const submitBody = z.object({
     usdcAmount: uint256,
     nonce: uint256,
     deadline: uint256,
+    accRay: uint256,
   }),
   signature: z.string().regex(/^0x[0-9a-fA-F]+$/),
 });

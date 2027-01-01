@@ -27,12 +27,14 @@ const intent = (over: Partial<OrderIntent> = {}): OrderIntent => ({
   usdcAmount: 1_200_000n,
   nonce: 0n,
   deadline: BigInt(Math.floor(Date.now() / 1000) + 3600),
+  accRay: 0n,
   ...over,
 });
 
 const ctx = (over: Partial<Parameters<typeof assertSubmittable>[2]> = {}) => ({
   currentCohort: 3,
   cohortShares: 10_000_000n,
+  accRay: 0n,
   minValidNonce: 0n,
   existingOrderHashes: new Set<string>(),
   openNoncesForMaker: new Set<bigint>(),
@@ -77,6 +79,14 @@ describe("assertSubmittable", () => {
     expect(
       code(() => assertSubmittable(intent({ isSell: false, shareAmount: 5_000_000_000n }), "0x1", supply))
     ).toBe("too_many_shares");
+  });
+
+  // A payout takes money out of what a share is worth. A price from before it is for something else.
+  it("takes only an order that was signed for what the cohort has been paid until now", () => {
+    const paid = ctx({ accRay: 7n });
+    expect(code(() => assertSubmittable(intent({ accRay: 7n }), "0x1", paid))).toBe("none");
+    expect(code(() => assertSubmittable(intent({ accRay: 6n }), "0x1", paid))).toBe("stale_order");
+    expect(code(() => assertSubmittable(intent({ accRay: 8n }), "0x1", paid))).toBe("unknown_payout");
   });
 
   it("treats a cohort it has no supply for as unknown", () => {
@@ -128,6 +138,8 @@ describe("ViemOrderSignatureVerifier", () => {
     expect(await verifier.verifyOrder(CAMPAIGN, order, signature)).toBe(true);
     // different price → different digest → recovery mismatch
     expect(await verifier.verifyOrder(CAMPAIGN, { ...order, usdcAmount: 2_000_000n }, signature)).toBe(false);
+    // an order from before a payout cannot be passed off as one from after it
+    expect(await verifier.verifyOrder(CAMPAIGN, { ...order, accRay: 1n }, signature)).toBe(false);
     // same order signed for another campaign must not verify here
     expect(
       await verifier.verifyOrder("0x00000000000000000000000000000000000000dd", order, signature)

@@ -133,7 +133,8 @@ closes the pool: from then on it takes no deposits, and everything else keeps wo
   "order": {
     "maker": "0x…", "isSell": true,
     "cohortId": "1", "shareAmount": "1000000", "usdcAmount": "1200000",
-    "nonce": "0", "deadline": "1760000000"          // uint256s as decimal strings
+    "nonce": "0", "deadline": "1760000000",         // uint256s as decimal strings
+    "accRay": "0"                                    // cohortAccRay(cohortId) + globalAccRay()
   },
   "signature": "0x…"                                 // 65-byte EIP-712 signature
 }
@@ -144,6 +145,11 @@ exactly what `frontend/src/lib/hooks/premarket.ts` signs. Rejected: bad/high-s s
 expired deadline, unknown cohort, nonce below the maker's on-chain `minValidNonce`,
 duplicate order hash, duplicate open nonce. Each served order carries `fill.order` +
 `fill.signature` ready for `fillOrder`.
+
+`accRay` ties an order to what its cohort had been paid when it was signed. The next payout to the
+cohort ends the order: the contract refuses it, and the book leaves it out. An order that is late is
+rejected as `stale_order`. One that counts a payout which the indexer has not seen yet is rejected
+as `unknown_payout`: try again in a few seconds.
 
 ### Campaign details: text first, cover after
 

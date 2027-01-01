@@ -85,7 +85,10 @@ export interface CampaignQueryStore {
 export interface OrderStore {
   insertOrder(order: StoredOrder): Promise<void>;
   hasOrder(campaign: Address, orderHash: Hex): Promise<boolean>;
-  /** Open orders for a campaign (optionally one cohort), newest first. */
+  /**
+   * Open orders for a campaign (optionally one cohort), newest first. Here and below, an order is open only until
+   * its cohort is paid: then `fillOrder` refuses it, whatever its status says.
+   */
   listOpenOrders(campaign: Address, cohortId?: number): Promise<StoredOrder[]>;
   /** Open orders of one maker in all campaigns, newest first. */
   listOpenOrdersOf(maker: Address): Promise<StoredOrder[]>;
