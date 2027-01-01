@@ -10,7 +10,7 @@ import type { ToastOptions } from "@/shared/ui";
 import { CHAIN_NAME, IS_TESTNET, TEST_ETH_URL, TOKEN_SYMBOL } from "@/shared/config";
 import { ApiError } from "../api/client";
 import { TransactionStopped, TransactionUnconfirmed } from "./confirm";
-import { causes, isDeclined, type Cause } from "./declined";
+import { causes, isDeclined, refusal, type Cause } from "./declined";
 
 export interface Explanation {
   /**
@@ -60,10 +60,10 @@ export function explain(error: unknown): Explanation {
   // Before the contract's reasons: some wallets report a refusal the way they report a revert.
   if (isDeclined(error)) return { outcome: "stopped", text: "You declined it in your wallet." };
 
-  const chain = causes(error);
-  const refused = chain.find((e) => e.data?.errorName)?.data?.errorName;
+  const refused = refusal(error);
   if (refused && CONTRACT[refused]) return { outcome: "failed", text: CONTRACT[refused] };
 
+  const chain = causes(error);
   for (const { is, ...known } of WALLET) if (chain.some(is)) return { outcome: "failed", ...known };
 
   return {

@@ -1,8 +1,9 @@
 "use client";
 
-import { useSignTypedData, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient, useSignTypedData, useWriteContract } from "wagmi";
 import { campaignContract } from "../contracts";
 import { activeChain } from "../config";
+import { refusal } from "../tx/declined";
 
 type Addr = `0x${string}`;
 
@@ -33,6 +34,9 @@ const ORDER_TYPES = {
   ],
 } as const;
 
+/** What the contract says of an order that is over for good. */
+const OVER = ["StaleOrder", "OrderInactive", "OrderExpired", "Overfill"];
+
 /**
  * Premarket: EIP-712 order signing (gasless) + on-chain settlement.
  * The signed order is stored off-chain (backend order book); `fillOrder` settles it on-chain.
@@ -42,6 +46,8 @@ const ORDER_TYPES = {
 export function usePremarket(campaign: Addr) {
   const { signTypedDataAsync, ...sign } = useSignTypedData();
   const { writeContractAsync, ...write } = useWriteContract();
+  const { address: account } = useAccount();
+  const client = usePublicClient();
   const c = campaignContract(campaign);
 
   const domain = {
@@ -58,8 +64,15 @@ export function usePremarket(campaign: Addr) {
     signOrder: (order: Order) =>
       signTypedDataAsync({ domain, types: ORDER_TYPES, primaryType: "Order", message: order }),
     /** Taker fills (part of) a maker's signed order. */
-    fillOrder: (order: Order, signature: Addr, fillShares: bigint) =>
-      writeContractAsync({ ...c, functionName: "fillOrder", args: [order, signature, fillShares], chainId: activeChain.id }),
+    fillOrder: async (order: Order, signature: Addr, fillShares: bigint) => {
+      const fill = { ...c, functionName: "fillOrder", args: [order, signature, fillShares], chainId: activeChain.id } as const;
+      // An order can end at any moment, and the contract takes the network fee for saying so. Here the same answer is
+      // free. Any other refusal is left to the wallet: a machine of the network may not have seen the approval yet.
+      await client?.simulateContract({ ...fill, account }).catch((error) => {
+        if (OVER.includes(refusal(error) ?? "")) throw error;
+      });
+      return writeContractAsync(fill);
+    },
     /** Maker cancels a specific order by its exact fields. */
     cancelOrder: (order: Order) =>
       writeContractAsync({ ...c, functionName: "cancelOrder", args: [order], chainId: activeChain.id }),

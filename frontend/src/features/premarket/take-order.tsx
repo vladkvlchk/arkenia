@@ -94,7 +94,7 @@ function TakeDialog({ tx, campaign, order, yourShares, onTaken }: TakeOrderProps
           <ShareNotice side={buying ? "bid" : "ask"} />
           <p className="text-xs text-ink-subtle">
             The order is not reserved for you. If it is filled or cancelled first, or ends with a payout, nothing moves,
-            and you pay only the network fee.
+            and you pay the network fee at most.
           </p>
         </>
       }
