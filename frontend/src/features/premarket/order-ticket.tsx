@@ -12,11 +12,12 @@ import { useWallet } from "@/shared/lib/mock-wallet";
 import { toAmountString } from "@/shared/lib/amount";
 import { fmtCount, fmtMoney, fmtPrice } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
-import { api, type ApiOrder } from "@/lib/api/client";
+import type { ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
 import { useCampaignActions, useNeedsSettling, useToken } from "@/lib/hooks/campaign";
 import { checkOrder } from "./check-order";
 import { ShareNotice } from "./share-notice";
+import { submitOrder } from "./submit-order";
 
 type Addr = `0x${string}`;
 
@@ -106,7 +107,7 @@ export function OrderTicket(props: OrderTicketProps) {
   const { takeable } = order;
   const summary = `${fmtCount(order.shares, "share")} of round ${round} at ${fmtPrice(order.price)} ${TOKEN_SYMBOL}`;
 
-  async function place() {
+  async function place(wait: (text: string) => void) {
     const signed: Order = {
       maker: wallet.address as Addr,
       isSell: !buying,
@@ -119,19 +120,10 @@ export function OrderTicket(props: OrderTicketProps) {
     };
     const signature = await premarket.signOrder(signed);
     try {
-      await api.submitOrder(
-        campaign,
-        {
-          maker: signed.maker,
-          isSell: signed.isSell,
-          cohortId: signed.cohortId.toString(),
-          shareAmount: signed.shareAmount.toString(),
-          usdcAmount: signed.usdcAmount.toString(),
-          nonce: signed.nonce.toString(),
-          deadline: signed.deadline.toString(),
-          accRay: signed.accRay.toString(),
-        },
-        signature
+      await submitOrder(campaign, signed, signature, () =>
+        wait(
+          "Our server is some seconds behind the network, so it cannot take the order yet. Keep this page open, and the order goes into the book by itself."
+        )
       );
     } finally {
       // There is one more order in the book, and the next approval has to cover it. Or the server has refused it for

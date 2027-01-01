@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { maxUint256 } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -307,6 +307,23 @@ describe("OrderTicket and a payout", () => {
     rerender(ticket({ round: PAID }));
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  // The page reads the chain, and the server is some seconds behind it. The signature is good all the same.
+  it("does not ask for a second signature when the server has not seen the last payout", async () => {
+    submitOrder.mockRejectedValueOnce(new ApiError("unknown_payout", "…", 409));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await fill({ round: PAID });
+    fireEvent.click(screen.getByRole("button", { name: "Sign order" }));
+    fireEvent.click(dialog().getByRole("button", { name: "Sign order" }));
+    expect(await screen.findByRole("dialog", { name: "Order signed" })).toHaveTextContent("Keep this page open");
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(await screen.findByRole("dialog", { name: "Done" })).toBeInTheDocument();
+    expect(signOrder).toHaveBeenCalledTimes(1);
+    expect(submitOrder).toHaveBeenCalledTimes(2);
+    expect(submitOrder.mock.calls[1]).toEqual(submitOrder.mock.calls[0]);
   });
 
   // The server may hear of a payout before the page does. To try again at once would end the same way.

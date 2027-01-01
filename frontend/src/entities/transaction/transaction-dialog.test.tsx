@@ -159,6 +159,22 @@ describe("TransactionDialog", () => {
     expect(await screen.findByRole("dialog", { name: "Order failed" })).toBeInTheDocument();
   });
 
+  /** "Confirm in your wallet" would send the person to a wallet that asks for nothing. */
+  it("says what else is waited for after a signature", async () => {
+    const server = later<void>();
+    send.mockImplementation((wait) => (wait("The server is behind."), server.promise));
+    const { user } = await openPage([{ ...deposit, noun: "Order", signature: true }]);
+
+    await press(user, "Confirm deposit");
+    expect(await screen.findByRole("dialog", { name: "Order signed" })).toHaveTextContent("The server is behind.");
+
+    await press(user, "Close");
+    expect(await screen.findByText("Order pending")).toBeInTheDocument();
+
+    await act(async () => server.resolve());
+    expect(await screen.findByText("Order confirmed")).toBeInTheDocument();
+  });
+
   it("asks for a wallet first where there is none", async () => {
     status = "disconnected";
     await openPage();
