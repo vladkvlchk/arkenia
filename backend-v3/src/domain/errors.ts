@@ -5,6 +5,8 @@ export type DomainErrorCode =
   | "too_many_shares"
   | "unknown_campaign"
   | "order_expired"
+  | "stale_order"
+  | "unknown_payout"
   | "nonce_invalidated"
   | "duplicate_order"
   | "duplicate_nonce"

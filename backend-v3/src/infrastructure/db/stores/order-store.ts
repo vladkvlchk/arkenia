@@ -1,4 +1,4 @@
-import { and, desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import type { OrderStore } from "../../../application/ports.js";
 import type { Address, Hex, StoredOrder, TradeEntry } from "../../../domain/types.js";
 import type { DbHandle } from "../client.js";
@@ -18,6 +18,7 @@ export function rowToOrder(row: OrderRow): StoredOrder {
     usdcAmount: row.usdcAmount,
     nonce: row.nonce,
     deadline: row.deadline,
+    accRay: row.accRay,
     signature: row.signature as Hex,
     status: row.status as StoredOrder["status"],
     filledShares: row.filledShares,
@@ -50,6 +51,7 @@ export class DrizzleOrderStore implements OrderStore {
       usdcAmount: order.usdcAmount,
       nonce: order.nonce,
       deadline: order.deadline,
+      accRay: order.accRay,
       signature: order.signature,
       status: order.status,
       filledShares: order.filledShares,
@@ -67,25 +69,34 @@ export class DrizzleOrderStore implements OrderStore {
   }
 
   async listOpenOrders(campaign: Address, cohortId?: number): Promise<StoredOrder[]> {
-    const where =
-      cohortId !== undefined
-        ? and(
-            eq(t.orders.campaign, campaign),
-            eq(t.orders.status, "open"),
-            eq(t.orders.cohortId, cohortId)
-          )
-        : and(eq(t.orders.campaign, campaign), eq(t.orders.status, "open"));
-    const rows = await this.db.select().from(t.orders).where(where).orderBy(desc(t.orders.createdAt));
-    return rows.map(rowToOrder);
+    return this.listOpen(
+      and(eq(t.orders.campaign, campaign), cohortId === undefined ? undefined : eq(t.orders.cohortId, cohortId))
+    );
   }
 
   async listOpenOrdersOf(maker: Address): Promise<StoredOrder[]> {
+    return this.listOpen(eq(t.orders.maker, maker));
+  }
+
+  /**
+   * The counter of an order is compared with the indexed one each time, and a payout does not write a status instead:
+   * an order that is being stored at that very moment would be missed, and stay in the book until it expires.
+   */
+  private async listOpen(which: SQL | undefined): Promise<StoredOrder[]> {
     const rows = await this.db
-      .select()
+      .select({ order: t.orders })
       .from(t.orders)
-      .where(and(eq(t.orders.maker, maker), eq(t.orders.status, "open")))
+      .innerJoin(t.campaigns, eq(t.campaigns.address, t.orders.campaign))
+      .innerJoin(t.cohorts, and(eq(t.cohorts.campaign, t.orders.campaign), eq(t.cohorts.cohortId, t.orders.cohortId)))
+      .where(
+        and(
+          which,
+          eq(t.orders.status, "open"),
+          eq(t.orders.accRay, sql`${t.cohorts.accRay} + ${t.campaigns.globalAccRay}`)
+        )
+      )
       .orderBy(desc(t.orders.createdAt));
-    return rows.map(rowToOrder);
+    return rows.map(({ order }) => rowToOrder(order));
   }
 
   async listOpenNonces(campaign: Address, maker: Address): Promise<bigint[]> {

@@ -92,7 +92,8 @@ export function ReturnTicket({ campaign: { address, name, cohortCount } }: { cam
         notice={
           <Notice title="Split between share holders automatically">
             Holders of {holders} get profit in proportion to their shares.
-            {round === ALL && cohortCount > 1 && " A share of the newest round gets as much as a share of the first."}
+            {round === ALL && cohortCount > 1 && " A share of the newest round gets as much as a share of the first."} Open
+            orders for these shares end with it.
           </Notice>
         }
       >

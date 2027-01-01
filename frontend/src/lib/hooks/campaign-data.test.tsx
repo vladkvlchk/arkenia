@@ -894,6 +894,16 @@ describe("useCohortsView", () => {
     expect(cohorts?.map((c) => c.yourClaimable)).toEqual([20, 0]);
   });
 
+  /**
+   * An order is signed for this number, and the contract compares it with its own: to the last digit, and with what all
+   * cohorts got before this one was there. Anything else is an order that nobody can fill.
+   */
+  it("gives the counter of a cohort as the contract counts it", () => {
+    chain({ globalAcc: 7n }, { acc: 2n }, { acc: 30n, globalAccAtBirth: 7n });
+
+    expect(view(2n).result.current.cohorts?.map((c) => c.accRay)).toEqual([9n, 37n]);
+  });
+
   // 2 200 over 15 000 shares is no whole number per share. The contract cuts it off, and cut off once
   // more here the round would read "2 199.99 returned" to a creator who has sent 2 200.
   it("gives back the amount that was returned, although the contract keeps it per share", () => {

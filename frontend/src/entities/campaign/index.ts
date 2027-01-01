@@ -1,4 +1,4 @@
-export type { Campaign, Cohort, CampaignStatus, ActivityItem, ActivityType, AccountRef } from "./types";
+export type { Campaign, Cohort, LiveCohort, CampaignStatus, ActivityItem, ActivityType, AccountRef } from "./types";
 export { CampaignTeaser, CampaignPreview } from "./ui/campaign-teaser";
 export { CampaignMonogram } from "./ui/campaign-monogram";
 export { CampaignCell } from "./ui/campaign-cell";

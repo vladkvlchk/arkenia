@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GetAccountOrders } from "../../src/application/orders.js";
 import { Queries } from "../../src/application/queries.js";
+import { RAY } from "../../src/domain/constants.js";
 import type { ActivityType, Address, OrderStatus } from "../../src/domain/types.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
 import { DrizzleMetadataStore } from "../../src/infrastructure/db/stores/metadata-store.js";
@@ -57,6 +58,18 @@ beforeAll(async () => {
       lifetimeReturned: 0n,
       believers: 0,
       poolClosed: false,
+    });
+    await projection.upsertCohort({
+      campaign: address,
+      cohortId: 1,
+      fractionRay: RAY,
+      totalShares: 100n * USDC,
+      accRay: 0n,
+      globalAccAtBirthRay: 0n,
+      returned: 0n,
+      formedAt: daysAgo(150),
+      formedBlock: 2n,
+      formedTx: hash(),
     });
   }
 });
@@ -162,6 +175,7 @@ it("lists the orders an account has on offer in any campaign, without those that
       usdcAmount: 55n * USDC,
       nonce: nonce++,
       deadline: BigInt(Math.floor(Date.now() / 1000) + (expired ? -60 : 3600)),
+      accRay: 0n,
       signature: "0x00",
       status,
       filledShares: 0n,

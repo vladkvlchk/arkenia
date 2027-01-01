@@ -26,6 +26,13 @@ pragma solidity ^0.8.24;
      newest one. So a new withdrawal no longer makes resting orders unfillable, and a
      taker still never pays for a maker's settle backlog (see `fillOrder`).
   4. The EIP-712 domain name is "CampaignV4".
+  5. An order is good only until the next payout that reaches its cohort. Shares are worth
+     less once their profit is paid out, so an old bid would overpay for them: whoever
+     filled it kept the payout and got the old price as well. The maker therefore signs the
+     payout counter (`Order.accRay`), and `fillOrder` refuses an order once it has moved.
+     Withdrawals and payouts to other cohorts leave the order alone.
+  6. A contract wallet can sign orders too (EIP-1271). V3 took only signatures of ordinary
+     wallets, so whoever used a smart wallet could fill orders and never place one.
 
   WHY IT SCALES
   ─────────────
@@ -56,6 +63,8 @@ contract CampaignV4 {
   uint256 private constant RAY = 1e27;
   // secp256k1 half-order, for EIP-2 low-s signature malleability protection
   uint256 private constant SECP_HALF_N = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
+  // the selector of EIP-1271's isValidSignature(bytes32,bytes), and what it returns for "yes"
+  bytes4 private constant EIP1271_MAGIC = 0x1626ba7e;
 
   // ─────────────────────────── errors ───────────────────────────
   error AlreadyInitialized();
@@ -79,6 +88,7 @@ contract CampaignV4 {
   error SelfFill();
   error TokenNotContract();
   error DepositsClosed();
+  error StaleOrder();
 
   // ─────────────────────────── events ───────────────────────────
   event Initialized(address indexed creator, address indexed token);
@@ -126,7 +136,7 @@ contract CampaignV4 {
 
   // ─────────────────────────── premarket state ───────────────────────────
   bytes32 private constant ORDER_TYPEHASH =
-    keccak256("Order(address maker,bool isSell,uint256 cohortId,uint256 shareAmount,uint256 usdcAmount,uint256 nonce,uint256 deadline)");
+    keccak256("Order(address maker,bool isSell,uint256 cohortId,uint256 shareAmount,uint256 usdcAmount,uint256 nonce,uint256 deadline,uint256 accRay)");
   struct Order {
     address maker;
     bool isSell;        // true: maker sells cohort shares for USDC; false: maker buys shares with USDC
@@ -135,6 +145,7 @@ contract CampaignV4 {
     uint256 usdcAmount; // total USDC for the full shareAmount
     uint256 nonce;
     uint256 deadline;
+    uint256 accRay;      // cohortAccRay[cohortId] + globalAccRay when signed
   }
   mapping(bytes32 => uint256) public orderFilled;   // shares filled per order hash
   mapping(bytes32 => bool) public orderCancelled;
@@ -292,7 +303,7 @@ contract CampaignV4 {
 
   function hashOrder(Order calldata o) public view returns (bytes32) {
     bytes32 structHash = keccak256(
-      abi.encode(ORDER_TYPEHASH, o.maker, o.isSell, o.cohortId, o.shareAmount, o.usdcAmount, o.nonce, o.deadline)
+      abi.encode(ORDER_TYPEHASH, o.maker, o.isSell, o.cohortId, o.shareAmount, o.usdcAmount, o.nonce, o.deadline, o.accRay)
     );
     return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, structHash));
   }
@@ -304,6 +315,7 @@ contract CampaignV4 {
     if (msg.sender == o.maker) revert SelfFill();               // no wash-trading own orders
     if (block.timestamp > o.deadline) revert OrderExpired();
     if (o.cohortId == 0 || o.cohortId > currentCohort) revert UnknownCohort();
+    if (o.accRay != cohortAccRay[o.cohortId] + globalAccRay) revert StaleOrder(); // a payout landed since
     if (o.nonce < minValidNonce[o.maker]) revert OrderInactive(); // bulk-cancelled
     // `_moveShares` settles both sides through `o.cohortId` only. The taker must never pay for the
     // maker's settle backlog, so the maker's part must be O(1): either they are already settled
@@ -430,7 +442,12 @@ contract CampaignV4 {
 
   // ═══════════════════════════ signature / math ═══════════════════════════
 
-  function _validSig(address signer, bytes32 digest, bytes calldata sig) internal pure returns (bool) {
+  /// @dev An ordinary wallet signs with its key. A contract wallet has no key, so it is asked (EIP-1271).
+  function _validSig(address signer, bytes32 digest, bytes calldata sig) internal view returns (bool) {
+    return _signedByKey(signer, digest, sig) || (signer.code.length != 0 && _acceptedByWallet(signer, digest, sig));
+  }
+
+  function _signedByKey(address signer, bytes32 digest, bytes calldata sig) private pure returns (bool) {
     if (sig.length != 65) return false;
     bytes32 r;
     bytes32 s;
@@ -444,6 +461,21 @@ contract CampaignV4 {
     if (v != 27 && v != 28) return false;
     address rec = ecrecover(digest, v, r, s);
     return rec != address(0) && rec == signer;
+  }
+
+  /// @dev `isValidSignature(bytes32,bytes)` answers with its own selector, padded to a full word. The whole word is
+  /// compared, so a fallback that only echoes its input does not pass. A static call: the wallet can change nothing.
+  /// Not more than that word is copied, whatever the wallet returns.
+  function _acceptedByWallet(address wallet, bytes32 digest, bytes calldata sig) private view returns (bool accepted) {
+    bytes memory question = abi.encodeWithSelector(EIP1271_MAGIC, digest, sig);
+    bytes32 answer;
+    assembly {
+      mstore(0, 0)
+      accepted := staticcall(gas(), wallet, add(question, 32), mload(question), 0, 32)
+      accepted := and(accepted, gt(returndatasize(), 31))
+      answer := mload(0)
+    }
+    return accepted && answer == bytes32(EIP1271_MAGIC);
   }
 
   function _ceilDiv(uint256 a, uint256 b) internal pure returns (uint256) {

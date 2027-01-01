@@ -23,7 +23,7 @@ const open = (...data: ApiOrder[]) => useApiAccountOrders.mockReturnValue({ data
 const steps = (amount: bigint) => renderHook(() => useApproval(CAMPAIGN)).result.current(amount);
 /** What the wallet is asked to approve for a payment of this size. */
 async function approved(amount: bigint) {
-  for (const step of steps(amount)) await step.send();
+  for (const step of steps(amount)) await step.send(vi.fn());
   return approve.mock.calls;
 }
 

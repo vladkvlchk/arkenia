@@ -56,6 +56,15 @@ export interface Cohort {
   yourClaimable?: number;
 }
 
+/** A cohort as the network itself tells of it. */
+export interface LiveCohort extends Cohort {
+  /**
+   * What a share has been paid so far, as the contract counts it: in USDC, times 10^27. It only grows. An order for
+   * the cohort is signed for this number, and the contract refuses the order once the number has changed.
+   */
+  accRay: bigint;
+}
+
 /**
  * `close`: the creator closed the pool (no amount). `buy` and `sell`: shares changed hands on the premarket. Those
  * two are only told about an account, never about a campaign.

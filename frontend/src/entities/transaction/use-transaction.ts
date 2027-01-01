@@ -25,8 +25,11 @@ export interface Step {
   about?: string;
   /** What is true once it is done. Only the last of several steps says it. */
   result?: string;
-  /** Asks the wallet. No hash means that it was a signature, and there is nothing to wait for. */
-  send: () => Promise<Hash | void>;
+  /**
+   * Asks the wallet. No hash means that it was a signature, and there is nothing to wait for. If there is after all,
+   * `wait` says what it is, in place of "Confirm in your wallet".
+   */
+  send: (wait: (text: string) => void) => Promise<Hash | void>;
   /** Waits for the network, where a receipt alone does not tell whether it is done. */
   confirm?: (hash: Hash) => Promise<Hash>;
   /** Free, and it moves no money. */
@@ -39,6 +42,7 @@ export interface Step {
 export type Stage =
   | { name: "review" }
   | { name: "wallet"; step: Step }
+  | { name: "signed"; step: Step; text: string }
   | { name: "pending"; step: Step; txHash: Hash }
   | { name: "done"; result: string; txHash?: Hash }
   | { name: "failed"; step: Step; failure: Explanation };
@@ -92,7 +96,7 @@ export function useTransaction() {
   }
 
   // Whatever is under way is shown as it is. To ask again is how money moves twice.
-  const isUnderWay = stage.name === "wallet" || stage.name === "pending";
+  const isUnderWay = stage.name === "wallet" || stage.name === "signed" || stage.name === "pending";
 
   function open() {
     if (wallet.status === "disconnected") return wallet.connect();
@@ -113,7 +117,7 @@ export function useTransaction() {
   function close() {
     setOpen(false);
     seen.current = false;
-    if (stage.name === "pending" && news.current) toast(news.current);
+    if ((stage.name === "signed" || stage.name === "pending") && news.current) toast(news.current);
   }
 
   /** Back, with nothing done. An approval may have been for too little, so what the chain says of it counts again. */
@@ -127,13 +131,16 @@ export function useTransaction() {
 
   async function run(step: Step, isFromPage = false) {
     const about = { id, description: step.about };
+    function wait(stage: Stage) {
+      const notice: ToastOptions = { ...about, title: `${step.noun} pending`, intent: "pending" };
+      show(stage, notice);
+      if (!seen.current) toast(notice);
+    }
     show({ name: "wallet", step });
     try {
-      let txHash = (await step.send()) ?? undefined;
+      let txHash = (await step.send((text) => wait({ name: "signed", step, text }))) ?? undefined;
       if (txHash) {
-        const notice: ToastOptions = { ...about, title: `${step.noun} pending`, intent: "pending" };
-        show({ name: "pending", step, txHash }, notice);
-        if (!seen.current) toast(notice);
+        wait({ name: "pending", step, txHash });
         txHash = await (step.confirm?.(txHash) ?? confirmTransaction(client, txHash, wallet.address));
         // The chain knows at once; the next poll would take up to ten seconds to show it.
         void queryClient.invalidateQueries();

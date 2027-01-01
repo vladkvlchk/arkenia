@@ -36,6 +36,7 @@ export interface SignedOrderDto {
   usdcAmount: string;
   nonce: string;
   deadline: string;
+  accRay: string;
 }
 
 export interface ApiOrder {

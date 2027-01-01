@@ -153,7 +153,7 @@ function Account({ account, isOwn }: { account: `0x${string}`; isOwn: boolean })
                 title="No open orders"
                 description={
                   isOwn
-                    ? "An order that you place on a premarket waits here until it is filled, until it expires, or until you cancel it."
+                    ? "An order that you place on a premarket waits here until it is filled or cancelled, until it expires, or until the creator pays its round."
                     : "This account has nothing on offer on any premarket."
                 }
               />

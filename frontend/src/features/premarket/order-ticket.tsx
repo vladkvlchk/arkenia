@@ -2,20 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { formatUnits } from "viem";
 import { Button, Card, Notice, NumberInput, Summary, SummaryRow, TokenAmount } from "@/shared/ui";
 import { TransactionDialog, useApproval, useTransaction, type Step } from "@/entities/transaction";
-import type { Cohort } from "@/entities/campaign";
+import type { Cohort, LiveCohort } from "@/entities/campaign";
 import type { OrderSide } from "@/entities/market";
 import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { toAmountString } from "@/shared/lib/amount";
 import { fmtCount, fmtMoney, fmtPrice } from "@/shared/lib/format";
 import { TOKEN_SYMBOL } from "@/shared/config";
-import { api, type ApiOrder } from "@/lib/api/client";
+import type { ApiOrder } from "@/lib/api/client";
 import { usePremarket, type Order } from "@/lib/hooks/premarket";
 import { useCampaignActions, useNeedsSettling, useToken } from "@/lib/hooks/campaign";
 import { checkOrder } from "./check-order";
 import { ShareNotice } from "./share-notice";
+import { submitOrder } from "./submit-order";
 
 type Addr = `0x${string}`;
 
@@ -24,12 +26,15 @@ type Addr = `0x${string}`;
  * moment. The longer it waits, the more likely somebody fills it because they know something that its maker does not.
  */
 const ORDER_TTL_HOURS = 24;
+const ENDS = `in ${ORDER_TTL_HOURS} hours, or with the next payout to this round`;
+/** `accRay` is what a share was paid in USDC, times 10^27. */
+const RAY_DECIMALS = 27;
 
 export interface OrderTicketProps {
   campaign: Addr;
   side: OrderSide;
   /** The one that the order is for, out of all rounds of the campaign. */
-  round: Cohort;
+  round: LiveCohort;
   rounds: Cohort[];
   /** The live orders of the round, the viewer's own included. */
   orders: ApiOrder[];
@@ -49,7 +54,7 @@ export interface OrderTicketProps {
  */
 export function OrderTicket(props: OrderTicketProps) {
   const { campaign, side, rounds, orders, pick, onTake, children } = props;
-  const { index: round, yourShares, totalShares } = props.round;
+  const { index: round, yourShares, totalShares, accRay } = props.round;
   const wallet = useWallet();
   const queryClient = useQueryClient();
   const premarket = usePremarket(campaign);
@@ -62,13 +67,37 @@ export function OrderTicket(props: OrderTicketProps) {
   const [price, setPrice] = useState("");
   const [shares, setShares] = useState("");
   const sharesRef = useRef<HTMLInputElement>(null);
+  /** What a share had been paid when the price was set. The order is signed for that, because the price was meant for it. */
+  const [pricedAt, setPricedAt] = useState({ round, accRay });
+  // What was typed stays when another round is chosen, and is for that one from then on.
+  if (pricedAt.round !== round) setPricedAt({ round, accRay });
+
+  function changePrice(next: string) {
+    setPrice(next);
+    setPricedAt({ round, accRay });
+  }
 
   // A price chosen in the book replaces the typed one, and the size is what comes next.
   useEffect(() => {
     if (!pick) return;
-    setPrice(toAmountString(pick.price));
+    changePrice(toAmountString(pick.price));
     sharesRef.current?.focus();
   }, [pick]);
+
+  // A payout takes money out of what a share is worth. Nobody should sign the old price without having heard of it.
+  const paidSince = price === "" ? 0n : accRay - pricedAt.accRay;
+  const isOutdated = paidSince > 0n;
+  const justPaid = isOutdated && (
+    <div role="status">
+      <Notice tone="warning" title="The creator has just paid this round">
+        Each share got {fmtMoney(Number(formatUnits(paidSince, RAY_DECIMALS)))} {TOKEN_SYMBOL} since you set your price,
+        and is worth less by that now.
+        <Button variant="outline" className="mt-3 w-full" onClick={() => changePrice(price)}>
+          Keep {price} {TOKEN_SYMBOL}
+        </Button>
+      </Notice>
+    </div>
+  );
 
   const buying = side === "bid";
   const order = checkOrder(
@@ -78,7 +107,7 @@ export function OrderTicket(props: OrderTicketProps) {
   const { takeable } = order;
   const summary = `${fmtCount(order.shares, "share")} of round ${round} at ${fmtPrice(order.price)} ${TOKEN_SYMBOL}`;
 
-  async function place() {
+  async function place(wait: (text: string) => void) {
     const signed: Order = {
       maker: wallet.address as Addr,
       isSell: !buying,
@@ -87,24 +116,20 @@ export function OrderTicket(props: OrderTicketProps) {
       usdcAmount: order.usdcAmount,
       nonce: BigInt(Date.now()),
       deadline: BigInt(Math.floor(Date.now() / 1000) + ORDER_TTL_HOURS * 3_600),
+      accRay: pricedAt.accRay,
     };
     const signature = await premarket.signOrder(signed);
-    await api.submitOrder(
-      campaign,
-      {
-        maker: signed.maker,
-        isSell: signed.isSell,
-        cohortId: signed.cohortId.toString(),
-        shareAmount: signed.shareAmount.toString(),
-        usdcAmount: signed.usdcAmount.toString(),
-        nonce: signed.nonce.toString(),
-        deadline: signed.deadline.toString(),
-      },
-      signature
-    );
-    void queryClient.invalidateQueries({ queryKey: ["v3", "orderbook", campaign.toLowerCase()] });
-    // The next approval has to cover this bid, too.
-    void queryClient.invalidateQueries({ queryKey: ["v3", "account-orders", signed.maker.toLowerCase()] });
+    try {
+      await submitOrder(campaign, signed, signature, () =>
+        wait(
+          "Our server is some seconds behind the network, so it cannot take the order yet. Keep this page open, and the order goes into the book by itself."
+        )
+      );
+    } finally {
+      // There is one more order in the book, and the next approval has to cover it. Or the server has refused it for
+      // something that this page has not seen yet.
+      void queryClient.invalidateQueries();
+    }
   }
 
   const steps: Step[] = [
@@ -123,11 +148,11 @@ export function OrderTicket(props: OrderTicketProps) {
       label: "Sign order",
       noun: "Order",
       about: `${buying ? "Bid" : "Ask"} for ${summary}`,
-      result: `Your ${buying ? "bid" : "ask"} for ${summary} is in the order book. It expires in ${ORDER_TTL_HOURS} hours.`,
+      result: `Your ${buying ? "bid" : "ask"} for ${summary} is in the order book. It ends ${ENDS}.`,
       signature: true,
       send: place,
       onDone: () => {
-        setPrice("");
+        changePrice("");
         setShares("");
       },
     },
@@ -139,7 +164,7 @@ export function OrderTicket(props: OrderTicketProps) {
       <NumberInput
         label="Price per share"
         value={price}
-        onChange={setPrice}
+        onChange={changePrice}
         suffix={TOKEN_SYMBOL}
         error={order.priceError}
       />
@@ -165,6 +190,8 @@ export function OrderTicket(props: OrderTicketProps) {
         )}
       </div>
 
+      {justPaid}
+
       {takeable && (
         <div role="status">
           <Notice
@@ -181,7 +208,7 @@ export function OrderTicket(props: OrderTicketProps) {
       )}
 
       <div>
-        <Button size="lg" className="w-full" disabled={!order.valid} onClick={tx.open}>
+        <Button size="lg" className="w-full" disabled={!order.valid || isOutdated} onClick={tx.open}>
           Sign order
         </Button>
         <p className="mt-4 text-xs text-ink-subtle">
@@ -193,14 +220,13 @@ export function OrderTicket(props: OrderTicketProps) {
       <TransactionDialog
         tx={tx}
         title={buying ? "Buy shares" : "Sell shares"}
-        disabled={!order.valid || needsSettling === undefined}
+        disabled={!order.valid || isOutdated || needsSettling === undefined}
         steps={steps}
         notice={
           <>
-            <ShareNotice side={side} />
+            {justPaid || <ShareNotice side={side} />}
             <Notice title={steps.length + tx.done.length > 1 ? "The signature itself is free" : "Signature only, no gas"}>
-              Your {buying ? `${TOKEN_SYMBOL} stays` : "shares stay"} yours until the order fills. Expires in{" "}
-              {ORDER_TTL_HOURS} hours.
+              Your {buying ? `${TOKEN_SYMBOL} stays` : "shares stay"} yours until the order fills. It ends {ENDS}.
             </Notice>
           </>
         }

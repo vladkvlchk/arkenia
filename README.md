@@ -67,7 +67,7 @@ Things in here worth a closer look if you're reviewing the engineering:
 - USDC — [`0x8335…2913`](https://basescan.org/address/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913)
 
 **Base Sepolia**
-- Factory — [`0xFFAC…33E3`](https://sepolia.basescan.org/address/0xFFAC03C3e5278a43D5d34350A1de00F9Ed2533E3)
+- Factory — [`0x18F6…7Ca2`](https://sepolia.basescan.org/address/0x18F610931Ba07A74de6329a7A07883EB81907Ca2)
 - TestUSDC (faucet) — [`0xe112…E79C`](https://sepolia.basescan.org/address/0xe1124725E81B3af7A06Ca823af5eF3958DaBE79C)
 
 ---
@@ -76,7 +76,7 @@ Things in here worth a closer look if you're reviewing the engineering:
 
 The explorer, the campaign and the portfolio are the live Base Sepolia contour with a wallet
 connected: real campaigns, real on-chain figures. The premarket is a local chain with sample
-orders, because real ones expire after a day.
+orders, because real ones expire after a day, or with the next payout.
 
 | Explorer | Campaign detail |
 |---|---|

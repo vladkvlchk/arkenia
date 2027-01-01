@@ -165,6 +165,7 @@ describe("premarket event projection", () => {
         usdcAmount: 120n * USDC,
         nonce: 5n,
         deadline: 9999999999n,
+        accRay: 0n,
         signature: "0xff",
         status: "open",
         filledShares: 0n,

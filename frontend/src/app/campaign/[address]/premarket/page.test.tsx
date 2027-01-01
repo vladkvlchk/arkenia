@@ -4,7 +4,7 @@ import { maxUint256 } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/shared/ui";
 import { TOKEN_SYMBOL } from "@/shared/config";
-import type { Cohort } from "@/entities/campaign";
+import type { LiveCohort } from "@/entities/campaign";
 import { CAMPAIGN, ME, order, round } from "@/features/premarket/test-helpers";
 import PremarketPage from "./page";
 
@@ -48,7 +48,7 @@ vi.mock("wagmi", async (original) => ({
 const refetch = vi.fn();
 const answer = { data: { orders: [order()], book: { bids: [], asks: [] }, trades: [] }, isLoading: false, refetch };
 const silence = { data: undefined, isLoading: false, isError: true, refetch };
-const has = (...cohorts: Cohort[]) => {
+const has = (...cohorts: LiveCohort[]) => {
   count = cohorts.length;
   useCohortsView.mockReturnValue({ cohorts, accrued: 0, isError: false, refetch });
 };

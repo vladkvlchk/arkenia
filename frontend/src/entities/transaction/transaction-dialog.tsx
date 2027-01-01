@@ -86,6 +86,8 @@ export function TransactionDialog({ tx, title, steps, disabled, back, notice, ch
               </Button>
             </DialogClose>
           </Outcome>
+        ) : stage.name === "signed" ? (
+          <Outcome icon={Spinner} title={`${stage.step.noun} signed`} text={stage.text} />
         ) : stage.name === "pending" ? (
           <Outcome
             icon={Spinner}
@@ -187,7 +189,7 @@ interface OutcomeProps {
   text: string;
   /** Something is being waited for. */
   dots?: boolean;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 function Outcome({ icon: Icon, iconClass, title, text, dots, children }: OutcomeProps) {
@@ -197,7 +199,7 @@ function Outcome({ icon: Icon, iconClass, title, text, dots, children }: Outcome
       <DialogTitle className="mt-[21px]">{title}</DialogTitle>
       {dots && <Dots className="mt-5" />}
       <p className="mb-[25px] mt-5 max-w-[340px] text-pretty text-sm leading-[19px] text-ink-subtle">{text}</p>
-      <Buttons className="w-full">{children}</Buttons>
+      {children && <Buttons className="w-full">{children}</Buttons>}
     </div>
   );
 }

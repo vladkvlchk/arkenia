@@ -4,8 +4,9 @@
  */
 
 import { DomainError } from "../domain/errors.js";
-import { assertCanonicalSignature, assertSubmittable, isLive, remainingShares } from "../domain/order-rules.js";
+import { assertSubmittable, isLive, remainingShares } from "../domain/order-rules.js";
 import type { Address, Hex, OrderIntent, StoredOrder, TradeEntry } from "../domain/types.js";
+import { chainAnswer } from "./chain-answer.js";
 import type { CampaignQueryStore, OrderSignatureVerifier, OrderStore } from "./ports.js";
 
 export interface SubmitOrderInput {
@@ -25,12 +26,10 @@ export class SubmitOrder {
     const campaign = await this.campaigns.getCampaign(input.campaign);
     if (!campaign) throw new DomainError("unknown_campaign", `campaign ${input.campaign} is not indexed`);
 
-    assertCanonicalSignature(input.signature);
-
     const orderHash = this.verifier.hashOrder(input.campaign, input.order);
-    const signatureOk = await this.verifier.verifyOrder(input.campaign, input.order, input.signature);
+    const signatureOk = await chainAnswer(this.verifier.verifyOrder(input.campaign, input.order, input.signature));
     if (!signatureOk) {
-      throw new DomainError("invalid_signature", "signature does not recover to the maker");
+      throw new DomainError("invalid_signature", "this is not the maker's signature of this order");
     }
 
     const [minValidNonce, openNonces, duplicate, cohorts] = await Promise.all([
@@ -43,6 +42,7 @@ export class SubmitOrder {
     assertSubmittable(input.order, orderHash, {
       currentCohort: campaign.currentCohort,
       cohortShares: cohort?.totalShares ?? null,
+      accRay: campaign.globalAccRay + (cohort?.accRay ?? 0n),
       minValidNonce,
       existingOrderHashes: duplicate ? new Set([orderHash.toLowerCase()]) : new Set(),
       openNoncesForMaker: new Set(openNonces),

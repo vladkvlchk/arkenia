@@ -103,7 +103,7 @@ describe("campaign details", () => {
 
     app = buildServer({
       queries: new Queries(campaigns, metadata, orders, CHAIN_ID),
-      submitOrder: new SubmitOrder(campaigns, orders, new ViemOrderSignatureVerifier(CHAIN_ID)),
+      submitOrder: new SubmitOrder(campaigns, orders, new ViemOrderSignatureVerifier(CHAIN_ID, { call: () => answer({}) } as never)),
       getOrderBook: new GetOrderBook(campaigns, orders),
       getAccountOrders: new GetAccountOrders(orders),
       putMetadata: new PutMetadata(
