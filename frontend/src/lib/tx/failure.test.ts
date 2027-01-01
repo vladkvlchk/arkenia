@@ -17,7 +17,7 @@ import { campaignV4Abi } from "../abi/campaignV4";
 import { testUsdcAbi } from "../abi/testUsdc";
 import { ApiError } from "../api/client";
 import { TransactionStopped, TransactionUnconfirmed } from "./confirm";
-import { failureToast } from "./failure";
+import { explainHarmless, failureToast } from "./failure";
 
 const TX = "0xaaa";
 
@@ -169,6 +169,36 @@ describe("failureToast on what the server says", () => {
     const toast = failureToast("Order", new ApiError("nonce_invalidated", "nonce below maker's minValidNonce (7)", 409));
     expect(toast.description).toBe("Our server did not accept it.");
     expect(toast.details).toContain("minValidNonce (7)");
+  });
+});
+
+describe("what can be done twice without harm", () => {
+  it.each([
+    ["nothing", new ApiError("network_error", "The server could not be reached", 0)],
+    ["that it is broken", new ApiError("http_502", "Bad Gateway", 502)],
+  ])("has simply failed when the server says %s", (_, error) => {
+    expect(failureToast("Like", error, true)).toEqual({
+      title: "Like failed",
+      description: "Our server did not answer. Try again in a minute.",
+      intent: "danger",
+    });
+  });
+
+  it("is told like anything else otherwise", () => {
+    expect(failureToast("Sign-in", new UserRejectedRequestError(new Error("no")), true).title).toBe("Sign-in cancelled");
+    expect(explainHarmless(new ApiError("unknown_comment", "", 404)).text).toBe("This comment is not there any more.");
+  });
+
+  it.each([
+    ["too_many_comments", "at most 5 comments a minute and 50 a day", "At most 5 comments a minute and 50 a day."],
+    ["too_many_updates", "a campaign can have at most 10 updates a day", "A campaign can have at most 10 updates a day."],
+    ["too_many_requests", "slow down", "That was too many at once. Wait a minute and try again."],
+  ])("says which of its limits the server means with %s", (code, message, text) => {
+    expect(explainHarmless(new ApiError(code, message, 429)).text).toBe(text);
+  });
+
+  it("says that the wallet has signed as somebody else", () => {
+    expect(explainHarmless(new ApiError("not_creator", "", 403)).text).toMatch(/not from the wallet that created this campaign/);
   });
 });
 

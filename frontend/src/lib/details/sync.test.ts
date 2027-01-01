@@ -77,6 +77,13 @@ describe("the sync", () => {
       expect(types()).toEqual(["saved", "done"]);
     });
 
+    it("sends the links that were signed", async () => {
+      const links = { x: "https://x.com/aurora" };
+      given({ links });
+      await settle();
+      expect(saveDetails.mock.calls[0][1].links).toEqual(links);
+    });
+
     it.each(["keep", "none"] as const)("uploads nothing when the cover is to be: %s", async (kind) => {
       given({ cover: { kind } });
       await settle();

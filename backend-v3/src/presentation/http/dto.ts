@@ -16,13 +16,16 @@
  */
 
 import { formatUnits } from "viem";
+import type { CommentView, ThreadView } from "../../application/comments.js";
 import type {
   AccountCampaignPosition,
   CampaignView,
   CohortView,
+  HoldersView,
   ListedCampaign,
 } from "../../application/queries.js";
 import type { DetailsChange } from "../../domain/details-log.js";
+import type { Update } from "../../domain/updates.js";
 import type {
   AccountActivityEntry,
   CampaignMetadata,
@@ -32,6 +35,10 @@ import type {
 } from "../../domain/types.js";
 import { orderPrice } from "../../application/orders.js";
 import { remainingShares } from "../../domain/order-rules.js";
+import { claimableOf } from "../../domain/projection.js";
+
+/** Parts of a whole are given with so many steps between 0 and 1. */
+const PART_STEPS = 1_000_000n;
 
 export function makeDto(tokenDecimals: number) {
   const n = (x: bigint) => Number(formatUnits(x, tokenDecimals));
@@ -79,7 +86,7 @@ export function makeDto(tokenDecimals: number) {
     actor: a.actor,
     amount: n(a.amount),
     ...(a.cohortId !== undefined ? { cohortIndex: a.cohortId } : {}),
-    txHash: a.txHash,
+    ...("txHash" in a ? { txHash: a.txHash } : {}),
     at: a.at.toISOString(),
     campaignAddress: a.campaign,
   });
@@ -132,13 +139,27 @@ export function makeDto(tokenDecimals: number) {
     campaignAddress: p.campaign.address,
     campaignName: p.metadata.name,
     status: p.campaign.currentCohort === 0 ? ("open" as const) : ("returning" as const),
-    refundable: n(p.refundable),
-    accrued: n(p.accrued),
-    totalClaimable: n(p.totalClaimable),
-    cohorts: p.cohorts.map((c) => ({
+    refundable: n(p.holding.refundable),
+    accrued: n(p.holding.accrued),
+    totalClaimable: n(claimableOf(p.holding)),
+    cohorts: p.holding.cohorts.map((c) => ({
       index: c.cohortId,
       shares: n(c.shares),
       claimable: n(c.claimable),
+    })),
+  });
+
+  const holders = (v: HoldersView) => ({
+    total: v.total,
+    inPool: v.inPool,
+    holders: v.holders.map((h) => ({
+      account: h.account,
+      refundable: n(h.refundable),
+      shares: n(h.shares),
+      claimable: n(h.claimable),
+      claimed: n(h.claimed),
+      /** Of all the money that is in the campaign: from 0 to 1. */
+      part: Number(((h.refundable + h.shares) * PART_STEPS) / v.stake) / Number(PART_STEPS),
     })),
   });
 
@@ -146,6 +167,8 @@ export function makeDto(tokenDecimals: number) {
     campaignAddress: m.campaign,
     name: m.name,
     description: m.description,
+    // Always there, also without any: it tells a client that this server knows links.
+    links: m.links,
     ...(m.coverUrl ? { coverUrl: m.coverUrl } : {}),
     updatedAt: m.updatedAt.toISOString(),
     // An update has to be signed with a later time than this one.
@@ -165,6 +188,36 @@ export function makeDto(tokenDecimals: number) {
     ...(c.proof ? { proof: c.proof } : {}),
   });
 
+  const comment = ({ comment: c, byHolder, byCreator, liked, replyToAuthor }: CommentView) => ({
+    id: String(c.id),
+    createdAt: c.createdAt.toISOString(),
+    // Of a comment that was taken away, neither its words nor its author are given out.
+    ...(c.removedAs
+      ? { removedBy: c.removedAs }
+      : {
+          author: c.author,
+          byHolder,
+          byCreator,
+          body: c.body,
+          likes: c.likes,
+          liked,
+          ...(replyToAuthor ? { replyTo: { id: String(c.replyToId), author: replyToAuthor } } : {}),
+        }),
+  });
+
+  const thread = (t: ThreadView) => ({
+    ...comment(t),
+    replyCount: t.replyCount,
+    replies: t.replies.map(comment),
+  });
+
+  const update = ({ id, createdAt, body, proof }: Update) => ({
+    id: String(id),
+    createdAt: createdAt.toISOString(),
+    body,
+    proof,
+  });
+
   return {
     amount: n,
     campaign,
@@ -175,8 +228,12 @@ export function makeDto(tokenDecimals: number) {
     trade,
     bookLevel,
     position,
+    holders,
     metadata,
     detailsChange,
+    comment,
+    thread,
+    update,
   };
 }
 

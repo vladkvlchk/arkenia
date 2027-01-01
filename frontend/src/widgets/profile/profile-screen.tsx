@@ -171,7 +171,7 @@ function Account({ account, isOwn }: { account: `0x${string}`; isOwn: boolean })
             empty={
               <EmptyState
                 title="No history yet"
-                description="Deposits, refunds, claims and trades show here, each with a link to its transaction."
+                description="Deposits, refunds, claims, orders and trades show here."
               />
             }
           >

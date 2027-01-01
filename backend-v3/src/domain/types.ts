@@ -4,6 +4,8 @@
  * Conversion to display numbers happens only at the presentation edge.
  */
 
+import type { Links } from "./links.js";
+
 export type Address = `0x${string}`;
 export type Hex = `0x${string}`;
 
@@ -134,8 +136,14 @@ export interface ActivityEntry<Type = ActivityType> {
   at: Date;
 }
 
-/** What an account did: the above, and the shares that it bought and sold on the premarket, by what was paid. */
-export type AccountActivityEntry = ActivityEntry<ActivityType | "buy" | "sell">;
+/**
+ * What an account did: the above, and on the premarket the shares that it bought and sold, by what was
+ * paid, and the orders that it listed, by what it asks or offers for all the shares. An order is
+ * signed, not sent, so it has no transaction.
+ */
+export type AccountActivityEntry =
+  | ActivityEntry<ActivityType | "buy" | "sell">
+  | Omit<ActivityEntry<"order">, "txHash">;
 
 /** A signed premarket order as submitted to the order store (intent only — never funds). */
 export interface OrderIntent {
@@ -178,10 +186,11 @@ export interface TradeEntry {
   at: Date;
 }
 
-/** Name, description and cover: what a campaign says about itself. The contract keeps none of it on-chain. */
+/** What a campaign says about itself. The contract keeps none of it on-chain. */
 export interface Details {
   name: string;
   description: string;
+  links: Links;
   coverUrl?: string;
 }
 

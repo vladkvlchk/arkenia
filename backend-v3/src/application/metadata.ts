@@ -1,7 +1,7 @@
 /**
- * Campaign details (name, description, cover) are the only content that lives off-chain by
- * design: the contract stores none of it. Only the campaign's creator may write them, so every write
- * carries the creator's signature over exactly what will be published.
+ * Campaign details (name, description, links, cover) live off-chain by design: the contract stores
+ * none of them. Only the campaign's creator may write them, so every write carries the creator's
+ * signature over exactly what will be published.
  *
  * Text and cover travel separately. The signature names the cover by its hash, the text is stored
  * at once, and the image may arrive at any time after that: bytes that match the signed hash need
@@ -13,8 +13,10 @@ import { createHash } from "node:crypto";
 import { parseCoverChoice, sniffCoverType, type CoverChoice } from "../domain/cover.js";
 import { changedFields, detailsChanges, type DetailsChange } from "../domain/details-log.js";
 import { DomainError } from "../domain/errors.js";
+import { isLink, LINK_KINDS, type Links } from "../domain/links.js";
 import type { Address, CampaignMetadata, Hex, StoredMetadata } from "../domain/types.js";
 import { chainAnswer } from "./chain-answer.js";
+import { readIssuedAt } from "./issued-at.js";
 import type {
   CampaignQueryStore,
   CampaignRegistry,
@@ -26,19 +28,6 @@ import type {
 
 export const NAME_MAX = 80;
 export const DESCRIPTION_MAX = 500;
-
-/**
- * How old a signature may be. This only limits how long an unused signature stays valid; it is the
- * watermark (`issuedAt` of the stored version) that stops an old message from replacing a newer
- * one. A day lets the creator's browser keep trying through an outage without asking again.
- */
-export const AUTH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-/**
- * How far ahead of ours the signer's clock may be. Kept short: a version stamped in the future
- * would block every later update until that moment.
- */
-export const AUTH_MAX_AHEAD_MS = 10 * 60 * 1000;
 
 /**
  * How many versions of its details a campaign may have within a day. Every version stays in the log
@@ -60,13 +49,19 @@ interface SignedDetails {
  * another network or campaign. `cover` is the hash of the image, `keep` or `none`, so the creator
  * approves the picture as well as the words. It has its own first line, so a signature over this
  * text can never pass as one over the older text below, or the other way round.
+ *
+ * Clients that predate links sign the text without them. That is not the same as no links: what is
+ * stored stays. The lines stand before the description because it is the only part that may have
+ * lines of its own: behind it, a description could pass for links.
  */
-export function detailsMessage(input: SignedDetails & { cover: string }): string {
+export function detailsMessage(input: SignedDetails & { cover: string; links?: Links }): string {
+  const { links } = input;
   return [
     "Arkenia campaign details",
     `chainId: ${input.chainId}`,
     `campaign: ${input.campaign.toLowerCase()}`,
     `name: ${input.name}`,
+    ...(links ? LINK_KINDS.map((kind) => `${kind}: ${links[kind] ?? "none"}`) : []),
     `description: ${input.description}`,
     `cover: ${input.cover}`,
     `issuedAt: ${input.issuedAt}`,
@@ -116,6 +111,8 @@ export interface PutMetadataInput {
   description: string;
   issuedAt: string;
   signature: Hex;
+  /** All of them: one that is not here is removed. Missing from clients that predate them. */
+  links?: Links;
   /** The signed `cover` line. Missing from clients that predate it. */
   cover?: string;
   /** The image inside the same request: how those older clients send it. */
@@ -135,6 +132,7 @@ export class PutMetadata {
 
   async execute(input: PutMetadataInput): Promise<StoredMetadata> {
     const { name, description } = readText(input);
+    checkLinks(input.links);
     const choice = readCoverChoice(input.cover);
     const issuedAt = readIssuedAt(input.issuedAt);
 
@@ -154,6 +152,7 @@ export class PutMetadata {
         stored.issuedAt.getTime() === issuedAt.getTime() &&
         stored.name === name &&
         stored.description === description &&
+        LINK_KINDS.every((kind) => !input.links || stored.links[kind] === input.links[kind]) &&
         coverApplied(stored, choice);
       // The answer to the first attempt was lost on its way back. Nothing is left to do.
       if (same) return stored;
@@ -169,6 +168,7 @@ export class PutMetadata {
       campaign: input.campaign,
       name,
       description,
+      links: input.links ?? stored?.links ?? {},
       ...(await this.nextCover(stored, choice, input)),
       updatedAt: new Date(),
       issuedAt,
@@ -303,7 +303,7 @@ export function visibleDetails(
 ): CampaignMetadata {
   if (stored && (!creator || isSignedBy(stored, creator))) return stored;
   const short = `${campaign.slice(0, 6)}…${campaign.slice(-4)}`;
-  return { campaign, name: `Campaign ${short}`, description: "", updatedAt: new Date(0) };
+  return { campaign, name: `Campaign ${short}`, description: "", links: {}, updatedAt: new Date(0) };
 }
 
 // ─────────────────────────── helpers ───────────────────────────
@@ -356,19 +356,18 @@ function readText(input: { name: string; description: string }): { name: string;
   return { name, description };
 }
 
+function checkLinks(links: Links = {}): void {
+  for (const kind of LINK_KINDS) {
+    const link = links[kind];
+    if (link !== undefined && !isLink(kind, link)) {
+      throw new DomainError("invalid_metadata", `the ${kind} link is not an address of that kind`);
+    }
+  }
+}
+
 function readCoverChoice(line: string | undefined): CoverChoice {
   if (line === undefined) return { kind: "keep" };
   const choice = parseCoverChoice(line);
   if (!choice) throw new DomainError("invalid_metadata", "cover must be keep, none or sha256:<64 hex digits>");
   return choice;
-}
-
-function readIssuedAt(value: string): Date {
-  const issuedAt = new Date(value);
-  const age = Date.now() - issuedAt.getTime();
-  if (Number.isNaN(age)) throw new DomainError("stale_auth", "issuedAt must be an ISO-8601 time");
-  if (age > AUTH_MAX_AGE_MS || age < -AUTH_MAX_AHEAD_MS) {
-    throw new DomainError("stale_auth", "the signature is too old, or stamped in the future: sign again");
-  }
-  return issuedAt;
 }

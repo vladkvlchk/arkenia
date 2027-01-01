@@ -11,6 +11,7 @@ import {
   ExecutionRevertedError,
   getAddress,
   hashTypedData,
+  isErc6492Signature,
   parseAbi,
   recoverAddress,
   recoverMessageAddress,
@@ -117,11 +118,12 @@ export class ViemPersonalSignVerifier implements PersonalSignVerifier {
     } catch {
       // Not an ordinary 65-byte signature. A contract wallet may still accept it.
     }
-    // Only an account with code can accept a signature in its own way. Asking for the code first
-    // also matters for the result: verifyMessage answers "invalid" when the RPC fails, while
-    // getCode throws, and an outage must not read as a wrong signature.
+    // Only an account with code can accept a signature in its own way, or one that brings along the
+    // code it is going to have (ERC-6492): such a wallet exists before its first transaction. Asking
+    // for the code first also matters for the result: verifyMessage answers "invalid" when the RPC
+    // fails, while getCode throws, and an outage must not read as a wrong signature.
     const code = await this.client.getCode({ address: account });
-    if (!code || code === "0x") return false;
+    if ((!code || code === "0x") && !isErc6492Signature(signature)) return false;
     return this.client.verifyMessage({ address: account, message, signature });
   }
 }

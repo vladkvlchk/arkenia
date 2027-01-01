@@ -9,6 +9,7 @@ const putBody = z.object({
   description: z.string().default(""),
   issuedAt: z.string(),
   signature: z.string().regex(/^0x[0-9a-fA-F]+$/),
+  links: z.object({ website: z.string(), x: z.string(), discord: z.string() }).partial().strict().optional(),
   cover: z.string().optional(),
 });
 
@@ -42,7 +43,7 @@ export function registerMetadataRoutes(app: FastifyInstance, deps: HttpDeps, dto
   );
 
   /**
-   * Creator-signed name and description.
+   * Creator-signed name, description and links.
    * - application/json: the fields, with `cover` naming the image by its hash;
    * - multipart/form-data: the same fields and the image itself, for clients that predate the
    *   `cover` field. Remove once no deployed frontend uses it.
@@ -77,6 +78,7 @@ export function registerMetadataRoutes(app: FastifyInstance, deps: HttpDeps, dto
         description: fields.description,
         issuedAt: fields.issuedAt,
         signature: fields.signature.toLowerCase() as Hex,
+        ...(fields.links ? { links: fields.links } : {}),
         ...(fields.cover !== undefined ? { cover: fields.cover } : {}),
         ...(inlineCover ? { inlineCover } : {}),
       });

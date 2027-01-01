@@ -85,6 +85,7 @@ export function startSync({ store, server, findCampaign }: Deps, onEvent: (event
           .saveDetails(record.campaign!, {
             name: record.name,
             description: record.description,
+            links: record.links,
             cover: coverLine(record),
             issuedAt: record.issuedAt!,
             signature: record.signature!,

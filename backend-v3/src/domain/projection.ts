@@ -212,69 +212,59 @@ export function applyFundsReturnedToAll(
   };
 }
 
-// ─────────────────────────── read-time views ───────────────────────────
+// ─────────────────────────── read-time view ───────────────────────────
 
-/** Replay of the `refundableOf(user)` view (includes the poolTotal clamp). */
-export function refundableOf(
-  position: PositionState,
-  cohortsAfterCheckpoint: CohortRef[],
-  currentCohort: number,
-  poolTotal: bigint
-): bigint {
-  let bal = position.poolBalance;
-  if (bal === 0n) return 0n;
-  for (const c of cohortsAfterCheckpoint) {
-    if (c.cohortId <= position.settledUpTo || c.cohortId > currentCohort) continue;
-    bal -= (bal * c.fractionRay) / RAY;
-    if (bal === 0n) break;
-  }
-  return bal > poolTotal ? poolTotal : bal;
+/** What an account has in a campaign. */
+export interface Holding {
+  /** What it can take back from the pool. */
+  refundable: bigint;
+  /** Realised, unclaimed reward that no longer belongs to any single cohort. */
+  accrued: bigint;
+  /** Only the cohorts in which it has something, oldest first. */
+  cohorts: { cohortId: number; shares: bigint; claimable: bigint }[];
 }
 
 /**
- * Replay of the `pendingRewardOf(user, [n])` per-cohort term (WITHOUT the user's
- * accrued bucket — report that once, not once per cohort).
+ * Replay of the views `refundableOf`, `cohortSharesOf` and `pendingRewardOf` for all the cohorts of a
+ * campaign in one pass. Like them, it adds what the account has not been settled for yet: every
+ * cohort after its checkpoint has taken a part of its pool balance and made shares of it.
+ *
+ * `cohorts` MUST be sorted ascending and be all the cohorts of the campaign.
  */
-export function pendingRewardOf(
-  position: PositionState,
-  materialised: ShareState | undefined,
-  cohortsUpToN: CohortRef[],
-  cohort: { cohortId: number; accRay: bigint; globalAccAtBirthRay: bigint },
-  globalAccRay: bigint
-): bigint {
-  const shares = cohortSharesOf(
-    position,
-    materialised?.shares ?? 0n,
-    cohortsUpToN,
-    cohort.cohortId
-  );
-  if (shares === 0n) return 0n;
-  const accrued = (shares * (cohort.accRay + globalAccRay)) / RAY;
-  const debt =
-    cohort.cohortId <= position.settledUpTo
-      ? (materialised?.rewardDebt ?? 0n)
-      : (shares * cohort.globalAccAtBirthRay) / RAY;
-  return accrued > debt ? accrued - debt : 0n;
+export function holdingOf(
+  campaign: Pick<CampaignState, "poolTotal" | "globalAccRay">,
+  cohorts: Pick<CohortState, "cohortId" | "fractionRay" | "accRay" | "globalAccAtBirthRay">[],
+  position: Pick<PositionState, "poolBalance" | "settledUpTo" | "accruedReward">,
+  shares: Pick<ShareState, "cohortId" | "shares" | "rewardDebt">[]
+): Holding {
+  const materialised = new Map(shares.map((s) => [s.cohortId, s]));
+  const held: Holding["cohorts"] = [];
+  let bal = position.poolBalance;
+
+  for (const c of cohorts) {
+    const own = materialised.get(c.cohortId);
+    const settled = c.cohortId <= position.settledUpTo;
+    const conv = settled ? 0n : (bal * c.fractionRay) / RAY;
+    bal -= conv;
+
+    const total = (own?.shares ?? 0n) + conv;
+    if (total === 0n) continue;
+    const earned = (total * (c.accRay + campaign.globalAccRay)) / RAY;
+    const debt = settled ? (own?.rewardDebt ?? 0n) : (total * c.globalAccAtBirthRay) / RAY;
+    held.push({ cohortId: c.cohortId, shares: total, claimable: earned > debt ? earned - debt : 0n });
+  }
+
+  return {
+    // The contract never reports more than the pool can back.
+    refundable: bal > campaign.poolTotal ? campaign.poolTotal : bal,
+    accrued: position.accruedReward,
+    cohorts: held,
+  };
 }
 
-/** Replay of `cohortSharesOf(user, n)`: materialised + not-yet-settled conversion. */
-export function cohortSharesOf(
-  position: PositionState,
-  materialised: bigint,
-  cohortsUpToN: CohortRef[],
-  n: number
-): bigint {
-  if (n <= position.settledUpTo) return materialised;
-  let bal = position.poolBalance;
-  let target = 0n;
-  for (const c of cohortsUpToN) {
-    if (c.cohortId <= position.settledUpTo || c.cohortId > n) continue;
-    const conv = (bal * c.fractionRay) / RAY;
-    if (c.cohortId === n) {
-      target = conv;
-      break;
-    }
-    bal -= conv;
-  }
-  return materialised + target;
-}
+export const claimableOf = (holding: Holding): bigint =>
+  holding.cohorts.reduce((sum, c) => sum + c.claimable, holding.accrued);
+
+/** The money of the account that is in the campaign: in the pool, and at work as shares. */
+export const stakeOf = (holding: Holding): bigint =>
+  holding.cohorts.reduce((sum, c) => sum + c.shares, holding.refundable);

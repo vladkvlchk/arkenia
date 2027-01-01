@@ -34,7 +34,7 @@ interface HistoryTableProps {
   atLeast: boolean;
 }
 
-/** Everything an account has done, in all campaigns, newest first. Each row leads to its transaction. */
+/** Everything an account has done, in all campaigns, newest first. Each row leads to where it can be seen. */
 export function HistoryTable({ items, campaignOf, atLeast }: HistoryTableProps) {
   const [sorting, setSorting] = useState<Sorting<"at" | "type" | "campaign" | "amount">>({ by: "at", descending: true });
   const rows = items.map((item) => ({
@@ -65,7 +65,7 @@ export function HistoryTable({ items, campaignOf, atLeast }: HistoryTableProps) 
             <SortTh column="amount" {...sort}>
               Amount
             </SortTh>
-            <Th aria-label="Transaction" />
+            <Th aria-label="Link" />
           </Tr>
         </THead>
         <TBody>
@@ -85,7 +85,11 @@ export function HistoryTable({ items, campaignOf, atLeast }: HistoryTableProps) 
                 <CampaignLink row={row} className="inline-block max-w-[180px] align-bottom lg:max-w-[414px]" />
               </Td>
               <Td>{row.amount === 0 ? <span className="text-ink-faint">—</span> : <TokenAmount value={row.amount} />}</Td>
-              <TdLink href={explorerTxUrl(row.txHash)} label="View transaction" />
+              {row.txHash ? (
+                <TdLink href={explorerTxUrl(row.txHash)} label="View transaction" />
+              ) : (
+                <TdLink href={`/campaign/${row.campaignAddress}/premarket`} label={`View the premarket of ${row.campaign}`} />
+              )}
             </Tr>
           ))}
         </TBody>

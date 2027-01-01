@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { API_V3_URL } from "@/shared/config";
-import { ApiError, api, buildDetailsMessage } from "./client";
+import { ApiError, api, buildDetailsMessage, buildUpdateMessage } from "./client";
 
 /**
  * The transport is mocked at `fetch` rather than at the module boundary: these
@@ -111,6 +111,103 @@ describe("request transport", () => {
   });
 });
 
+describe("comments", () => {
+  const TOKEN = "secret";
+  const bearer = { authorization: `Bearer ${TOKEN}` };
+  const read = async (what: () => Promise<unknown>) => {
+    const fetchMock = mockFetch({});
+    await what();
+    const { url, init } = lastRequest(fetchMock);
+    const { pathname, searchParams } = new URL(url, "http://here");
+    return { path: pathname.slice(new URL(API_V3_URL, "http://here").pathname.length), asks: Object.fromEntries(searchParams), init };
+  };
+
+  it("asks for a page of them, for the one who reads", async () => {
+    const { path, asks } = await read(() =>
+      api.comments(ADDRESS, { sort: "top", holdersOnly: true, account: ADDRESS, cursor: "7_12" })
+    );
+    expect(path).toBe(`/campaigns/${ADDRESS}/comments`);
+    expect(asks).toEqual({ limit: "10", sort: "top", holders: "only", account: ADDRESS, cursor: "7_12" });
+  });
+
+  it("does not say what there is nothing to say about", async () => {
+    const { asks } = await read(() => api.comments(ADDRESS, { sort: "newest", holdersOnly: false }));
+    expect(asks).toEqual({ limit: "10", sort: "newest" });
+  });
+
+  it("asks for the replies that come after one", async () => {
+    const { path, asks } = await read(() => api.replies("5", { holdersOnly: false, account: ADDRESS, after: "9" }));
+    expect(path).toBe("/comments/5/replies");
+    expect(asks).toEqual({ limit: "50", account: ADDRESS, after: "9" });
+  });
+
+  it.each<[string, () => Promise<unknown>, { method: string; path: string; body?: unknown }]>([
+    ["posts a comment", () => api.postComment(TOKEN, ADDRESS, "Hi"), { method: "POST", path: `/campaigns/${ADDRESS}/comments`, body: { body: "Hi" } }],
+    ["posts a reply", () => api.postComment(TOKEN, ADDRESS, "Hi", "5"), { method: "POST", path: `/campaigns/${ADDRESS}/comments`, body: { body: "Hi", replyTo: "5" } }],
+    ["removes one", () => api.removeComment(TOKEN, "5"), { method: "DELETE", path: "/comments/5" }],
+    ["likes one", () => api.likeComment(TOKEN, "5", true), { method: "PUT", path: "/comments/5/like" }],
+    ["takes a like back", () => api.likeComment(TOKEN, "5", false), { method: "DELETE", path: "/comments/5/like" }],
+    ["signs out", () => api.signOut(TOKEN), { method: "DELETE", path: "/session" }],
+  ])("%s with the token of the session", async (_, what, { method, path, body }) => {
+    const { path: asked, init } = await read(what);
+    expect(asked).toBe(path);
+    expect(init?.method).toBe(method);
+    expect(init?.headers).toMatchObject(bearer);
+    expect(init?.body && JSON.parse(init.body as string)).toEqual(body);
+  });
+
+  it("signs in without one", async () => {
+    const { path, init } = await read(() => api.signIn("the message", "0xsig"));
+    expect(path).toBe("/session");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).not.toHaveProperty("authorization");
+    expect(JSON.parse(init?.body as string)).toEqual({ message: "the message", signature: "0xsig" });
+  });
+});
+
+describe("updates", () => {
+  it("come page by page", async () => {
+    const fetchMock = mockFetch({ json: async () => ({ updates: [] }) });
+    await api.updates(ADDRESS);
+    expect(lastRequest(fetchMock).url).toBe(`${API_V3_URL}/campaigns/${ADDRESS}/updates`);
+    await api.updates(ADDRESS, "7");
+    expect(lastRequest(fetchMock).url).toBe(`${API_V3_URL}/campaigns/${ADDRESS}/updates?before=7`);
+  });
+
+  it("are posted with the signature of their own", async () => {
+    const update = { id: "1", createdAt: "t", body: "Hello" };
+    const fetchMock = mockFetch({ json: async () => ({ update }) });
+    const signed = { body: "Hello", issuedAt: "2026-12-24T09:00:00.000Z", signature: "0xsig" } as const;
+    expect(await api.postUpdate(ADDRESS, signed)).toEqual(update);
+    const { url, init } = lastRequest(fetchMock);
+    expect([init?.method, url]).toEqual(["POST", `${API_V3_URL}/campaigns/${ADDRESS}/updates`]);
+    expect(JSON.parse(init?.body as string)).toEqual(signed);
+  });
+
+  // The same literal is pinned in backend-v3's updates.test.ts. Any drift, and every update is refused.
+  it("are signed as the message that the backend re-derives", () => {
+    expect(
+      buildUpdateMessage({
+        chainId: 84532,
+        campaign: "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
+        issuedAt: "2026-12-24T09:00:00.000Z",
+        body: "Round 1 is at work.\n\nThe racks are in.",
+      })
+    ).toBe(
+      [
+        "Arkenia campaign update",
+        "chainId: 84532",
+        "campaign: 0xabcdef1234567890abcdef1234567890abcdef12",
+        "issuedAt: 2026-12-24T09:00:00.000Z",
+        "",
+        "Round 1 is at work.",
+        "",
+        "The racks are in.",
+      ].join("\n")
+    );
+  });
+});
+
 describe("time limits", () => {
   /** A server that takes the connection and then says nothing. */
   function silentFetch() {
@@ -193,7 +290,9 @@ describe("a server that cannot be reached", () => {
   // Offline, DNS, a refused connection, CORS: fetch reports all of them as a bare TypeError.
   it("is an ApiError too, so that callers need to know only one kind", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    await expect(api.listCampaigns()).rejects.toMatchObject({ name: "ApiError", code: "network_error", status: 0 });
+    await expect(api.listCampaigns()).rejects.toMatchObject({ name: "ApiError", code: "network_error", status: 0, isRead: true });
+    // What was sent may have arrived, and only its answer is lost.
+    await expect(api.postComment("token", ADDRESS, "Hello")).rejects.toMatchObject({ code: "network_error", isRead: false });
   });
 
   it("is recognised when the connection breaks in the middle of the answer", async () => {
@@ -280,6 +379,7 @@ describe("buildDetailsMessage", () => {
       campaign: "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
       name: "Aurora Compute",
       description: "Distributed GPU cycles.",
+      links: { website: "https://aurora.xyz/", discord: "https://discord.gg/aurora" },
       cover: "sha256:" + "ab".repeat(32),
       issuedAt: "2026-12-02T12:00:00.000Z",
     });
@@ -290,11 +390,20 @@ describe("buildDetailsMessage", () => {
         "chainId: 84532",
         "campaign: 0xabcdef1234567890abcdef1234567890abcdef12",
         "name: Aurora Compute",
+        "website: https://aurora.xyz/",
+        "x: none",
+        "discord: https://discord.gg/aurora",
         "description: Distributed GPU cycles.",
         "cover: sha256:abababababababababababababababababababababababababababababababab",
         "issuedAt: 2026-12-02T12:00:00.000Z",
       ].join("\n")
     );
+  });
+
+  // Three lines of "none" would remove what is stored: nobody was asked about links here.
+  it("says nothing of links that nobody was asked for", () => {
+    const message = buildDetailsMessage({ chainId: 1, campaign: "0xab", name: "n", description: "d", cover: "keep", issuedAt: "t" });
+    expect(message).toBe("Arkenia campaign details\nchainId: 1\ncampaign: 0xab\nname: n\ndescription: d\ncover: keep\nissuedAt: t");
   });
 
   // The address reaches this function in whatever casing the caller had — checksummed from viem,

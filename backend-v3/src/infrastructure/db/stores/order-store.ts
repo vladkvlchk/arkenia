@@ -99,6 +99,16 @@ export class DrizzleOrderStore implements OrderStore {
     return rows.map(({ order }) => rowToOrder(order));
   }
 
+  async listOrdersOf(maker: Address, limit: number): Promise<StoredOrder[]> {
+    const rows = await this.db
+      .select()
+      .from(t.orders)
+      .where(eq(t.orders.maker, maker))
+      .orderBy(desc(t.orders.createdAt))
+      .limit(limit);
+    return rows.map(rowToOrder);
+  }
+
   async listOpenNonces(campaign: Address, maker: Address): Promise<bigint[]> {
     const rows = await this.db
       .select({ nonce: t.orders.nonce })

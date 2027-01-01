@@ -5,7 +5,8 @@
  * call these degrade gracefully to on-chain reads.
  */
 import { API_V3_URL } from "@/shared/config";
-import type { Campaign, Cohort, ActivityItem } from "@/entities/campaign";
+import type { ActivityItem, Campaign, Cohort } from "@/entities/campaign";
+import { LINK_KINDS, type LinkKind, type Links } from "@/entities/campaign/links";
 
 type Addr = `0x${string}`;
 
@@ -25,6 +26,110 @@ export interface AccountPositions {
   positions: AccountPosition[];
   /** All the profit the account has ever taken out. A server that is not up to date does not say. */
   claimed?: number;
+}
+
+/** An account that has money in a campaign now. */
+export interface HolderDto {
+  account: Addr;
+  /** In the pool. */
+  refundable: number;
+  /** At work, in all rounds together. */
+  shares: number;
+  claimable: number;
+  claimed: number;
+  /** Of all the money in the campaign, from 0 to 1. */
+  part: number;
+}
+
+/** GET /campaigns/:address/holders */
+export interface HoldersDto {
+  /** The largest ones, the largest first. */
+  holders: HolderDto[];
+  total: number;
+  /** How many of all have money in the pool. The next round takes a part of it from each. */
+  inPool: number;
+}
+
+export interface CommentDto {
+  id: string;
+  createdAt: string;
+  author: Addr;
+  /** Has money in the campaign now. */
+  byHolder: boolean;
+  byCreator: boolean;
+  body: string;
+  likes: number;
+  /** By the account that asks. */
+  liked: boolean;
+  /** Of a reply: what it answers. */
+  replyTo?: { id: string; author: Addr };
+  removedBy?: undefined;
+}
+
+/** What is left of a comment that was taken away. */
+export interface RemovedCommentDto {
+  id: string;
+  createdAt: string;
+  removedBy: "author" | "creator" | "moderator";
+}
+
+/** A comment and the first of its replies, oldest first. */
+export type ThreadDto = (CommentDto | RemovedCommentDto) & {
+  replies: (CommentDto | RemovedCommentDto)[];
+  replyCount: number;
+};
+
+export type CommentSort = "newest" | "oldest" | "top";
+
+/** Which comments somebody reads, and who that is. */
+interface CommentReader {
+  holdersOnly: boolean;
+  account?: Addr;
+}
+
+/** GET /campaigns/:address/comments */
+export interface CommentsDto {
+  comments: ThreadDto[];
+  /** Comments and replies of the campaign, whatever was asked for. */
+  total: number;
+  /** The cursor of the next page, if there is one. */
+  next?: string;
+}
+
+/** GET /comments/:id/replies */
+export interface RepliesDto {
+  replies: (CommentDto | RemovedCommentDto)[];
+  next?: string;
+}
+
+/** What the creator has told the investors. Nobody can change it later. */
+export interface UpdateDto {
+  id: string;
+  createdAt: string;
+  body: string;
+}
+
+/** GET /campaigns/:address/updates */
+export interface UpdatesDto {
+  /** Newest first. */
+  updates: UpdateDto[];
+  /** What to ask for the page after this one with, if there is one. */
+  next?: string;
+}
+
+export interface SignedUpdate {
+  body: string;
+  issuedAt: string;
+  signature: Addr;
+}
+
+/** What a wallet gets for signing in. The token writes comments, and can do nothing else. */
+export interface SessionDto {
+  token: string;
+  account: Addr;
+  expiresAt: string;
+  /** Looks after the site: may take away any comment. */
+  moderator: boolean;
 }
 
 /** The signed order struct a taker feeds verbatim to CampaignV4.fillOrder. */
@@ -83,6 +188,8 @@ export interface CampaignMetadataDto {
   campaignAddress: Addr;
   name: string;
   description: string;
+  /** Empty for none. A server that does not know links does not say. */
+  links?: Links;
   coverUrl?: string;
   /** ISO-8601; epoch (1970) marks a derived fallback, not a stored record. */
   updatedAt: string;
@@ -92,11 +199,12 @@ export interface CampaignMetadataDto {
   coverPending?: boolean;
 }
 
-export type DetailsField = "name" | "description" | "cover";
+export type DetailsField = "name" | "description" | LinkKind | "cover";
 
 interface DetailsSnapshot {
   name: string;
   description: string;
+  links?: Links;
   coverUrl?: string;
 }
 
@@ -111,10 +219,12 @@ export interface DetailsChangeDto {
   after: DetailsSnapshot;
 }
 
-/** Name, description and the choice of cover, signed by the campaign's creator. */
+/** Name, description, links and the choice of cover, signed by the campaign's creator. */
 export interface SignedDetails {
   name: string;
   description: string;
+  /** All of them: one that is not here is removed. Without any of this, the stored ones stay. */
+  links?: Links;
   /** `sha256:<hex>` of the image, `keep` or `none`. */
   cover: string;
   issuedAt: string;
@@ -131,7 +241,9 @@ export class ApiError extends Error {
   constructor(
     public code: string,
     message: string,
-    public status: number
+    public status: number,
+    /** It was only a question, so nothing can have changed on the server, whatever became of it. */
+    public isRead = false
   ) {
     super(message);
     this.name = "ApiError";
@@ -152,10 +264,11 @@ async function request<T>(path: string, init: ReadInit = {}): Promise<T> {
   const { timeout = init.method ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS, ...rest } = init;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeout);
+  const failed = (code: string, message: string, status = 0) => new ApiError(code, message, status, !init.method);
   const unanswered = () =>
     abort.signal.aborted
-      ? new ApiError("timeout", "The server did not answer in time", 0)
-      : new ApiError("network_error", "The server could not be reached", 0);
+      ? failed("timeout", "The server did not answer in time")
+      : failed("network_error", "The server could not be reached");
 
   try {
     let res: Response;
@@ -184,10 +297,10 @@ async function request<T>(path: string, init: ReadInit = {}): Promise<T> {
 
     if (!res.ok) {
       const err = (body as { error?: { code?: string; message?: string } } | null)?.error ?? {};
-      throw new ApiError(err.code ?? `http_${res.status}`, err.message ?? res.statusText, res.status);
+      throw failed(err.code ?? `http_${res.status}`, err.message ?? res.statusText, res.status);
     }
     // A login page of a public network answers 200 with HTML.
-    if (body === null) throw new ApiError("bad_response", "The answer did not come from our server", res.status);
+    if (body === null) throw failed("bad_response", "The answer did not come from our server", res.status);
     return body as T;
   } finally {
     clearTimeout(timer);
@@ -201,16 +314,47 @@ async function request<T>(path: string, init: ReadInit = {}): Promise<T> {
 export function buildDetailsMessage(
   input: { chainId: number; campaign: Addr } & Omit<SignedDetails, "signature">
 ): string {
+  const { links } = input;
   return [
     "Arkenia campaign details",
     `chainId: ${input.chainId}`,
     `campaign: ${input.campaign.toLowerCase()}`,
     `name: ${input.name}`,
+    ...(links ? LINK_KINDS.map((kind) => `${kind}: ${links[kind] ?? "none"}`) : []),
     `description: ${input.description}`,
     `cover: ${input.cover}`,
     `issuedAt: ${input.issuedAt}`,
   ].join("\n");
 }
+
+/**
+ * The exact string the creator personal-signs to post an update. Must match backend-v3 `updateMessage()` byte for
+ * byte. The words come last, because they may have lines of their own.
+ */
+export function buildUpdateMessage(input: { chainId: number; campaign: Addr } & Omit<SignedUpdate, "signature">): string {
+  return [
+    "Arkenia campaign update",
+    `chainId: ${input.chainId}`,
+    `campaign: ${input.campaign.toLowerCase()}`,
+    `issuedAt: ${input.issuedAt}`,
+    "",
+    input.body,
+  ].join("\n");
+}
+
+/** "?a=1&b=2", of what is given. */
+function query(params: Record<string, string | number | undefined>): string {
+  const given = Object.entries(params).flatMap(([key, value]) => (value === undefined ? [] : [[key, `${value}`]]));
+  return given.length > 0 ? `?${new URLSearchParams(given)}` : "";
+}
+
+const readBy = ({ holdersOnly, account }: CommentReader) => ({ holders: holdersOnly ? "only" : undefined, account });
+
+const signedIn = (token: string) => ({ authorization: `Bearer ${token}` });
+
+const COMMENTS_LIMIT = 10;
+/** As many as the server gives at once: whoever wants more replies than the first ones wants them all. */
+const REPLIES_LIMIT = 50;
 
 export const api = {
   listCampaigns: () => request<{ campaigns: ApiCampaign[] }>(`/campaigns`).then((r) => r.campaigns),
@@ -222,13 +366,15 @@ export const api = {
     request<{ activity: ApiActivityItem[] }>(
       `/campaigns/${address}/activity?limit=${limit}`
     ).then((r) => r.activity),
+  campaignHolders: (address: Addr, limit: number) =>
+    request<HoldersDto>(`/campaigns/${address}/holders?limit=${limit}`),
   accountPositions: (address: Addr) => request<AccountPositions>(`/accounts/${address}/positions`),
   /** The live ones that it has placed, in all campaigns. */
   accountOrders: (address: Addr) =>
     request<{ orders: ApiOrder[] }>(`/accounts/${address}/orders`).then((r) => r.orders),
   accountActivity: (address: Addr, limit = 50) =>
     request<{ activity: ApiActivityItem[] }>(
-      `/accounts/${address}/activity?limit=${limit}`
+      `/accounts/${address}/activity?limit=${limit}&include=orders`
     ).then((r) => r.activity),
   orderBook: (address: Addr, cohort?: number) =>
     request<ApiOrderBook>(`/campaigns/${address}/orders${cohort ? `?cohort=${cohort}` : ""}`),
@@ -249,7 +395,7 @@ export const api = {
     request<{ metadata: CampaignMetadataDto; serverTime?: string }>(`/campaigns/${address}/metadata`, {
       timeout,
     }),
-  /** Publishes name and description. Safe to repeat: the same signed request is never an error. */
+  /** Publishes the words and the links. Safe to repeat: the same signed request is never an error. */
   saveDetails: (address: Addr, details: SignedDetails) =>
     request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/metadata`, {
       method: "PUT",
@@ -263,4 +409,35 @@ export const api = {
       headers: { "content-type": type },
       timeout: UPLOAD_TIMEOUT_MS,
     }).then((r) => r.metadata),
+  comments: (address: Addr, { sort, cursor, ...reader }: CommentReader & { sort: CommentSort; cursor?: string }) =>
+    request<CommentsDto>(
+      `/campaigns/${address}/comments${query({ limit: COMMENTS_LIMIT, sort, ...readBy(reader), cursor })}`
+    ),
+  /** All the replies to a comment, page by page. `after` is the last one of the page before. */
+  replies: (id: string, { after, ...reader }: CommentReader & { after?: string }) =>
+    request<RepliesDto>(`/comments/${id}/replies${query({ limit: REPLIES_LIMIT, ...readBy(reader), after })}`),
+  updates: (address: Addr, before?: string) => request<UpdatesDto>(`/campaigns/${address}/updates${query({ before })}`),
+  /** Safe to repeat for a day: the same words are the same update. */
+  postUpdate: (address: Addr, update: SignedUpdate) =>
+    request<{ update: UpdateDto }>(`/campaigns/${address}/updates`, {
+      method: "POST",
+      body: JSON.stringify(update),
+    }).then((r) => r.update),
+  signIn: (message: string, signature: Addr) =>
+    request<SessionDto>("/session", { method: "POST", body: JSON.stringify({ message, signature }) }),
+  signOut: (token: string) => request<unknown>("/session", { method: "DELETE", headers: signedIn(token) }),
+  /** Safe to repeat for a while: the same words in the same place are the same comment. */
+  postComment: (token: string, address: Addr, body: string, replyTo?: string) =>
+    request<{ comment: CommentDto }>(`/campaigns/${address}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ body, replyTo }),
+      headers: signedIn(token),
+    }).then((r) => r.comment),
+  removeComment: (token: string, id: string) =>
+    request<{ removedBy: string }>(`/comments/${id}`, { method: "DELETE", headers: signedIn(token) }),
+  likeComment: (token: string, id: string, liked: boolean) =>
+    request<{ likes: number; liked: boolean }>(`/comments/${id}/like`, {
+      method: liked ? "PUT" : "DELETE",
+      headers: signedIn(token),
+    }),
 };

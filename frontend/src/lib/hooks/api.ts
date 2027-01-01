@@ -7,7 +7,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { API_ENABLED } from "@/shared/config";
 import { api } from "../api/client";
-import { toAnswer } from "./answer";
+import { toAnswer, useAnswer } from "./answer";
 
 type Addr = `0x${string}`;
 const STALE = 10_000;
@@ -21,7 +21,7 @@ interface Question<T> {
 
 /** Asks the server, and once more before that counts as a failure. */
 function useServer<T>(question: Question<T>) {
-  return toAnswer(useQuery({ staleTime: STALE, retry: 1, ...question }));
+  return useAnswer(useQuery({ staleTime: STALE, retry: 1, ...question }));
 }
 
 export function useApiCampaigns() {
@@ -78,6 +78,18 @@ export function useApiCampaignActivity(address?: Addr, limit = 50) {
   return useServer({
     queryKey: ["v3", "activity", address?.toLowerCase(), limit],
     queryFn: () => api.campaignActivity(address as Addr, limit),
+    enabled: API_ENABLED && !!address,
+  });
+}
+
+/** The most the server gives at once. */
+export const HOLDERS_LIMIT = 500;
+
+/** Who has money in a campaign. One question for everything that is made of it. */
+export function useApiHolders(address?: Addr) {
+  return useServer({
+    queryKey: ["v3", "holders", address?.toLowerCase()],
+    queryFn: () => api.campaignHolders(address as Addr, HOLDERS_LIMIT),
     enabled: API_ENABLED && !!address,
   });
 }

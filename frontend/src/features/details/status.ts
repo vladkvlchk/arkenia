@@ -40,8 +40,8 @@ export function describe({ stage, problem, prompting, creator }: PendingDetails)
         case "text-rejected":
           return {
             tone: "warning",
-            title: "The name or description was not accepted.",
-            text: "Change it and publish again.",
+            title: "These details were not accepted.",
+            text: "Change them and publish again.",
             action: "edit",
           };
         default:

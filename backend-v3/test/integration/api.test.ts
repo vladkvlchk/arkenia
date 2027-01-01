@@ -7,17 +7,9 @@
 import type { FastifyInstance } from "fastify";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApi } from "../../src/app/api.js";
 import { ChainSync } from "../../src/application/chain-sync.js";
-import {
-  CoverUploads,
-  GetDetailsHistory,
-  GetMetadata,
-  metadataMessage,
-  PutCover,
-  PutMetadata,
-} from "../../src/application/metadata.js";
-import { GetAccountOrders, GetOrderBook, SubmitOrder } from "../../src/application/orders.js";
-import { Queries } from "../../src/application/queries.js";
+import { metadataMessage } from "../../src/application/metadata.js";
 import { RAY } from "../../src/domain/constants.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
 import {
@@ -26,14 +18,8 @@ import {
   ViemOrderSignatureVerifier,
   ViemPersonalSignVerifier,
 } from "../../src/infrastructure/chain/verifiers.js";
-import { DrizzleMetadataStore } from "../../src/infrastructure/db/stores/metadata-store.js";
-import { DrizzleOrderStore } from "../../src/infrastructure/db/stores/order-store.js";
-import {
-  DrizzleProjectionStore,
-  DrizzleUnitOfWork,
-} from "../../src/infrastructure/db/stores/projection-store.js";
-import { DrizzleCampaignQueryStore } from "../../src/infrastructure/db/stores/query-store.js";
-import { buildServer } from "../../src/presentation/http/server.js";
+import { DrizzleUnitOfWork } from "../../src/infrastructure/db/stores/projection-store.js";
+import { DisabledFileStore } from "../../src/infrastructure/storage/r2-file-store.js";
 import { createTestDb } from "../helpers/db.js";
 import { addr, CHAIN_ID, EventScript, FakeChainSource, USDC } from "../helpers/fake-chain.js";
 
@@ -91,44 +77,21 @@ describe("HTTP API", () => {
     );
     while ((await sync.runOnce()) !== null) {/* drain */}
 
-    const queryStore = new DrizzleCampaignQueryStore(db);
-    const orderStore = new DrizzleOrderStore(db);
-    const metadataStore = new DrizzleMetadataStore(db);
-    const projectionStore = new DrizzleProjectionStore(db);
-    const verifier = new ViemOrderSignatureVerifier(CHAIN_ID, {
-      call: async ({ to }: { to: string }) => {
-        if (walletsAnswer === undefined) throw new Error("rpc timeout");
-        return { data: to === WALLET ? walletsAnswer : undefined };
-      },
-    } as never);
-    const uploads = new CoverUploads(
-      { enabled: false, putCover: () => Promise.reject(new Error("disabled")) },
-      1024 * 1024
-    );
-
-    app = buildServer({
-      queries: new Queries(queryStore, metadataStore, orderStore, CHAIN_ID),
-      submitOrder: new SubmitOrder(queryStore, orderStore, verifier),
-      getOrderBook: new GetOrderBook(queryStore, orderStore),
-      getAccountOrders: new GetAccountOrders(orderStore),
-      putMetadata: new PutMetadata(
-        queryStore,
-        { creatorOf: async () => null },
-        metadataStore,
-        new ViemPersonalSignVerifier({ getCode: async () => undefined, verifyMessage: async () => false }),
-        uploads,
-        CHAIN_ID,
-        silent
-      ),
-      putCover: new PutCover(metadataStore, uploads, silent),
-      getMetadata: new GetMetadata(queryStore, metadataStore),
-      getDetailsHistory: new GetDetailsHistory(queryStore, metadataStore),
-      coverStorage: false,
-      indexerStatus: async () => ({ lastIndexedBlock: await projectionStore.getCursor(CHAIN_ID) }),
-      chainId: CHAIN_ID,
-      tokenDecimals: 6,
-      maxCoverBytes: 1024 * 1024,
-      corsOrigin: "*",
+    app = createApi({
+      db,
+      registry: { creatorOf: async () => null },
+      orderSignature: new ViemOrderSignatureVerifier(CHAIN_ID, {
+        call: async ({ to }: { to: string }) => {
+          if (walletsAnswer === undefined) throw new Error("rpc timeout");
+          return { data: to === WALLET ? walletsAnswer : undefined };
+        },
+      } as never),
+      personalSign: new ViemPersonalSignVerifier({
+        getCode: async () => undefined,
+        verifyMessage: async () => false,
+      }),
+      files: new DisabledFileStore(),
+      config: { chainId: CHAIN_ID, tokenDecimals: 6, maxCoverBytes: 1024 * 1024, origins: null, moderators: [] },
       log: silent,
     });
     await app.ready();
@@ -186,6 +149,26 @@ describe("HTTP API", () => {
     expect(positions[0].refundable).toBe(2700); // 3000 − 300 converted
     expect(positions[0].totalClaimable).toBe(30);
     expect(positions[0].cohorts).toEqual([{ index: 1, shares: 300, claimable: 30 }]);
+  });
+
+  it("GET /campaigns/:address/holders says who has money in it, and what part of all", async () => {
+    const holders = (query = "") => app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}/holders${query}` });
+    const res = await holders();
+    expect(res.statusCode).toBe(200);
+    // A has taken its 900 back and has 100 shares; B has 2700 in the pool and 300 shares.
+    expect(res.json()).toEqual({
+      total: 2,
+      inPool: 1,
+      holders: [
+        { account: B, refundable: 2700, shares: 300, claimable: 30, claimed: 0, part: 0.967741 },
+        { account: A, refundable: 0, shares: 100, claimable: 10, claimed: 0, part: 0.032258 },
+      ],
+    });
+    const { campaign } = (await app.inject({ method: "GET", url: `/api/v3/campaigns/${CAMPAIGN}` })).json();
+    expect(campaign.believers).toBe(2);
+
+    expect((await holders("?limit=1")).json()).toMatchObject({ total: 2, holders: [{ account: B }] });
+    expect((await holders("?limit=0")).statusCode).toBe(400);
   });
 
   it("GET activity endpoints return UI-shaped items", async () => {
@@ -265,6 +248,16 @@ describe("HTTP API", () => {
         { campaignAddress: CAMPAIGN, cohortIndex: 1, side: "ask", price: 1.2, remaining: 100, status: "open" },
       ]);
       expect(await ordersOf(A)).toEqual([]);
+    });
+
+    it("has the listed order in the maker's activity only when it is asked for", async () => {
+      const url = `/api/v3/accounts/${maker.address}/activity`;
+      const activity = async (query = "") => (await app.inject({ method: "GET", url: url + query })).json().activity;
+
+      expect(await activity()).toEqual([]);
+      const [listed] = await activity("?include=orders");
+      expect(listed).toMatchObject({ type: "order", amount: 120, cohortIndex: 1, campaignAddress: CAMPAIGN });
+      expect(listed).not.toHaveProperty("txHash");
     });
 
     it("takes an order of a contract wallet when the wallet stands by it", async () => {

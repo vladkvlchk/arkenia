@@ -100,6 +100,71 @@ it("sums what an account has claimed in all campaigns", async () => {
   expect(await queries.accountClaimed(addr(0x3))).toBe(0n);
 });
 
+describe("holders of a campaign", () => {
+  const VESPER = addr(0xc0);
+  const [WHALE, MINNOW, TRADER, GONE] = [addr(0x11), addr(0x12), addr(0x13), addr(0x14)];
+
+  beforeAll(async () => {
+    // One round has taken half of the pool. Whale and Minnow have done nothing since, so their
+    // halves are not written down yet; Trader has only shares, bought from Gone.
+    await projection.upsertCampaign({
+      ...(await projection.getCampaign(AURORA))!,
+      address: VESPER,
+      poolTotal: 550n * USDC,
+      totalShares: 750n * USDC,
+      currentCohort: 1,
+      believers: 3,
+    });
+    await projection.upsertCohort({
+      campaign: VESPER,
+      cohortId: 1,
+      fractionRay: RAY / 2n,
+      totalShares: 750n * USDC,
+      accRay: RAY / 10n,
+      globalAccAtBirthRay: 0n,
+      returned: 75n * USDC,
+      formedAt: daysAgo(9),
+      formedBlock: 9n,
+      formedTx: hash(),
+    });
+    const put = (account: Address, poolBalance: bigint, settledUpTo: number) =>
+      projection.upsertPosition({ campaign: VESPER, account, poolBalance: poolBalance * USDC, settledUpTo, accruedReward: 0n });
+    await put(WHALE, 1000n, 0);
+    await put(MINNOW, 100n, 0);
+    await put(GONE, 0n, 1);
+    const own = { campaign: VESPER, cohortId: 1, rewardDebt: 0n };
+    await projection.upsertShare({ ...own, account: GONE, shares: 0n });
+    await projection.upsertShare({ ...own, account: TRADER, shares: 200n * USDC });
+    await act(VESPER, "claim", MINNOW, 60n, 2);
+    await act(QUARRY, "claim", WHALE, 900n, 2); // another campaign
+  });
+
+  it("has everybody with money in it, settled or not, and nobody who has left", async () => {
+    const { holders } = await queries.holders(VESPER, 20);
+    const inUsdc = (h: (typeof holders)[number]) =>
+      [h.refundable, h.shares, h.claimable, h.claimed].map((x) => x / USDC);
+    expect(holders.map((h) => [h.account, ...inUsdc(h)])).toEqual([
+      [WHALE, 500n, 500n, 50n, 0n],
+      [TRADER, 0n, 200n, 20n, 0n],
+      [MINNOW, 50n, 50n, 5n, 60n],
+    ]);
+  });
+
+  it("counts all of them, however few were asked for", async () => {
+    const { holders, ...rest } = await queries.holders(VESPER, 1);
+    expect(holders).toHaveLength(1);
+    expect(rest).toEqual({ total: 3, inPool: 2, stake: 1300n * USDC });
+  });
+
+  it("is empty in a campaign without money", async () => {
+    expect(await queries.holders(AURORA, 20)).toEqual({ holders: [], total: 0, inPool: 0, stake: 0n });
+  });
+
+  it("does not know a campaign that nobody has created", async () => {
+    await expect(queries.holders(addr(0xdead), 20)).rejects.toMatchObject({ code: "unknown_campaign" });
+  });
+});
+
 describe("activity of an account", () => {
   const CAROL = addr(0x3);
   const DAN = addr(0x4);
@@ -160,7 +225,7 @@ describe("activity of an account", () => {
   });
 });
 
-it("lists the orders an account has on offer in any campaign, without those that are over", async () => {
+describe("orders of an account", () => {
   const EVE = addr(0x5);
   let nonce = 0n;
   const place = async (campaign: Address, { maker = EVE, status = "open" as OrderStatus, expired = false, days = 1 } = {}) => {
@@ -183,14 +248,37 @@ it("lists the orders an account has on offer in any campaign, without those that
     });
     return orderHash;
   };
-  const older = await place(AURORA, { days: 5 });
-  const newer = await place(QUARRY);
-  await place(AURORA, { status: "filled" });
-  await place(AURORA, { status: "cancelled" });
-  await place(AURORA, { expired: true });
-  await place(AURORA, { maker: ANN });
+  let older: string, newer: string, cancelled: string;
 
-  const found = await new GetAccountOrders(orders).execute(EVE);
+  beforeAll(async () => {
+    older = await place(AURORA, { days: 5 });
+    newer = await place(QUARRY);
+    await place(AURORA, { status: "filled", days: 6 });
+    cancelled = await place(AURORA, { status: "cancelled", days: 3 });
+    await place(AURORA, { expired: true, days: 7 });
+    await place(AURORA, { maker: ANN });
+  });
 
-  expect(found.map((o) => o.orderHash)).toEqual([newer, older]);
+  it("are on offer in any campaign, without those that are over", async () => {
+    const found = await new GetAccountOrders(orders).execute(EVE);
+    expect(found.map((o) => o.orderHash)).toEqual([newer, older]);
+  });
+
+  it("are in its activity for those who ask, whatever became of them", async () => {
+    await act(AURORA, "deposit", EVE, 80n, 4);
+    const all = await queries.accountActivity(EVE, 4, { withOrders: true });
+
+    expect(all.map((a) => [a.id.slice(0, 66), a.type])).toEqual([
+      [newer, "order"],
+      [cancelled, "order"],
+      [expect.any(String), "deposit"],
+      [older, "order"],
+    ]);
+    expect(all[0]).toMatchObject({ campaign: QUARRY, actor: EVE, amount: 55n * USDC, cohortId: 1, at: daysAgo(1) });
+    expect(all[0]).not.toHaveProperty("txHash");
+  });
+
+  it("are not in its activity for a site that does not know them", async () => {
+    expect((await queries.accountActivity(EVE, 50)).map((a) => a.type)).toEqual(["deposit"]);
+  });
 });

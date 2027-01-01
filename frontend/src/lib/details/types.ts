@@ -1,9 +1,11 @@
+import type { Links } from "@/entities/campaign";
+
 export type Address = `0x${string}`;
 export type Hex = `0x${string}`;
 
 /**
- * Where one change to a campaign's details (name, description, cover) is on its way from the form
- * to the server. The change is kept in this browser until the server has all of it.
+ * Where one change to a campaign's details (name, description, links, cover) is on its way from the
+ * form to the server. The change is kept in this browser until the server has all of it.
  *
  *   create form ─► wallet ─► mining ─► signing ─► saving ─► cover ─► done
  *   edit form ───────────────────────► signing
@@ -47,6 +49,8 @@ export interface PendingDetails {
   creator: Address;
   name: string;
   description: string;
+  /** Absent when nobody was asked for them: whatever the server has then stays. */
+  links?: Links;
   cover: CoverChange;
   stage: Stage;
   createdAt: number;
@@ -71,4 +75,4 @@ export interface PendingDetails {
 }
 
 /** What a record is created from. */
-export type NewDetails = Pick<PendingDetails, "creator" | "name" | "description" | "cover">;
+export type NewDetails = Pick<PendingDetails, "creator" | "name" | "description" | "links" | "cover">;
