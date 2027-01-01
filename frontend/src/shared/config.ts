@@ -22,12 +22,14 @@ export const EXPLORER_URL =
 /** Fundraising token symbol: faucet tUSDC on testnet, USDC on mainnet. */
 export const TOKEN_SYMBOL = process.env.NEXT_PUBLIC_TOKEN_SYMBOL || (IS_TESTNET ? "tUSDC" : "USDC");
 
+/** The fundraising token: USDC, or TestUSDC from the faucet. */
 export const TOKEN_ADDRESS =
   process.env.NEXT_PUBLIC_TOKEN_ADDRESS ||
   (IS_TESTNET
     ? "0xe1124725E81B3af7A06Ca823af5eF3958DaBE79C"
     : "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913");
 
+/** CampaignV4Factory. Without the variable, the one on Base mainnet. */
 export const FACTORY_ADDRESS =
   process.env.NEXT_PUBLIC_FACTORY_ADDRESS || "0xeA129C45a04716712824c87Cf69896614fcaF807";
 
