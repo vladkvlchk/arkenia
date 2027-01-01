@@ -33,6 +33,7 @@ const order: Order = {
   usdcAmount: 150_000_000n,
   nonce: 42n,
   deadline: 1_788_000_000n,
+  accRay: 10n ** 26n,
 };
 
 function renderPremarket() {
@@ -84,6 +85,7 @@ describe("usePremarket signing domain", () => {
       { name: "usdcAmount", type: "uint256" },
       { name: "nonce", type: "uint256" },
       { name: "deadline", type: "uint256" },
+      { name: "accRay", type: "uint256" },
     ]);
   });
 

@@ -15,6 +15,8 @@ export interface Order {
   usdcAmount: bigint; // total USDC for the full shareAmount
   nonce: bigint;
   deadline: bigint; // unix seconds
+  /** What a share of the cohort had been paid when this was signed (`LiveCohort.accRay`). The next payout ends it. */
+  accRay: bigint;
 }
 
 // Must match CampaignV4's ORDER_TYPEHASH field order exactly.
@@ -27,6 +29,7 @@ const ORDER_TYPES = {
     { name: "usdcAmount", type: "uint256" },
     { name: "nonce", type: "uint256" },
     { name: "deadline", type: "uint256" },
+    { name: "accRay", type: "uint256" },
   ],
 } as const;
 

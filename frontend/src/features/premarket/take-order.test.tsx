@@ -152,6 +152,7 @@ describe("taking an order", () => {
         usdcAmount: 150_000_000n,
         nonce: 42n,
         deadline: 1_788_000_000n,
+        accRay: 0n,
       },
       "0xsignature",
       10_000_000n

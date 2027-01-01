@@ -85,6 +85,7 @@ describe("OpenOrders cancelling", () => {
       usdcAmount: 64_000_000n,
       nonce: 42n,
       deadline: 1_788_000_000n,
+      accRay: 0n,
     });
     expect(onCancelled).toHaveBeenCalledWith(ask.id);
 

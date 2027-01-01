@@ -11,5 +11,6 @@ export function fillable({ fill: { order } }: Pick<ApiOrder, "fill">): Order {
     usdcAmount: BigInt(order.usdcAmount),
     nonce: BigInt(order.nonce),
     deadline: BigInt(order.deadline),
+    accRay: BigInt(order.accRay),
   };
 }

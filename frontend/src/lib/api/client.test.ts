@@ -56,6 +56,7 @@ describe("request transport", () => {
         usdcAmount: "1000000",
         nonce: "1",
         deadline: "2",
+        accRay: "3",
       },
       "0xsignature" as `0x${string}`
     );
