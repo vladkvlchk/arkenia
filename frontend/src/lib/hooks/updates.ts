@@ -8,7 +8,7 @@ import { API_ENABLED } from "@/shared/config";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { ApiError, api, buildUpdateMessage, type SignedUpdate, type UpdateDto, type UpdatesDto } from "../api/client";
 import { activeChain } from "../config";
-import { toAnswer, toPages } from "./answer";
+import { toPages, useAnswer } from "./answer";
 
 type Addr = `0x${string}`;
 
@@ -29,7 +29,7 @@ export function useUpdates(campaign: Addr) {
     refetchInterval: ({ state }) => (state.data ? 60_000 : 10_000),
     retry: 1,
   });
-  return { ...toAnswer(query), list: query.data?.pages.flatMap((page) => page.updates), ...toPages(query) };
+  return { ...useAnswer(query), list: query.data?.pages.flatMap((page) => page.updates), ...toPages(query) };
 }
 
 /** Has the connected account sign an update, and posts it. */

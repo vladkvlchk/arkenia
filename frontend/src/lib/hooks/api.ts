@@ -7,7 +7,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { API_ENABLED } from "@/shared/config";
 import { api } from "../api/client";
-import { toAnswer } from "./answer";
+import { toAnswer, useAnswer } from "./answer";
 
 type Addr = `0x${string}`;
 const STALE = 10_000;
@@ -21,7 +21,7 @@ interface Question<T> {
 
 /** Asks the server, and once more before that counts as a failure. */
 function useServer<T>(question: Question<T>) {
-  return toAnswer(useQuery({ staleTime: STALE, retry: 1, ...question }));
+  return useAnswer(useQuery({ staleTime: STALE, retry: 1, ...question }));
 }
 
 export function useApiCampaigns() {

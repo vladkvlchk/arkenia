@@ -5,7 +5,7 @@ import { useCallback, useMemo } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { API_ENABLED } from "@/shared/config";
 import { api, type CommentSort } from "../api/client";
-import { toAnswer, toPages } from "./answer";
+import { toPages, useAnswer } from "./answer";
 
 type Addr = `0x${string}`;
 
@@ -38,9 +38,10 @@ export function useComments(campaign: Addr, view: CommentsView, viewer?: Addr) {
     // In another order, or for another wallet, they are still the comments of this campaign.
     placeholderData: (data, before) => (before?.queryKey[2] === about[2] ? data : undefined),
   });
-  const { data } = query;
+  const answer = useAnswer(query);
+  const { data } = answer;
   return {
-    ...toAnswer(query),
+    ...answer,
     threads: useMemo(() => data && once(data.pages.flatMap((page) => page.comments)), [data]),
     /** Replies too, and whatever the view leaves out. */
     total: data?.pages.at(-1)?.total,
@@ -57,9 +58,10 @@ export function useReplies(campaign: Addr, thread: string, view: CommentsView, v
     queryFn: ({ pageParam }) => api.replies(thread, { holdersOnly, account: viewer, after: pageParam }),
     enabled: API_ENABLED && enabled,
   });
-  const { data } = query;
+  const answer = useAnswer(query);
+  const { data } = answer;
   return {
-    ...toAnswer(query),
+    ...answer,
     replies: useMemo(() => data && once(data.pages.flatMap((page) => page.replies)), [data]),
     ...toPages(query),
   };

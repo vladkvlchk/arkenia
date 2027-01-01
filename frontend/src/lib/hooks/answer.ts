@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { InfiniteQueryObserverResult, QueryObserverResult } from "@tanstack/react-query";
 
 /**
@@ -15,6 +16,17 @@ export function toAnswer<T>({ data, error, isLoading, isError, isFetched, refetc
     isError: isError || (isFetched && data === undefined),
     refetch,
   };
+}
+
+/**
+ * The same, and `error` is what went wrong with the last attempt that ended. react-query forgets that as soon as it
+ * asks again, so what a page leaves out because of one error would be back for a second with every attempt.
+ */
+export function useAnswer<T>(query: QueryObserverResult<T, Error>) {
+  const isAskingAgain = query.isFetched && query.data === undefined && !query.error;
+  const [last, setLast] = useState(query.error);
+  if (!isAskingAgain && last !== query.error) setLast(query.error);
+  return { ...toAnswer(query), error: isAskingAgain ? last : query.error };
 }
 
 /** Of a list that comes page by page: whether there is more of it, and how to get that. */
