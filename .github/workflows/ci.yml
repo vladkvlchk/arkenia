@@ -26,15 +26,15 @@ jobs:
   # so the convention is enforced here too. PR-only: the range below needs a base commit, and
   # `pull_request.base.sha` is empty on the push events this workflow also fires on.
   commits:
-    name: commits · commitlint
+    name: Commits (commitlint)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # commitlint walks a commit range; the default shallow clone has no range to walk.
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -47,11 +47,11 @@ jobs:
       - run: npx --no -- commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
 
   contracts:
-    name: contracts · hardhat
+    name: Contracts (Hardhat)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -64,11 +64,11 @@ jobs:
   # Property tests: thousands of random deposits, withdrawals, trades and claims, with the money
   # checked after every one (contracts/forge). The quick profile; FOUNDRY_PROFILE=deep runs longer.
   contracts-invariants:
-    name: "contracts: foundry invariants"
+    name: Contracts (Foundry invariants)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -82,7 +82,7 @@ jobs:
         working-directory: contracts
 
   frontend:
-    name: frontend · next build
+    name: Frontend (tests and next build)
     runs-on: ubuntu-latest
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -90,8 +90,8 @@ jobs:
       # Build-time only; this testnet id is already public (NEXT_PUBLIC_*, in .env.testnet.example).
       NEXT_PUBLIC_PRIVY_APP_ID: cmrb00jhv00fg0bjs2f93tph3
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -105,14 +105,14 @@ jobs:
       - run: npm run --workspace frontend build
 
   backend-v3:
-    name: backend-v3 · build + tests
+    name: Backend (build and tests)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend-v3
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
