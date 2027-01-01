@@ -23,6 +23,8 @@ const { createCampaign, findCampaign, requestSignature, factory } = vi.hoisted((
 let wallet: WalletView;
 
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => wallet }));
+// There is nothing to draw with here, so a cover goes up as it was chosen.
+vi.mock("@/lib/details/shrink", () => ({ shrink: async (file: File) => file }));
 vi.mock("@/lib/hooks/campaign", () => ({
   useCreateCampaign: () => ({ createCampaign }),
   useIsCreationPaused: () => factory.isPaused,

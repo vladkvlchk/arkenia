@@ -105,7 +105,7 @@ function EditWindow({ campaign, stored, onOpenChange }: EditDetailsDialogProps) 
           maxLength={DESCRIPTION_LENGTH}
         />
       </Field>
-      <Field label="Cover" hint="PNG, JPEG or WebP, up to 5 MB. 3:1 works best.">
+      <Field label="Cover" hint="PNG, JPEG or WebP. 3:1 works best.">
         <CoverField value={cover} onChange={setCover} current={stored?.coverUrl} />
       </Field>
     </DialogContent>
