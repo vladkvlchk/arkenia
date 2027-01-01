@@ -1,7 +1,7 @@
 "use client";
 
 import { Card, Field, inputClasses, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui";
-import type { Cohort } from "@/entities/campaign";
+import type { LiveCohort } from "@/entities/campaign";
 import { cn } from "@/shared/lib/cn";
 import { fmtMoney } from "@/shared/lib/format";
 import { useWallet } from "@/shared/lib/mock-wallet";
@@ -12,7 +12,7 @@ import { useTakeOrder } from "./take-order";
 
 interface SellTicketProps {
   campaign: `0x${string}`;
-  rounds: Cohort[];
+  rounds: LiveCohort[];
 }
 
 /** The sale of shares, right on the page of the campaign: an ask on the premarket of one of its rounds. */

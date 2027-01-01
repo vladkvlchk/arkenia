@@ -1,6 +1,6 @@
 {
-  "id": "7b6207f0-75b0-40aa-8f7d-7e02a09c7a5a",
-  "prevId": "ea6b9d37-80d4-41e1-bd5d-95248051b4ee",
+  "id": "ea6b9d37-80d4-41e1-bd5d-95248051b4ee",
+  "prevId": "f985f9cd-85dd-4d0d-8223-3252ab7b8aa3",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -294,116 +294,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.campaign_updates": {
-      "name": "campaign_updates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigserial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "campaign": {
-          "name": "campaign",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "signer": {
-          "name": "signer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "message": {
-          "name": "message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "signature": {
-          "name": "signature",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "campaign_updates_campaign_idx": {
-          "name": "campaign_updates_campaign_idx",
-          "columns": [
-            {
-              "expression": "campaign",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "campaign_updates_issued_idx": {
-          "name": "campaign_updates_issued_idx",
-          "columns": [
-            {
-              "expression": "campaign",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "signer",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "issued_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1024,6 +914,12 @@
         },
         "deadline": {
           "name": "deadline",
+          "type": "numeric(78,0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "acc_ray": {
+          "name": "acc_ray",
           "type": "numeric(78,0)",
           "primaryKey": false,
           "notNull": true

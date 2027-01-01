@@ -71,6 +71,8 @@ export function FlowDots({ ribbons, width, height, step, inset }: FlowDotsProps)
     const dots = dotsOf(ribbons, step, inset);
     const draw = (now: number) => {
       pen.clearRect(0, 0, width, height);
+      // Every time: the theme can change while they move.
+      pen.fillStyle = getComputedStyle(canvas).color;
       for (const dot of dots) {
         const { x, y, opacity } = dot(now / DURATION_MS);
         pen.globalAlpha = opacity;
@@ -100,13 +102,12 @@ export function FlowDots({ ribbons, width, height, step, inset }: FlowDotsProps)
     };
   }, [ribbons, width, height, step, inset]);
 
-  // Drawn in black: the theme turns the colour round.
   return (
     <canvas
       ref={ref}
       aria-hidden
       style={{ width, height }}
-      className="pointer-events-none absolute inset-0 opacity-[0.34] dark:opacity-40 dark:invert"
+      className="pointer-events-none absolute inset-0 text-work opacity-[0.34] dark:opacity-40"
     />
   );
 }

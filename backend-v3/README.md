@@ -1,7 +1,7 @@
 # Arkenia backend
 
 Indexer + API for **CampaignV4** (pool → cohorts → premarket). The `v3` in the folder name, the
-pm2 names and the `/api/v3` paths is the version of this API, not of the contract. Four concerns, one service:
+pm2 names and the `/api/v3` paths is the version of this API, not of the contract. Five concerns, one service:
 
 1. **Indexer** (separate worker process) — replays factory + campaign events into Postgres
    projections: campaign aggregates, cohorts, per-account positions, activity log, premarket
@@ -161,9 +161,10 @@ first, at most 500 of them:
   "order": {
     "maker": "0x…", "isSell": true,
     "cohortId": "1", "shareAmount": "1000000", "usdcAmount": "1200000",
-    "nonce": "0", "deadline": "1760000000"          // uint256s as decimal strings
+    "nonce": "0", "deadline": "1760000000",         // uint256s as decimal strings
+    "accRay": "0"                                    // cohortAccRay(cohortId) + globalAccRay()
   },
-  "signature": "0x…"                                 // 65-byte EIP-712 signature
+  "signature": "0x…"                                 // EIP-712, at most 4096 bytes
 }
 ```
 
@@ -172,6 +173,15 @@ exactly what `frontend/src/lib/hooks/premarket.ts` signs. Rejected: bad/high-s s
 expired deadline, unknown cohort, nonce below the maker's on-chain `minValidNonce`,
 duplicate order hash, duplicate open nonce. Each served order carries `fill.order` +
 `fill.signature` ready for `fillOrder`.
+
+The maker may be a contract wallet. Then the server asks it about the signature, in the words the
+contract would use (ERC-1271), at most 60 times a minute for all orders together. If the chain does
+not answer, the order is rejected as `chain_unavailable` (503): send it again later.
+
+`accRay` ties an order to what its cohort had been paid when it was signed. The next payout to the
+cohort ends the order: the contract refuses it, and the book leaves it out. An order that is late is
+rejected as `stale_order`. One that counts a payout which the indexer has not seen yet is rejected
+as `unknown_payout`: try again in a few seconds.
 
 ### Campaign details: text first, cover after
 

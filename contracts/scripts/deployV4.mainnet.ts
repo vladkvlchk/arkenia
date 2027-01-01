@@ -66,6 +66,8 @@ async function main() {
     chainId,
     deployedAt: new Date().toISOString(),
     deployer: deployer.address,
+    /** START_BLOCK for the server: the history begins with the factory. */
+    startBlock: factoryBlock,
     contracts: {
       ...previous.contracts,
       CampaignV4Factory: factoryAddr,

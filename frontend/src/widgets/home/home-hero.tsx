@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Button, Container } from "@/shared/ui";
-import { IS_TESTNET, TOKEN_SYMBOL } from "@/shared/config";
+import { IS_TESTNET, TESTNET_URL, TOKEN_SYMBOL } from "@/shared/config";
 import { HEADING } from "./heading";
 import { MoneyChart } from "./money-chart";
 
@@ -10,7 +10,7 @@ const ACTION = "max-sm:h-11 max-sm:px-5";
 export function HomeHero() {
   return (
     <section>
-      <Container className="grid items-center gap-y-14 pb-20 pt-14 sm:pt-20 lg:grid-cols-[580fr_594fr] lg:gap-x-[26px] lg:pb-32 lg:pt-[110px]">
+      <Container className="grid items-center gap-y-14 pb-20 pt-12 sm:pt-16 lg:grid-cols-[580fr_594fr] lg:gap-x-[26px] lg:pb-32 lg:pt-14">
         <div>
           <h1 className={HEADING}>Pooled angel investing, refundable until deployed.</h1>
           <p className="mt-6 max-w-[580px] text-lg leading-6 text-ink-muted">
@@ -25,7 +25,7 @@ export function HomeHero() {
             </Button>
           </div>
           <a
-            href={IS_TESTNET ? "/faucet" : "https://testnet.arkenia.xyz"}
+            href={IS_TESTNET ? "/faucet" : TESTNET_URL}
             className="mt-[26px] inline-block border-b border-current text-xs leading-[18px] text-ink-subtle transition-colors duration-150 hover:text-ink"
           >
             {IS_TESTNET ? `New here? Get free ${TOKEN_SYMBOL}` : "New here? Try on testnet"}

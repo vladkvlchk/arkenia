@@ -114,6 +114,7 @@ export function makeDto(tokenDecimals: number) {
         usdcAmount: o.usdcAmount.toString(),
         nonce: o.nonce.toString(),
         deadline: o.deadline.toString(),
+        accRay: o.accRay.toString(),
       },
       signature: o.signature,
     },

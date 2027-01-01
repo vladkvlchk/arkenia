@@ -154,6 +154,11 @@ export interface OrderIntent {
   usdcAmount: bigint;
   nonce: bigint;
   deadline: bigint;
+  /**
+   * What a share of the cohort had been paid when this was signed: contract `cohortAccRay[n] + globalAccRay`. The
+   * next payout to the cohort moves that on, and from then on `fillOrder` refuses the order.
+   */
+  accRay: bigint;
 }
 
 export type OrderStatus = "open" | "filled" | "cancelled" | "invalidated";

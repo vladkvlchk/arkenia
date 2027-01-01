@@ -13,13 +13,13 @@ const buttonVariants = cva(
   {
     variants: {
       /**
-       * Primary: the one thing to do here. It turns grey for as long as it cannot be done.
-       * Secondary: solid grey, for what stands beside it and in the rows of a table.
-       * Outline: white with an edge, on a card. Plain: white without one, on the page itself. Text: no surface.
+       * Primary: the one thing to do here. It turns pale for as long as it cannot be done.
+       * Secondary: the same pale one, for what stands beside it and in the rows of a table.
+       * Outline: a sheet with an edge, on a card. Plain: one without it, on the page itself. Text: no surface.
        */
       variant: {
-        primary: "bg-accent text-accent-on hover:bg-accent-hover disabled:bg-ink-subtle",
-        secondary: "bg-ink-subtle text-accent-on hover:bg-ink-muted disabled:bg-ink-faint",
+        primary: "bg-accent text-accent-on hover:bg-accent-hover disabled:bg-quiet",
+        secondary: "bg-quiet text-accent-on hover:bg-quiet-hover disabled:bg-ink-faint",
         outline: "border border-line-strong bg-surface text-ink hover:border-ink-faint disabled:text-ink-faint",
         plain: "bg-surface text-ink hover:text-ink-subtle disabled:text-ink-faint",
         text: "text-ink-subtle hover:text-ink disabled:text-ink-faint",

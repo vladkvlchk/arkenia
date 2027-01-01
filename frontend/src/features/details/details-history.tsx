@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogTrigger } from "@/shared/ui";
 import { fmtDate, fmtDateTimeYear } from "@/shared/lib/format";
 import { LINK_LABEL, shortLink } from "@/entities/campaign";
 import type { DetailsChangeDto, DetailsField } from "@/lib/api/client";
+import { CoverPhoto } from "@/entities/campaign";
 import { useApiDetailsHistory } from "@/lib/hooks/api";
 
 /**
@@ -94,10 +95,7 @@ function Value({ field, details, alt }: ValueProps) {
   if (field === "name" || field === "description") return <>{details[field] || "None"}</>;
   if (field !== "cover") return <>{shortLink(details.links?.[field] ?? "None")}</>;
   if (!details.coverUrl) return <>None</>;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={details.coverUrl} alt={alt} className="h-16 w-48 max-w-full rounded-md object-cover grayscale" />
-  );
+  return <CoverPhoto src={details.coverUrl} alt={alt} className="h-16 w-48 max-w-full rounded-md" />;
 }
 
 /** ["name", "x", "cover"] → "Name, X and cover" */

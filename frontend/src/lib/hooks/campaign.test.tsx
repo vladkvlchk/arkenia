@@ -8,9 +8,9 @@ import {
   RawContractError,
   type BaseError,
 } from "viem";
-import { campaignContract } from "../contracts";
+import { campaignContract, factoryContract, tokenContract } from "../contracts";
 import type { Cohort } from "@/entities/campaign";
-import { useCampaignSummary, useClaim, useNeedsSettling } from "./campaign";
+import { useCampaignSummary, useClaim, useIsCreationPaused, useNeedsSettling } from "./campaign";
 
 const { useReadContracts, writeContractAsync } = vi.hoisted(() => ({
   useReadContracts: vi.fn(),
@@ -24,6 +24,7 @@ vi.mock("wagmi", async (importOriginal) => ({
 }));
 
 const CAMPAIGN = "0x1234567890abcdef1234567890abcdef12345678" as const;
+const CREATOR = "0x9999999999999999999999999999999999999999" as const;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -61,7 +62,49 @@ describe("useCampaignSummary", () => {
     expect(hear({ error: getContractError(new AbiDecodingZeroDataError(), call) })).toBe(true);
     expect(hear({})).toBe(true); // asked again, no answer yet
     expect(hear({ error: new HttpRequestError({ url: "https://rpc.test" }) })).toBe(true);
-    expect(hear({ data: ["0x9999999999999999999999999999999999999999", CAMPAIGN, 0n, 0n, 0n, false] })).toBe(false);
+    expect(hear({ data: [true, CREATOR, CREATOR, 0n, 0n, 0n, false] })).toBe(false);
+  });
+
+  /** What the page is made of: the word of the factory, and what the address says about itself. */
+  const answers = (isCampaign: boolean) => {
+    useReadContracts.mockReturnValue({ data: [isCampaign, CREATOR, CREATOR, 7n, 2n, 5n, true], error: null });
+    return renderHook(() => useCampaignSummary(CAMPAIGN)).result.current;
+  };
+
+  it("reads a campaign that the factory has created", () => {
+    const expected = { creator: CREATOR, token: CREATOR, poolTotal: 7n, currentCohort: 2n, totalShares: 5n, poolClosed: true };
+
+    expect(answers(true)).toMatchObject({ summary: expected, isMissing: false });
+    expect(useReadContracts.mock.lastCall?.[0].contracts[0]).toEqual({
+      ...factoryContract,
+      functionName: "isCampaign",
+      args: [CAMPAIGN],
+    });
+  });
+
+  // Anyone can deploy a contract with the same functions that keeps the money, and send people a link to its page here.
+  it("does not take the word of a contract that the factory does not know", () => {
+    expect(answers(false)).toMatchObject({ summary: undefined, isMissing: true });
+  });
+});
+
+describe("useIsCreationPaused", () => {
+  const says = (answer?: boolean) => {
+    useReadContracts.mockReturnValue({ data: answer === undefined ? undefined : [answer], error: null });
+    return renderHook(() => useIsCreationPaused()).result.current;
+  };
+
+  it("knows it from the factory, which is asked about the token of this site", () => {
+    expect(says(false)).toBe(true);
+    expect(says(true)).toBe(false);
+    expect(useReadContracts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ contracts: [{ ...factoryContract, functionName: "allowedTokens", args: [tokenContract.address] }] })
+    );
+  });
+
+  // A silent node must not close the form to everybody.
+  it("does not take silence for a pause", () => {
+    expect(says(undefined)).toBe(false);
   });
 });
 

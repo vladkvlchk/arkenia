@@ -9,7 +9,7 @@ import { loadConfig, type AppConfig } from "../infrastructure/config.js";
 import { createDb } from "../infrastructure/db/client.js";
 import { DrizzleUnitOfWork } from "../infrastructure/db/stores/projection-store.js";
 import { ViemCampaignRegistry } from "../infrastructure/chain/campaign-registry.js";
-import { ViemPersonalSignVerifier } from "../infrastructure/chain/verifiers.js";
+import { ViemOrderSignatureVerifier, ViemPersonalSignVerifier } from "../infrastructure/chain/verifiers.js";
 import { createViemClient, ViemChainSource } from "../infrastructure/chain/viem-chain-source.js";
 import { createLogger } from "../infrastructure/logger.js";
 import { DisabledFileStore, R2FileStore } from "../infrastructure/storage/r2-file-store.js";
@@ -26,6 +26,7 @@ export function createContainer(name: string, config: AppConfig = loadConfig()) 
     return createApi({
       db,
       registry: new ViemCampaignRegistry(client, config.factoryAddress),
+      orderSignature: new ViemOrderSignatureVerifier(config.chainId, client),
       personalSign: new ViemPersonalSignVerifier(client),
       files: config.r2 ? new R2FileStore(config.r2) : new DisabledFileStore(),
       config,

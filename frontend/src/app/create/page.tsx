@@ -8,9 +8,11 @@ import { TransactionDialog, useTransaction } from "@/entities/transaction";
 import { BasicsStep, isNamed } from "@/features/create/basics-step";
 import { CoverStep } from "@/features/create/cover-step";
 import { Created } from "@/features/create/created";
+import { CreationPaused } from "@/features/create/creation-paused";
 import { ReviewStep } from "@/features/create/review-step";
 import { useCreation, type NewCampaign } from "@/features/create/use-creation";
 import { coverUrl, type CoverImage } from "@/lib/details";
+import { useIsCreationPaused } from "@/lib/hooks/campaign";
 
 type StepName = "basics" | "cover" | "review" | "done";
 
@@ -54,6 +56,7 @@ function CreateCampaign({ asked }: { asked: string | null }) {
 
   const go = (to: StepName) => window.history.pushState(null, "", to === "basics" ? "/create" : `/create?step=${to}`);
 
+  const isPaused = useIsCreationPaused();
   const tx = useTransaction();
   const creation = useCreation((campaign) => {
     if (!stillHere.current) return;
@@ -69,6 +72,8 @@ function CreateCampaign({ asked }: { asked: string | null }) {
     <Page>
       {step === "done" && created ? (
         <Created ref={title} campaign={created} />
+      ) : isPaused ? (
+        <CreationPaused />
       ) : (
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_378px] xl:gap-[81px]">
           {step === "review" ? (

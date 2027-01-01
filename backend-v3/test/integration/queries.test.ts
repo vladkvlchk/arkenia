@@ -59,6 +59,18 @@ beforeAll(async () => {
       believers: 0,
       poolClosed: false,
     });
+    await projection.upsertCohort({
+      campaign: address,
+      cohortId: 1,
+      fractionRay: RAY,
+      totalShares: 100n * USDC,
+      accRay: 0n,
+      globalAccAtBirthRay: 0n,
+      returned: 0n,
+      formedAt: daysAgo(150),
+      formedBlock: 2n,
+      formedTx: hash(),
+    });
   }
 });
 
@@ -228,6 +240,7 @@ describe("orders of an account", () => {
       usdcAmount: 55n * USDC,
       nonce: nonce++,
       deadline: BigInt(Math.floor(Date.now() / 1000) + (expired ? -60 : 3600)),
+      accRay: 0n,
       signature: "0x00",
       status,
       filledShares: 0n,

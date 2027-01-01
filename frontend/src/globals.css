@@ -3,67 +3,120 @@
 @tailwind utilities;
 
 /*
- * Arkenia in platinum and charcoal, the other way round at night. The only colours are the three that say how
- * something went: done, careful, failed. Money has none: it is grey while it waits, black at work and an empty
- * ring once it is back. The light values are those of the UI kit in Figma, the dark ones follow from them.
+ * Arkenia in the paints of a fresco. Azurite, a pale blue, is the sky and whatever one can press. It lies on pink
+ * plaster, over a drawing in sinopia, a red earth. Ochre is money that is back. At night the plaster is dark. How
+ * something went has three colours of its own: done, careful, failed. palette.test.ts checks that one can read it all.
  */
 @layer base {
   :root {
-    --bg: 0 0% 95%;
-    --surface: 0 0% 100%;
-    --surface-2: 0 0% 95%;
+    --bg: 19.7 43.2% 92.6%;
+    --surface: 23.3 81.1% 98.3%;
+    --surface-2: 20.7 46.5% 93.5%;
 
-    --ink: 0 0% 15.3%;
-    --ink-muted: 0 0% 31.8%;
-    --ink-subtle: 0 0% 42.7%;
-    --ink-faint: 0 0% 64.3%;
+    --ink: 12.3 24% 18.1%;
+    --ink-muted: 14.2 17.2% 30.3%;
+    --ink-subtle: 15.4 15.8% 37.3%;
+    --ink-faint: 18.2 15% 63.7%;
 
-    --line: 0 0% 89.4%;
-    --line-strong: 0 0% 84.7%;
+    --line: 19.7 29% 85.3%;
+    --line-strong: 18.7 28.4% 79.1%;
 
-    --accent: 0 0% 15.3%;
-    --accent-hover: 0 0% 24.3%;
-    --accent-on: 0 0% 99%;
+    --accent: 203.2 57% 29.5%;
+    --accent-hover: 203.4 45.2% 37.5%;
+    --accent-on: 23.3 70.6% 98.7%;
 
-    --pool: 0 0% 71.4%;
+    /* A button beside the main one, and the main one while it cannot be used. */
+    --quiet: 203.5 22.2% 42.5%;
+    --quiet-hover: 203.6 33% 34.4%;
 
-    --success: 145.8 58.1% 29%;
-    --success-soft: 145.7 35% 92.2%;
-    --warning: 41.5 100% 26.1%;
-    --warning-soft: 45 84.6% 89.8%;
-    --danger: 3.5 60.2% 44.3%;
-    --danger-soft: 6 71.4% 94.5%;
+    /* Money: faint while it waits in a pool, in full colour at work, ochre once it is back. */
+    --pool: 201 48.3% 71.3%;
+    --work: 203.2 57% 29.5%;
+    --returned: 36.3 67.1% 60.2%;
 
-    --shadow-color: 0 0% 10%;
+    --success: 141.5 50.5% 27%;
+    --success-soft: 129.5 47.2% 90.5%;
+    --warning: 39.6 78.7% 25.3%;
+    --warning-soft: 42.3 81.5% 87.6%;
+    --danger: 2.6 67.4% 40.3%;
+    --danger-soft: 5.8 79.3% 93.8%;
+
+    --shadow-color: 15.5 35.7% 23.4%;
+
+    /* The picture on the landing: a pen, and paints for what it has drawn. A thinner sky lies over the other pages. */
+    --pen: 12.7 47.4% 32.2%;
+    --sky: 200.9 46.7% 69.4%;
+    --sky-low: 196.2 49.4% 88%;
+    --wash: 199.3 48.9% 83%;
+    --stone: 19.8 60% 87.3%;
+    --vault: 16.6 47% 74.1%;
+    --land: 85.3 22.7% 73%;
+    --name: 203.7 58% 30.6%;
+    --name-low: 202.4 33.6% 50%;
+
+    /* Covers: a photograph in two paints, or a letter on one of three fields. */
+    --tint-dark: 203.6 52.6% 28.9%;
+    --tint-light: 23.4 62.6% 93.3%;
+    --field: 201.7 39.4% 59.5%;
+    --field-2: 11.5 48.7% 63.4%;
+    --field-3: 91 15% 55.8%;
+    --field-ink: 26 76% 95.1%;
+
+    /* How much one sees of the grains in a paint. */
+    --grain: 0.32;
   }
 
   .dark {
-    --bg: 0 0% 15.3%;
-    --surface: 0 0% 19%;
-    --surface-2: 0 0% 22.4%;
+    --bg: 206.1 31.2% 11.9%;
+    --surface: 206.2 27.6% 15.8%;
+    --surface-2: 206.2 24.9% 19.6%;
 
-    --ink: 0 0% 95%;
-    --ink-muted: 0 0% 74%;
-    --ink-subtle: 0 0% 61%;
-    --ink-faint: 0 0% 40.4%;
+    --ink: 21.8 35.3% 90.9%;
+    --ink-muted: 20.8 18.2% 75.7%;
+    --ink-subtle: 19.8 14.3% 61.6%;
+    --ink-faint: 205.4 13.4% 39%;
 
-    --line: 0 0% 23%;
-    --line-strong: 0 0% 28.6%;
+    --line: 206.3 22.9% 21.6%;
+    --line-strong: 206.3 20.5% 27.8%;
 
-    --accent: 0 0% 95%;
-    --accent-hover: 0 0% 83.5%;
-    --accent-on: 0 0% 15.3%;
+    --accent: 201 50.2% 73.3%;
+    --accent-hover: 200.2 54.3% 80.3%;
+    --accent-on: 205.9 38.6% 10.9%;
 
-    --pool: 0 0% 39%;
+    --quiet: 203.3 18.3% 58.3%;
+    --quiet-hover: 202.3 23.4% 66.6%;
 
-    --success: 141.8 40.4% 55.9%;
-    --success-soft: 146 22% 23%;
-    --warning: 43 62% 64%;
-    --warning-soft: 42 28% 21%;
-    --danger: 5 74% 70%;
-    --danger-soft: 5 24% 25%;
+    --pool: 202.5 31.9% 40.2%;
+    --work: 201.1 53.8% 75.8%;
+    --returned: 37.1 72.7% 64.6%;
 
-    --shadow-color: 0 0% 2%;
+    --success: 137.4 43.1% 61.4%;
+    --success-soft: 141.8 30.1% 17.4%;
+    --warning: 40.3 70.6% 66.4%;
+    --warning-soft: 38.1 44.6% 17.8%;
+    --danger: 3.9 84.4% 72.8%;
+    --danger-soft: 1.1 34.2% 23.4%;
+
+    --shadow-color: 211.7 61.8% 2.5%;
+
+    --pen: 19.9 65.5% 84.7%;
+    --sky: 205.4 62.5% 22.6%;
+    --sky-low: 202.4 35.1% 39.9%;
+    --wash: 205.7 49.1% 19.2%;
+    --stone: 15.5 19.5% 31.9%;
+    --vault: 12.3 23.6% 21.7%;
+    --land: 99.4 15.9% 23%;
+    --name: 21 65% 84.5%;
+    --name-low: 16.7 42.5% 64.1%;
+
+    --tint-dark: 205 65.5% 9.2%;
+    --tint-light: 26.1 38.8% 82.5%;
+    --field: 203.1 42.3% 35.4%;
+    --field-2: 11.3 36.9% 39.5%;
+    --field-3: 99.3 15.7% 31.8%;
+    --field-ink: 23.4 61.6% 90.7%;
+
+    --grain: 0.25;
   }
 
   /* The window that connects a wallet is Privy's own. These are its names for our colours. It sets them on :root
@@ -127,6 +180,35 @@
 }
 
 @layer components {
+  /*
+   * Pigment is ground by hand: in a large field one sees darker and lighter grains of it. They lie over the field and
+   * over what is in it, so the field needs a position, and what must stay clean a z-index of its own. A field can take
+   * a share of the grains only, and let them fade.
+   */
+  .grain::before,
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: calc(var(--grain) * var(--grain-share, 1));
+    background: hsl(var(--tint-dark));
+    mask:
+      url("./grain.png") 0 0 / 192px,
+      var(--grain-fade, linear-gradient(#000, #000));
+    mask-composite: intersect;
+  }
+  .grain::after {
+    z-index: 2;
+    opacity: calc(var(--grain) * var(--grain-share, 1) * 0.65);
+    background: hsl(var(--tint-light));
+    mask-position:
+      71px 113px,
+      0 0;
+  }
+
   /* Names a figure, a column or a field. Quieter than what it names. */
   .t-label {
     @apply text-meta text-ink-subtle;

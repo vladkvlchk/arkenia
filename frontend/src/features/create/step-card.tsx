@@ -25,7 +25,7 @@ export const StepCard = forwardRef<HTMLHeadingElement, StepCardProps>(
       </p>
       <div aria-hidden className="mt-[7px] flex gap-2">
         {Array.from({ length: STEPS }, (_, i) => (
-          <span key={i} className={cn("h-1 flex-1 rounded-full", i < number ? "bg-ink" : "bg-line")} />
+          <span key={i} className={cn("h-1 flex-1 rounded-full", i < number ? "bg-accent" : "bg-line")} />
         ))}
       </div>
       <h1 ref={ref} tabIndex={-1} className="mt-[33px] scroll-mt-32 text-section text-ink focus:outline-none">

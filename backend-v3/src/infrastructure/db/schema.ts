@@ -154,6 +154,7 @@ export const orders = pgTable(
     usdcAmount: u256("usdc_amount").notNull(),
     nonce: u256("nonce").notNull(),
     deadline: u256("deadline").notNull(),
+    accRay: u256("acc_ray").notNull(),
     signature: text("signature").notNull(),
     status: text("status").notNull(), // open | filled | cancelled | invalidated
     filledShares: u256("filled_shares").notNull(),

@@ -115,7 +115,7 @@ function EditWindow({ campaign, stored, onOpenChange }: EditDetailsDialogProps) 
         />
       </Field>
       {before.links && <LinkFields typed={typed} onChange={setTyped} />}
-      <Field label="Cover" hint="PNG, JPEG or WebP, up to 5 MB. 3:1 works best.">
+      <Field label="Cover" hint="PNG, JPEG or WebP. 3:1 works best.">
         <CoverField value={cover} onChange={setCover} current={stored?.coverUrl} />
       </Field>
     </DialogContent>

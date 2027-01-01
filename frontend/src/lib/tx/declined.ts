@@ -17,6 +17,9 @@ export function causes(error: unknown): Cause[] {
   return found;
 }
 
+/** Why the contract refused, by the name of its own error. Undefined for everything else that can go wrong. */
+export const refusal = (error: unknown) => causes(error).find((e) => e.data?.errorName)?.data?.errorName;
+
 /** Not every wallet uses the code that EIP-1193 has for this. */
 const REFUSAL = /\buser (rejected|denied|declined|cancell?ed|disapproved)\b|\brejected by (the )?user\b/i;
 

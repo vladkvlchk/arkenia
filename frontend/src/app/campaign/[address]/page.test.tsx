@@ -25,7 +25,7 @@ vi.mock("@/shared/config", async (original) => ({
 }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ address: CAMPAIGN }) }));
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: "connected", address: ME, tokenBalance: 100 }) }));
-vi.mock("@/lib/hooks/api", () => ({ useApiCampaignActivity }));
+vi.mock("@/lib/hooks/api", () => ({ useApiCampaignActivity, useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/updates", () => ({ useUpdates, usePostUpdate: () => vi.fn() }));
 vi.mock("@/lib/hooks/campaign-data", () => ({ useCampaignView: () => ({ campaign }), useCohortsView }));
 vi.mock("@/lib/hooks/campaign", () => ({

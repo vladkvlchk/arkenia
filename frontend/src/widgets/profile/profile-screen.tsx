@@ -26,6 +26,7 @@ import type { Campaign } from "@/entities/campaign";
 import { useCancelOrder } from "@/features/premarket/cancel-dialog";
 import { useCancelled } from "@/features/premarket/use-cancelled";
 import { useAccountPositions } from "@/lib/hooks/account";
+import { useIsCreationPaused } from "@/lib/hooks/campaign";
 import { useApiAccountActivity, useApiAccountOrders } from "@/lib/hooks/api";
 import { useAllCampaigns } from "@/lib/hooks/campaign-data";
 import { CampaignTable } from "@/widgets/campaign-list/campaign-table";
@@ -152,7 +153,7 @@ function Account({ account, isOwn }: { account: `0x${string}`; isOwn: boolean })
                 title="No open orders"
                 description={
                   isOwn
-                    ? "An order that you place on a premarket waits here until it is filled, until it expires, or until you cancel it."
+                    ? "An order that you place on a premarket waits here until it is filled or cancelled, until it expires, or until the creator pays its round."
                     : "This account has nothing on offer on any premarket."
                 }
               />
@@ -225,6 +226,7 @@ function Created({ campaigns, action }: { campaigns: Campaign[]; action: string 
 }
 
 function NewCampaign({ className }: { className?: string }) {
+  if (useIsCreationPaused()) return null;
   return (
     <Button variant="outline" asChild className={cn("h-9", className)}>
       <Link href="/create">

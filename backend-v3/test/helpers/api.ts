@@ -4,7 +4,7 @@ import { createSiweMessage, generateSiweNonce } from "viem/siwe";
 import { mnemonicToAccount } from "viem/accounts";
 import { createApi, type ApiParts } from "../../src/app/api.js";
 import type { Address } from "../../src/domain/types.js";
-import { ViemPersonalSignVerifier } from "../../src/infrastructure/chain/verifiers.js";
+import { ViemOrderSignatureVerifier, ViemPersonalSignVerifier } from "../../src/infrastructure/chain/verifiers.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
 import { DrizzleProjectionStore } from "../../src/infrastructure/db/stores/projection-store.js";
 import { DisabledFileStore } from "../../src/infrastructure/storage/r2-file-store.js";
@@ -23,6 +23,7 @@ export function peopleApi(db: DbHandle, parts: Partial<ApiParts> = {}) {
   return createApi({
     db,
     registry: { creatorOf: async () => null },
+    orderSignature: new ViemOrderSignatureVerifier(CHAIN_ID, { call: async () => ({ data: undefined }) }),
     personalSign: new ViemPersonalSignVerifier({ getCode: async () => undefined, verifyMessage: async () => false }),
     files: new DisabledFileStore(),
     config: {

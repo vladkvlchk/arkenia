@@ -1,28 +1,16 @@
 import { http } from "wagmi";
 import { base, baseSepolia } from "wagmi/chains";
 import { createConfig } from "@privy-io/wagmi";
+import { FACTORY_ADDRESS as FACTORY, TOKEN_ADDRESS as TOKEN } from "@/shared/config";
 
 // Target chain, driven by env. Defaults to Base mainnet so the production app is unaffected
 // when the var is absent. Set NEXT_PUBLIC_CHAIN_ID=84532 for the Base Sepolia testnet deploy.
 const CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID || base.id);
 export const activeChain = CHAIN_ID === baseSepolia.id ? baseSepolia : base;
-export const isTestnet = activeChain.id === baseSepolia.id;
 
-export const FACTORY_ADDRESS =
-  (process.env.NEXT_PUBLIC_FACTORY_ADDRESS as `0x${string}`) ||
-  // The default when the env var is absent: the CampaignV4 factory on Base mainnet.
-  ("0xeA129C45a04716712824c87Cf69896614fcaF807" as `0x${string}`);
-
-// Fundraising token: USDC on mainnet, TestUSDC (faucet) on testnet.
-export const TOKEN_ADDRESS =
-  (process.env.NEXT_PUBLIC_TOKEN_ADDRESS as `0x${string}`) ||
-  ("0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" as `0x${string}`);
-
-// Block-explorer base for the active chain (basescan / sepolia.basescan).
-export const EXPLORER_URL =
-  process.env.NEXT_PUBLIC_EXPLORER_URL ||
-  activeChain.blockExplorers?.default.url ||
-  "https://basescan.org";
+// The same addresses as everywhere on the site, as viem wants them.
+export const FACTORY_ADDRESS = FACTORY as `0x${string}`;
+export const TOKEN_ADDRESS = TOKEN as `0x${string}`;
 
 // NEXT_PUBLIC_RPC_URL is the chain-agnostic name; NEXT_PUBLIC_BASE_RPC_URL kept for back-compat.
 const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL || process.env.NEXT_PUBLIC_BASE_RPC_URL;

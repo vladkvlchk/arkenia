@@ -26,6 +26,17 @@ export function useCampaigns() {
   return { campaigns: (data?.[0] as Addr[] | undefined) ?? [], ...rest };
 }
 
+/**
+ * True while the factory takes no new campaigns for the token of this site. Its owner can say so at any moment, and
+ * creating one then fails, after all the steps of the form. Until the network has answered it is false.
+ */
+export function useIsCreationPaused(): boolean {
+  const { data } = useReads([{ ...factoryContract, functionName: "allowedTokens", args: [tokenContract.address] }], {
+    every: 5 * 60_000,
+  });
+  return data?.[0] === false;
+}
+
 export interface CampaignSummary {
   creator: Addr;
   token: Addr;
@@ -36,12 +47,19 @@ export interface CampaignSummary {
   totalShares: bigint;
 }
 
-/** Core campaign state in one multicall. */
+/**
+ * Core campaign state in one multicall, and the proof that it is a campaign at all.
+ *
+ * Anyone can deploy a contract that answers every one of these questions, and then keeps whatever is sent to it. A
+ * link to it would open a page of this site, with a form that lets it take a person's USDC. So what an address says
+ * about itself counts for nothing until the factory says that it has created it.
+ */
 export function useCampaignSummary(campaign?: Addr) {
   const c = campaign && campaignContract(campaign);
   const { data, error, ...rest } = useReads(
     c
       ? [
+          { ...factoryContract, functionName: "isCampaign", args: [campaign] },
           { ...c, functionName: "creator" },
           { ...c, functionName: "token" },
           { ...c, functionName: "poolTotal" },
@@ -51,16 +69,19 @@ export function useCampaignSummary(campaign?: Addr) {
         ]
       : []
   );
-  const summary: CampaignSummary | undefined = data && {
-    creator: data[0] as Addr,
-    token: data[1] as Addr,
-    poolTotal: data[2] as bigint,
-    currentCohort: data[3] as bigint,
-    totalShares: data[4] as bigint,
-    poolClosed: data[5] as boolean,
-  };
+  const isCreatedHere = data && (data[0] as boolean);
+  const summary: CampaignSummary | undefined = isCreatedHere
+    ? {
+        creator: data[1] as Addr,
+        token: data[2] as Addr,
+        poolTotal: data[3] as bigint,
+        currentCohort: data[4] as bigint,
+        totalShares: data[5] as bigint,
+        poolClosed: data[6] as boolean,
+      }
+    : undefined;
   // While the network is asked again, its last word stands.
-  const isThere = useLast(`${campaign}`, data ? true : isNotThere(error) ? false : undefined);
+  const isThere = useLast(`${campaign}`, isCreatedHere ?? (isNotThere(error) ? false : undefined));
   return {
     summary,
     /** The network has answered, and there is no campaign at this address. */

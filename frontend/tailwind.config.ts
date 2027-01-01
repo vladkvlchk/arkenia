@@ -5,7 +5,8 @@ import type { Config } from "tailwindcss";
  *
  * Color values live as HSL triplets in src/globals.css (light + dark) so both
  * themes share one semantic vocabulary: bg / surface / ink / line / accent /
- * semantic. Components never reference raw palette values — only these names.
+ * semantic, and paints for pictures and covers. Components never reference raw
+ * palette values — only these names.
  * Sizes, corners and shadows are those of the UI kit in Figma.
  */
 const config: Config = {
@@ -34,8 +35,37 @@ const config: Config = {
           hover: "hsl(var(--accent-hover) / <alpha-value>)",
           on: "hsl(var(--accent-on) / <alpha-value>)",
         },
-        // Money that waits in a pool.
+        quiet: {
+          DEFAULT: "hsl(var(--quiet) / <alpha-value>)",
+          hover: "hsl(var(--quiet-hover) / <alpha-value>)",
+        },
+        // Money that waits in a pool, that is at work, and that is back.
         pool: "hsl(var(--pool) / <alpha-value>)",
+        work: "hsl(var(--work) / <alpha-value>)",
+        returned: "hsl(var(--returned) / <alpha-value>)",
+        // The picture on the landing: its pen and its paints.
+        pen: "hsl(var(--pen) / <alpha-value>)",
+        paint: {
+          sky: "hsl(var(--sky) / <alpha-value>)",
+          "sky-low": "hsl(var(--sky-low) / <alpha-value>)",
+          wash: "hsl(var(--wash) / <alpha-value>)",
+          stone: "hsl(var(--stone) / <alpha-value>)",
+          vault: "hsl(var(--vault) / <alpha-value>)",
+          land: "hsl(var(--land) / <alpha-value>)",
+          name: "hsl(var(--name) / <alpha-value>)",
+          "name-low": "hsl(var(--name-low) / <alpha-value>)",
+        },
+        // Covers: the two paints of a photograph, and the fields for a letter.
+        tint: {
+          dark: "hsl(var(--tint-dark) / <alpha-value>)",
+          light: "hsl(var(--tint-light) / <alpha-value>)",
+        },
+        field: {
+          DEFAULT: "hsl(var(--field) / <alpha-value>)",
+          2: "hsl(var(--field-2) / <alpha-value>)",
+          3: "hsl(var(--field-3) / <alpha-value>)",
+          ink: "hsl(var(--field-ink) / <alpha-value>)",
+        },
         success: {
           DEFAULT: "hsl(var(--success) / <alpha-value>)",
           soft: "hsl(var(--success-soft) / <alpha-value>)",
@@ -97,6 +127,11 @@ const config: Config = {
           from: { opacity: "0", scale: "0.98", translate: "0 2px" },
           to: { opacity: "1", scale: "1", translate: "0 0" },
         },
+        // From left to right, the way a line is drawn. What hangs out of the screen at the left may be there from the start.
+        draw: {
+          from: { clipPath: "inset(0 var(--undrawn, 100%) 0 0)" },
+          to: { clipPath: "inset(0)" },
+        },
         // One after another, for as long as somebody else has to act.
         waiting: {
           "0%, 60%, 100%": { opacity: "0.25" },
@@ -119,6 +154,7 @@ const config: Config = {
         "fade-in": "fade-in 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "fade-in-up": "fade-in-up 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "zoom-in": "zoom-in 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        draw: "draw 1300ms cubic-bezier(0.3, 0.6, 0.5, 1) both",
         waiting: "waiting 1.2s ease-in-out infinite",
         "toast-in": "toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1)",
         "toast-out": "toast-out 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards",

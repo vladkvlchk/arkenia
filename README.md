@@ -15,7 +15,7 @@ Back angel campaigns in USDC — deposits stay refundable until deployed, deploy
 
 </div>
 
-![Arkenia landing page: the headline "Pooled angel investing, refundable until deployed" beside a chart of dots that shows where the money of a pool is. Grey dots wait in the pool, black ones are at work, hollow ones have been returned](.github/assets/hero.png)
+![Arkenia landing page: a viaduct that its architect is still drawing and painting, with the name of the site behind it. Under it the headline "Pooled angel investing, refundable until deployed" beside a chart of dots that shows where the money of a pool is. Pale blue dots wait in the pool, deep blue ones are at work, ochre ones have been returned](.github/assets/hero.webp)
 
 ---
 
@@ -45,8 +45,8 @@ Things in here worth a closer look if you're reviewing the engineering:
 - **Gasless, custody-free off-chain writes** — campaign metadata and premarket orders are authenticated by **EIP-191 / EIP-712 signatures**, verified server-side (`recover(sig) == author`, creator-gated where needed). No gas, no accounts, no keys.
 - **API-first with an on-chain fallback** — the UI renders from the indexer, but degrades to **direct chain reads** when the backend is unavailable, so the core app never hard-fails.
 - **One codebase, two contours (12-factor)** — mainnet and testnet are the *same build* selected purely by env; `NEXT_PUBLIC_CHAIN_ID` flips the token, explorer, faucet, and disclosure across the whole app.
-- **A restrained design system** — monochrome, editorial: semantic HSL tokens, light/dark, depth from hairlines + tonal steps (never shadows), one serif for headings and one sans for everything else.
-- **Green-CI merge gate** — three parallel jobs (Hardhat, `next build`, hermetic PGlite backend tests) gate every merge to `main`.
+- **A design system with a palette of its own** — the paints of a fresco (azurite, pink plaster, sinopia, ochre) as semantic HSL tokens for day and night, and a test that keeps every text at WCAG AA contrast; one serif for headings and one sans for everything else.
+- **Every push is tested** — Hardhat tests, Foundry invariants, the tests of the site with `next build`, and the tests of the server on PGlite, all at once and without a network.
 
 ---
 
@@ -76,7 +76,7 @@ Things in here worth a closer look if you're reviewing the engineering:
 
 The explorer, the campaign and the portfolio are the live Base Sepolia contour with a wallet
 connected: real campaigns, real on-chain figures. The premarket is a local chain with sample
-orders, because real ones expire after 7 days.
+orders, because real ones expire after a day, or with the next payout.
 
 | Explorer | Campaign detail |
 |---|---|
@@ -211,17 +211,18 @@ The frontend is **API-first with an on-chain fallback**: list/detail still rende
 
 ## ✅ CI
 
-Every push and PR runs three parallel jobs; green CI is the merge gate into `main`:
+Every push to `main` or `testnet` and every pull request runs four jobs at once:
 
-- **contracts** — `hardhat compile` + `hardhat test` (in-process network).
-- **frontend** — `vitest` (jsdom, mocked chain and API layers) + `next build`, which type-checks.
-- **backend-v3** — `tsc` build + `vitest` on an in-process **PGlite** database (no Postgres, no network).
+- **Contracts (Hardhat)** — `hardhat compile` + `hardhat test` (in-process network).
+- **Contracts (Foundry invariants)** — thousands of random deposits, withdrawals, trades and claims, with the money checked after every one.
+- **Frontend** — `vitest` (jsdom, mocked chain and API layers) + `next build`, which type-checks.
+- **Backend** — `tsc` build + `vitest` on an in-process **PGlite** database (no Postgres, no network).
 
-> No linter runs anywhere yet — there is no ESLint or Prettier config in the repo. Tracked in
-> [#23](https://github.com/vladkvlchk/arkenia/issues/23).
+A fifth one, **Commits**, runs on pull requests only and checks every commit message against the
+convention below. Another rule is enforced by GitHub itself: `main` takes pull requests from `testnet`
+and from nowhere else.
 
-A fourth job, **commits**, runs on pull requests only and checks every commit message against the
-convention below.
+> No linter runs anywhere yet: there is no ESLint or Prettier config in the repo.
 
 Locally, a `pre-push` hook type-checks `frontend` (and `backend-v3` when its dependencies are
 installed) before anything reaches a deploying branch. It stops at `tsc` on purpose — `next build`
@@ -240,8 +241,8 @@ type(scope): subject
 - **scope** — optional, lowercase (`frontend`, `contracts`, `backend-v3`, `deploy`, …)
 - **subject** — imperative, no trailing full stop, **≤ 100 characters**; longer explanations belong in the body
 
-`git commit --no-verify` skips the hook in an emergency. The CI job still runs, so the message has
-to be fixed before the PR can merge — amend it and force-push.
+`git commit --no-verify` skips the hook in an emergency. The CI job still runs and names the message
+that is wrong: amend it and force-push before the merge.
 
 ---
 
@@ -256,7 +257,6 @@ CampaignV4 handles real USDC. It keeps the core of CampaignV3, which passed a **
 Active, tracked in [Issues](https://github.com/vladkvlchk/arkenia/issues):
 
 - [#1](https://github.com/vladkvlchk/arkenia/issues/1) — Integrate **x402** (HTTP-402) pay-per-call USDC access to an API endpoint
-- [#2](https://github.com/vladkvlchk/arkenia/issues/2) — **Sankey flow visualization** (deposited → deployed/refunded → returned)
 - [#3](https://github.com/vladkvlchk/arkenia/issues/3) — Per-campaign **community feed** (posts, comments, creator announcements + moderation)
 
 ---
@@ -265,8 +265,8 @@ Active, tracked in [Issues](https://github.com/vladkvlchk/arkenia/issues):
 
 Released under the [MIT License](LICENSE).
 
-The contracts are **unaudited** and deployed to Base Sepolia for demonstration only. The licence
-grants permission to use the code; it is not a warranty that the code is safe to hold value.
+The contracts are **unaudited**, those on Base mainnet too, which take real USDC. The licence grants
+permission to use the code; it is not a warranty that the code is safe to hold value.
 
 ---
 

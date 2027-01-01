@@ -86,6 +86,8 @@ export function TransactionDialog({ tx, title, steps, disabled, back, notice, ch
               </Button>
             </DialogClose>
           </Outcome>
+        ) : stage.name === "signed" ? (
+          <Outcome icon={Spinner} title={`${stage.step.noun} signed`} text={stage.text} />
         ) : stage.name === "pending" ? (
           <Outcome
             icon={Spinner}
@@ -128,11 +130,14 @@ function Steps({ done, left }: { done: Step[]; left: Step[] }) {
             ) : (
               <span
                 aria-hidden
-                className={cn("h-3 w-3 shrink-0 rounded-full", isNext ? "bg-ink" : "border-[1.5px] border-ink-faint")}
+                className={cn("h-3 w-3 shrink-0 rounded-full", isNext ? "bg-accent" : "border-[1.5px] border-ink-faint")}
               />
             )}
-            <span className="min-w-0 truncate">
-              {i + 1}. {step.label}
+            <span className="min-w-0">
+              <span className="block truncate">
+                {i + 1}. {step.label}
+              </span>
+              {step.note && <span className="block text-xs text-ink-subtle">{step.note}</span>}
             </span>
             {step.amount && <span className="ml-auto shrink-0">{step.amount}</span>}
             {isDone && <span className="sr-only">(done)</span>}
@@ -185,7 +190,7 @@ interface OutcomeProps {
   text: string;
   /** Something is being waited for. */
   dots?: boolean;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 function Outcome({ icon: Icon, iconClass, title, text, dots, children }: OutcomeProps) {
@@ -195,7 +200,7 @@ function Outcome({ icon: Icon, iconClass, title, text, dots, children }: Outcome
       <DialogTitle className="mt-[21px]">{title}</DialogTitle>
       {dots && <Dots className="mt-5" />}
       <p className="mb-[25px] mt-5 max-w-[340px] text-pretty text-sm leading-[19px] text-ink-subtle">{text}</p>
-      <Buttons className="w-full">{children}</Buttons>
+      {children && <Buttons className="w-full">{children}</Buttons>}
     </div>
   );
 }
@@ -211,7 +216,7 @@ function Dots({ className }: { className?: string }) {
         <span
           key={i}
           style={{ animationDelay: `${i * 200}ms` }}
-          className="h-2 w-2 animate-waiting rounded-full bg-ink"
+          className="h-2 w-2 animate-waiting rounded-full bg-accent"
         />
       ))}
     </span>

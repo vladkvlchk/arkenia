@@ -1,5 +1,5 @@
 {
-  "id": "f985f9cd-85dd-4d0d-8223-3252ab7b8aa3",
+  "id": "e4842d66-6167-4bdf-9814-aa0a7c603925",
   "prevId": "090b20b6-04cf-426b-b580-91a31ffc377b",
   "version": "7",
   "dialect": "postgresql",
@@ -130,24 +130,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "website": {
-          "name": "website",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "x": {
-          "name": "x",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "discord": {
-          "name": "discord",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "cover_url": {
           "name": "cover_url",
           "type": "text",
@@ -238,24 +220,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "website": {
-          "name": "website",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "x": {
-          "name": "x",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "discord": {
-          "name": "discord",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "cover_url": {
           "name": "cover_url",
@@ -730,6 +694,12 @@
         },
         "deadline": {
           "name": "deadline",
+          "type": "numeric(78,0)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "acc_ray": {
+          "name": "acc_ray",
           "type": "numeric(78,0)",
           "primaryKey": false,
           "notNull": true

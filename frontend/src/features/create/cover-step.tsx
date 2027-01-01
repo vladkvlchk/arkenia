@@ -4,6 +4,7 @@ import { forwardRef, useState } from "react";
 import { Button } from "@/shared/ui";
 import { Picture } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/cn";
+import { CoverPhoto } from "@/entities/campaign";
 import { coverUrl, type CoverImage } from "@/lib/details";
 import { useCoverFile } from "@/features/details/use-cover-file";
 import { StepCard } from "./step-card";
@@ -45,14 +46,9 @@ export const CoverStep = forwardRef<HTMLHeadingElement, CoverStepProps>(
           void choose(e.dataTransfer.files[0]);
         }}
       >
-        <div className={cn("relative rounded-lg", isOver && "ring-[1.5px] ring-ink [&_*]:pointer-events-none")}>
+        <div className={cn("relative rounded-lg", isOver && "ring-[1.5px] ring-accent [&_*]:pointer-events-none")}>
           {cover ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={coverUrl(cover)}
-              alt="Cover preview"
-              className="h-[200px] w-full rounded-lg bg-surface-2 object-cover grayscale"
-            />
+            <CoverPhoto src={coverUrl(cover)} alt="Cover preview" className="h-[200px] w-full rounded-lg" />
           ) : (
             <button
               type="button"
@@ -64,7 +60,7 @@ export const CoverStep = forwardRef<HTMLHeadingElement, CoverStepProps>(
               <Picture className="text-ink-subtle transition-colors duration-150 group-hover:text-ink" />
               <span className="mt-[5px] text-sm text-ink">Upload cover</span>
               <span id="cover-hint" className="mt-[5px] text-xs text-ink-subtle">
-                Drag an image here or browse. PNG, JPG or WebP, up to 5 MB.
+                Drag an image here or browse. PNG, JPG or WebP.
               </span>
             </button>
           )}

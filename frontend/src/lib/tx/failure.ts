@@ -10,7 +10,7 @@ import type { ToastOptions } from "@/shared/ui";
 import { CHAIN_NAME, IS_TESTNET, TEST_ETH_URL, TOKEN_SYMBOL } from "@/shared/config";
 import { ApiError } from "../api/client";
 import { TransactionStopped, TransactionUnconfirmed } from "./confirm";
-import { causes, isDeclined, type Cause } from "./declined";
+import { causes, isDeclined, refusal, type Cause } from "./declined";
 
 export interface Explanation {
   /**
@@ -66,10 +66,10 @@ export function explain(error: unknown): Explanation {
   // Before the contract's reasons: some wallets report a refusal the way they report a revert.
   if (isDeclined(error)) return { outcome: "stopped", text: "You declined it in your wallet." };
 
-  const chain = causes(error);
-  const refused = chain.find((e) => e.data?.errorName)?.data?.errorName;
+  const refused = refusal(error);
   if (refused && CONTRACT[refused]) return { outcome: "failed", text: CONTRACT[refused] };
 
+  const chain = causes(error);
   for (const { is, ...known } of WALLET) if (chain.some(is)) return { outcome: "failed", ...known };
 
   return {
@@ -135,15 +135,19 @@ const CONTRACT: Record<string, string> = {
   InsufficientPool: "The pool holds less than that now. Somebody may have taken a refund.",
   DustWithdraw: "That is too little to send to work. The least is 0.01% of the pool.",
   NotCreator: "Only the campaign's creator can do this.",
+  TokenNotAllowed: "New campaigns are paused right now.",
   DepositsClosed: "This pool is closed, so it takes no new deposits. Refunds and claims still work.",
   EmptyCohort: "Nobody holds shares yet, so there is nobody to pay.",
   ZeroAmount: "There is nothing to move.",
   OrderExpired: "This order has expired.",
   OrderInactive: "This order has been cancelled.",
+  StaleOrder: "The creator has paid this round since the order was signed, so the order has ended. Nobody can fill it.",
   Overfill: "Somebody was faster. This order has fewer shares left.",
   MakerNotSettled: "This order cannot be filled until the person who placed it updates their position.",
   InsufficientShares: "There are not that many shares left to sell.",
   SelfFill: "This is your own order.",
+  // The server has checked it, so this is a smart wallet that has changed its mind, or its owners.
+  BadSignature: "The wallet that placed this order does not stand by it any more. Nobody can fill it.",
   TransferFailed: `The ${TOKEN_SYMBOL} could not be moved. The balance or the approval is too small.`,
 };
 
@@ -169,6 +173,8 @@ const SERVER: Record<string, string> = {
   unknown_cohort: "Our server has not seen this round yet. Try again in a minute.",
   too_many_shares: "This round has fewer shares than the order.",
   order_expired: "It expired before it arrived. Check the clock of this device.",
+  stale_order: "The creator has just paid this round, so a share is worth less now. Check your price and sign again.",
+  unknown_payout: "Our server has not seen the last payout to this round yet. Try again in a minute.",
   duplicate_order: "You have already placed this order.",
   duplicate_nonce: "You have already placed this order.",
   invalid_signature: "The signature is not from the connected wallet. Check which account is chosen there.",

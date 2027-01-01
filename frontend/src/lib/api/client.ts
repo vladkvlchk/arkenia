@@ -141,6 +141,7 @@ export interface SignedOrderDto {
   usdcAmount: string;
   nonce: string;
   deadline: string;
+  accRay: string;
 }
 
 export interface ApiOrder {
@@ -256,7 +257,10 @@ const WRITE_TIMEOUT_MS = 15_000;
 /** Long enough for 5 MB over a slow phone connection. */
 const UPLOAD_TIMEOUT_MS = 180_000;
 
-async function request<T>(path: string, init: RequestInit & { timeout?: number } = {}): Promise<T> {
+/** How to ask: how long to wait, and on our own server also for how long an answer is kept. */
+export type ReadInit = RequestInit & { timeout?: number };
+
+async function request<T>(path: string, init: ReadInit = {}): Promise<T> {
   const { timeout = init.method ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS, ...rest } = init;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeout);
@@ -374,8 +378,8 @@ export const api = {
     ).then((r) => r.activity),
   orderBook: (address: Addr, cohort?: number) =>
     request<ApiOrderBook>(`/campaigns/${address}/orders${cohort ? `?cohort=${cohort}` : ""}`),
-  metadata: (address: Addr) =>
-    request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/metadata`).then(
+  metadata: (address: Addr, init?: ReadInit) =>
+    request<{ metadata: CampaignMetadataDto }>(`/campaigns/${address}/metadata`, init).then(
       (r) => r.metadata
     ),
   /** Newest first. `complete` is false when there are older versions than these. */

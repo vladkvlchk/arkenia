@@ -94,7 +94,10 @@ export interface CampaignQueryStore {
 export interface OrderStore {
   insertOrder(order: StoredOrder): Promise<void>;
   hasOrder(campaign: Address, orderHash: Hex): Promise<boolean>;
-  /** Open orders for a campaign (optionally one cohort), newest first. */
+  /**
+   * Open orders for a campaign (optionally one cohort), newest first. Here and below, an order is open only until
+   * its cohort is paid: then `fillOrder` refuses it, whatever its status says.
+   */
   listOpenOrders(campaign: Address, cohortId?: number): Promise<StoredOrder[]>;
   /** Open orders of one maker in all campaigns, newest first. */
   listOpenOrdersOf(maker: Address): Promise<StoredOrder[]>;
@@ -238,7 +241,10 @@ export interface CampaignRegistry {
 export interface OrderSignatureVerifier {
   /** EIP-712 order hash for the campaign's domain (name CampaignV4, version 1). */
   hashOrder(campaign: Address, order: OrderIntent): Hex;
-  /** True when `signature` is the maker's signature over the order. */
+  /**
+   * True when `fillOrder` would take `signature` for the maker's: made with the maker's key, or accepted by the maker's
+   * contract wallet (ERC-1271). Throws when the chain had to be asked and did not answer.
+   */
   verifyOrder(campaign: Address, order: OrderIntent, signature: Hex): Promise<boolean>;
 }
 

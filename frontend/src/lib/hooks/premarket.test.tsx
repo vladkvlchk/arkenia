@@ -11,19 +11,23 @@ import { usePremarket, type Order } from "./premarket";
  * signer and rejects the order with no clue as to why. Pinning it here turns
  * that class of failure into a red test.
  */
-const { signTypedDataAsync, writeContractAsync } = vi.hoisted(() => ({
+const { signTypedDataAsync, writeContractAsync, simulateContract } = vi.hoisted(() => ({
   signTypedDataAsync: vi.fn(),
   writeContractAsync: vi.fn(),
+  simulateContract: vi.fn(),
 }));
 
 vi.mock("wagmi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("wagmi")>()),
   useSignTypedData: () => ({ signTypedDataAsync }),
   useWriteContract: () => ({ writeContractAsync }),
+  useAccount: () => ({ address: TAKER }),
+  usePublicClient: () => ({ simulateContract }),
 }));
 
 const CAMPAIGN = "0xcE9ce282137528c916A15Ad5542403bfF51845ca" as const;
 const MAKER = "0x1234567890abcdef1234567890abcdef12345678" as const;
+const TAKER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as const;
 
 const order: Order = {
   maker: MAKER,
@@ -33,6 +37,7 @@ const order: Order = {
   usdcAmount: 150_000_000n,
   nonce: 42n,
   deadline: 1_788_000_000n,
+  accRay: 10n ** 26n,
 };
 
 function renderPremarket() {
@@ -43,6 +48,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   signTypedDataAsync.mockResolvedValue("0xsignature");
   writeContractAsync.mockResolvedValue("0xtx");
+  simulateContract.mockResolvedValue({});
 });
 
 describe("usePremarket signing domain", () => {
@@ -84,6 +90,7 @@ describe("usePremarket signing domain", () => {
       { name: "usdcAmount", type: "uint256" },
       { name: "nonce", type: "uint256" },
       { name: "deadline", type: "uint256" },
+      { name: "accRay", type: "uint256" },
     ]);
   });
 
@@ -124,6 +131,40 @@ describe("usePremarket settlement", () => {
     await renderPremarket().current.fillOrder(order, "0xsig", 10_000_000n);
 
     expect(writeContractAsync.mock.calls[0][0].args).toEqual([order, "0xsig", 10_000_000n]);
+  });
+
+  /** An order ends when the creator pays, and when somebody is faster. To hear it from the network costs the fee. */
+  describe("before a fill", () => {
+    const refuses = (errorName: string) =>
+      simulateContract.mockRejectedValue(new Error("dump", { cause: { data: { errorName } } }));
+
+    it("asks the contract about the very same call, for the taker", async () => {
+      await renderPremarket().current.fillOrder(order, "0xsig", 10n);
+
+      const { account, ...asked } = simulateContract.mock.calls[0][0];
+      expect(account).toBe(TAKER);
+      expect(writeContractAsync).toHaveBeenCalledWith(asked);
+    });
+
+    it.each(["StaleOrder", "OrderInactive", "OrderExpired", "Overfill", "BadSignature"])("does not open the wallet after %s", async (reason) => {
+      refuses(reason);
+
+      await expect(renderPremarket().current.fillOrder(order, "0xsig", 10n)).rejects.toThrow("dump");
+      expect(writeContractAsync).not.toHaveBeenCalled();
+    });
+
+    // The approval is a few seconds old. One of the machines behind the address of the network may not have it yet.
+    it.each(["TransferFailed", "MakerNotSettled"])("leaves %s to the wallet", async (reason) => {
+      refuses(reason);
+
+      await expect(renderPremarket().current.fillOrder(order, "0xsig", 10n)).resolves.toBe("0xtx");
+    });
+
+    it("goes on when the network does not answer", async () => {
+      simulateContract.mockRejectedValue(new Error("The request timed out."));
+
+      await expect(renderPremarket().current.fillOrder(order, "0xsig", 10n)).resolves.toBe("0xtx");
+    });
   });
 
   // A bulk cancel invalidates every nonce below the given one; passing the

@@ -12,6 +12,9 @@ contract CampaignV4Factory {
   address public pendingOwner;
   address public immutable implementation;
   address[] public campaigns;
+  /// @notice True only for the campaigns this factory has created. Anyone can deploy a contract that
+  /// answers like a campaign and keeps whatever is sent to it, so ask here before trusting an address.
+  mapping(address => bool) public isCampaign;
   mapping(address => bool) public allowedTokens;
 
   event CampaignCreated(address indexed campaign, address indexed creator, address indexed token);
@@ -41,6 +44,7 @@ contract CampaignV4Factory {
     campaign = _clone(implementation);
     CampaignV4(campaign).initialize(msg.sender, token);
     campaigns.push(campaign);
+    isCampaign[campaign] = true;
     emit CampaignCreated(campaign, msg.sender, token);
   }
 

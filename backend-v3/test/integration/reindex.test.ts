@@ -53,6 +53,7 @@ beforeEach(async () => {
     usdcAmount: 115n * USDC,
     nonce: 5n,
     deadline: 9_999_999_999n,
+    accRay: 0n,
     signature: "0xff",
     status: "open",
     filledShares: 0n,

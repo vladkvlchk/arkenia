@@ -15,7 +15,7 @@ import { detailsMessage, metadataMessage, VERSIONS_PER_DAY } from "../../src/app
 import type { FileStore } from "../../src/application/ports.js";
 import type { Links } from "../../src/domain/links.js";
 import type { Address } from "../../src/domain/types.js";
-import { ViemPersonalSignVerifier } from "../../src/infrastructure/chain/verifiers.js";
+import { ViemOrderSignatureVerifier, ViemPersonalSignVerifier } from "../../src/infrastructure/chain/verifiers.js";
 import type { DbHandle } from "../../src/infrastructure/db/client.js";
 import * as tables from "../../src/infrastructure/db/schema.js";
 import { DrizzleMetadataStore } from "../../src/infrastructure/db/stores/metadata-store.js";
@@ -87,6 +87,7 @@ describe("campaign details", () => {
     app = createApi({
       db,
       registry: { creatorOf: (campaign) => answer(onchain.get(campaign) ?? null) },
+      orderSignature: new ViemOrderSignatureVerifier(CHAIN_ID, { call: () => answer({}) } as never),
       personalSign: new ViemPersonalSignVerifier({
         getCode: ({ address }: { address: string }) =>
           answer(contractWallets.has(address.toLowerCase()) ? "0x6000" : undefined),

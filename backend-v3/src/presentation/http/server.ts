@@ -57,6 +57,8 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   too_many_shares: 400,
   unknown_campaign: 404,
   order_expired: 400,
+  stale_order: 409,
+  unknown_payout: 409,
   nonce_invalidated: 409,
   duplicate_order: 409,
   duplicate_nonce: 409,

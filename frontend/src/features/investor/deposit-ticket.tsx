@@ -81,8 +81,9 @@ export function DepositTicket({ address, campaignName, refundable, closed }: Dep
               The creator has just closed its pool, so it takes no new deposits. Your money is still in your wallet.
             </Notice>
           ) : (
-            <Notice title="Refundable until sent to work">
-              You can take it back 1:1 until the creator sends it to work.
+            <Notice tone="warning" title="Refundable only until it is sent to work">
+              You can take it back 1:1 until then. The creator can send it to work at any moment, and from then on it is
+              in their hands. Nothing obliges them to pay anything back.
             </Notice>
           )
         }

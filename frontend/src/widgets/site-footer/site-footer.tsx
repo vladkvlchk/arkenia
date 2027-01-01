@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Container, LogoMark } from "@/shared/ui";
 import { ArrowUpRight } from "@/shared/ui/icons";
 import { ThemeSwitcher } from "@/shared/ui/theme-switcher";
-import { FACTORY_ADDRESS, IS_TESTNET, explorerAddressUrl } from "@/shared/config";
+import { FACTORY_ADDRESS, IS_TESTNET, MAINNET_URL, TESTNET_URL, explorerAddressUrl } from "@/shared/config";
 
 const REPOSITORY = "https://github.com/vladkvlchk/arkenia";
 
@@ -26,10 +26,11 @@ const COLUMNS: { title: string; links: { label: string; href: string; external?:
   {
     title: "Resources",
     links: [
+      ...(IS_TESTNET ? [{ label: "Get test USDC", href: "/faucet" }] : []),
       { label: "Contracts", href: explorerAddressUrl(FACTORY_ADDRESS), external: true },
       IS_TESTNET
-        ? { label: "Mainnet", href: "https://arkenia.xyz", external: true }
-        : { label: "Testnet", href: "https://testnet.arkenia.xyz", external: true },
+        ? { label: "Mainnet", href: MAINNET_URL, external: true }
+        : { label: "Testnet", href: TESTNET_URL, external: true },
     ],
   },
   {
@@ -76,7 +77,7 @@ export function SiteFooter() {
 
         <div className="mx-2 mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line-strong pt-5 text-xs leading-5 text-ink-muted">
           <p>
-            <span className="mr-3">© 2026 Arkenia</span>
+            <span className="mr-3">© {new Date().getFullYear()} Arkenia</span>
             {IS_TESTNET
               ? "Testnet preview. No real funds are involved."
               : "Unaudited contracts. Deposit at your own risk."}

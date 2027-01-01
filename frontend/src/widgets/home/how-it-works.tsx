@@ -10,7 +10,7 @@ import { StepPicture } from "./step-picture";
 const STEPS = [
   {
     title: "Deposit",
-    body: `Add ${TOKEN_SYMBOL} to the campaign pool. Until it's sent to work, refund 1:1 anytime. No approval needed.`,
+    body: `Add ${TOKEN_SYMBOL} to the campaign pool. Until it's sent to work, refund 1:1 anytime. You do not have to ask the creator.`,
   },
   {
     title: "Sent to work",
@@ -75,8 +75,8 @@ export function HowItWorks() {
             ))}
           </div>
 
-          <div className="grid h-[434px] place-items-center rounded-[18px] border border-line-strong bg-surface max-lg:hidden">
-            <StepPicture step={open} />
+          <div className="grain relative isolate grid h-[434px] place-items-center rounded-[18px] border border-line-strong bg-field [--grain-share:.6] max-lg:hidden">
+            <StepPicture step={open} className="z-10" />
           </div>
         </div>
       </Container>

@@ -9,13 +9,14 @@ import { WalletProvider, useWallet } from "./mock-wallet";
  * signing then succeeds and the transaction lands somewhere the campaign
  * address means something else, or nothing at all.
  */
-const { usePrivy, useAccount, useSwitchChain, useReadContract, login, logout, switchChain, end } =
+const { usePrivy, useAccount, useSwitchChain, useReadContract, login, connectWallet, logout, switchChain, end } =
   vi.hoisted(() => ({
     usePrivy: vi.fn(),
     useAccount: vi.fn(),
     useSwitchChain: vi.fn(),
     useReadContract: vi.fn(),
     login: vi.fn(),
+    connectWallet: vi.fn(),
     logout: vi.fn(),
     switchChain: vi.fn(),
     end: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("wagmi", async (importOriginal) => ({
 }));
 
 const { activeChain } = await import("@/lib/config");
+const { CONNECT_NOTE } = await import("@/shared/config");
 const ADDRESS = "0x1234567890abcdef1234567890abcdef12345678" as const;
 
 function renderWallet() {
@@ -46,7 +48,7 @@ function onAnotherChain() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  usePrivy.mockReturnValue({ ready: true, authenticated: true, login, logout });
+  usePrivy.mockReturnValue({ ready: true, authenticated: true, login, connectWallet, logout });
   useAccount.mockReturnValue({ address: ADDRESS, isConnected: true, chainId: activeChain.id });
   useSwitchChain.mockReturnValue({ switchChain });
   useReadContract.mockReturnValue({ data: undefined });
@@ -139,13 +141,29 @@ describe("WalletProvider balance", () => {
 });
 
 describe("WalletProvider actions", () => {
-  it("delegates connect and disconnect to the session", () => {
-    const { result } = renderWallet();
+  it("logs in somebody who has no session", () => {
+    usePrivy.mockReturnValue({ ready: true, authenticated: false, login, connectWallet, logout });
 
-    result.current.connect();
-    result.current.disconnect();
+    renderWallet().result.current.connect();
 
     expect(login).toHaveBeenCalledTimes(1);
+    expect(connectWallet).not.toHaveBeenCalled();
+  });
+
+  // The session outlives the wallet: one that is locked, or was told to forget the site, shows no account. Privy
+  // ignores a login then, and "Connect wallet" did nothing at all.
+  it("asks for the wallet alone when the session is still there", () => {
+    useAccount.mockReturnValue({ address: undefined, isConnected: false, chainId: undefined });
+
+    renderWallet().result.current.connect();
+
+    expect(connectWallet).toHaveBeenCalledWith({ description: CONNECT_NOTE });
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it("ends the session", () => {
+    renderWallet().result.current.disconnect();
+
     expect(logout).toHaveBeenCalledTimes(1);
   });
 

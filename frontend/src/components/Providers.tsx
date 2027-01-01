@@ -4,6 +4,7 @@ import { PrivyProvider } from "@privy-io/react-auth";
 import { WagmiProvider } from "@privy-io/wagmi";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { wagmiConfig, activeChain } from "@/lib/config";
+import { CONNECT_NOTE } from "@/shared/config";
 import { useTheme } from "@/shared/lib/theme";
 
 // Polls on-chain reads so the UI reflects state a few seconds after any action.
@@ -38,7 +39,7 @@ function Privy({ children }: { children: React.ReactNode }) {
         appearance: {
           theme: dark ? "dark" : "light",
           landingHeader: "Connect wallet",
-          loginMessage: "We only see your address and never ask for your seed phrase.",
+          loginMessage: CONNECT_NOTE,
           // Those that this browser has come first.
           walletList: ["detected_ethereum_wallets", "metamask", "coinbase_wallet", "wallet_connect_qr", "wallet_connect"],
         },

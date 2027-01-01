@@ -13,11 +13,11 @@ const PER_DOT = 500;
 /** The places money can be in. There is a step for each: the one at which money first gets there. */
 const PLACES = [
   { label: "Pool", bullet: MARK.waiting, dot: "fill-pool stroke-pool" },
-  { label: "At work", bullet: MARK.working, dot: "fill-ink stroke-ink" },
-  { label: "Returned", bullet: MARK.returned, dot: "fill-transparent stroke-ink" },
+  { label: "At work", bullet: MARK.working, dot: "fill-work stroke-work" },
+  { label: "Returned", bullet: MARK.returned, dot: "fill-returned stroke-work" },
 ];
 
-/** The line of a hollow dot. Full ones have it too, so a dot keeps its size when it empties. */
+/** The ring of a dot that is back. The others have it too, in their own colour, so a dot keeps its size on the way. */
 const LINE = 1.5;
 
 const LAST_STEP = PLACES.length - 1;
@@ -76,30 +76,34 @@ export function MoneyChart({ className }: { className?: string }) {
 
   return (
     <div ref={chart} className={className}>
-      <dl className="flex justify-between gap-x-3 text-[13px] leading-5 sm:grid sm:grid-cols-[116px_138px_auto] sm:justify-start sm:gap-x-0">
-        {PLACES.map(({ label, bullet }, i) => (
-          <div key={label} className="sm:flex sm:items-center">
-            <dt
-              className={cn(
-                "flex items-center transition-colors duration-300",
-                i === step ? "text-ink" : "text-ink-subtle"
-              )}
-            >
-              <span aria-hidden className="mr-[5px] flex w-2.5 justify-center">
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full transition-transform duration-300",
-                    bullet,
-                    i === step && "scale-125"
-                  )}
-                />
-              </span>
-              {label}
-            </dt>
-            <dd className="text-ink-subtle max-sm:pl-[15px] sm:ml-2.5">{fmtNum(amounts[i])}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="text-[13px] leading-5 sm:flex sm:gap-x-5">
+        {/* Without it they look like the totals of the site. */}
+        <p className="text-ink-subtle max-sm:mb-2">Example:</p>
+        <dl className="flex justify-between gap-x-3 sm:grid sm:grid-cols-[116px_138px_auto] sm:gap-x-0">
+          {PLACES.map(({ label, bullet }, i) => (
+            <div key={label} className="sm:flex sm:items-center">
+              <dt
+                className={cn(
+                  "flex items-center transition-colors duration-300",
+                  i === step ? "text-ink" : "text-ink-subtle"
+                )}
+              >
+                <span aria-hidden className="mr-[5px] flex w-2.5 justify-center">
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full transition-transform duration-300",
+                      bullet,
+                      i === step && "scale-125"
+                    )}
+                  />
+                </span>
+                {label}
+              </dt>
+              <dd className="text-ink-subtle max-sm:pl-[15px] sm:ml-2.5">{fmtNum(amounts[i])}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
 
       <svg
         viewBox={`0 0 ${CHART.width} ${CHART.height}`}
@@ -131,7 +135,7 @@ export function MoneyChart({ className }: { className?: string }) {
             <span
               className={cn(
                 "block h-px transition-all duration-300",
-                i === step ? "w-12 bg-ink" : "w-6 bg-ink-faint group-hover/step:bg-ink"
+                i === step ? "w-12 bg-accent" : "w-6 bg-ink-faint group-hover/step:bg-accent"
               )}
             />
           </button>
