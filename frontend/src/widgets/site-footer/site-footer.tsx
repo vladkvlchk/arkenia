@@ -77,7 +77,7 @@ export function SiteFooter() {
 
         <div className="mx-2 mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line-strong pt-5 text-xs leading-5 text-ink-muted">
           <p>
-            <span className="mr-3">© 2026 Arkenia</span>
+            <span className="mr-3">© {new Date().getFullYear()} Arkenia</span>
             {IS_TESTNET
               ? "Testnet preview. No real funds are involved."
               : "Unaudited contracts. Deposit at your own risk."}
