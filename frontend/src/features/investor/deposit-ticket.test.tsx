@@ -26,6 +26,7 @@ vi.mock("@/lib/hooks/campaign", () => ({
   useTokenActions: () => ({ approve }),
   useToken: () => ({ allowance }),
 }));
+vi.mock("@/lib/hooks/api", () => ({ useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -145,7 +146,7 @@ describe("DepositTicket review", () => {
 
     await user.click(dialog().getByRole("button", { name: `Approve ${TOKEN_SYMBOL}` }));
     const confirm = await dialog().findByRole("button", { name: "Confirm deposit" });
-    expect(approve).toHaveBeenCalledWith(CAMPAIGN, maxUint256);
+    expect(approve).toHaveBeenCalledWith(CAMPAIGN, 250_000_000n);
     expect(waitForTransactionReceipt).toHaveBeenCalledWith(expect.objectContaining({ hash: "0xapproval" }));
     // Each request to the wallet follows a press of its own.
     expect(deposit).not.toHaveBeenCalled();

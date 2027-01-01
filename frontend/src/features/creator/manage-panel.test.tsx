@@ -27,6 +27,7 @@ vi.mock("@/lib/hooks/campaign", () => ({
   useTokenActions: () => ({ approve }),
   useToken: () => ({ allowance }),
 }));
+vi.mock("@/lib/hooks/api", () => ({ useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -181,7 +182,7 @@ describe("ManagePanel, returning profit", () => {
     await user.click(await dialog().findByRole("button", { name: "Return profit" }));
 
     expect(await screen.findByRole("dialog", { name: "Done" })).toBeInTheDocument();
-    expect(approve).toHaveBeenCalledWith(ADDRESS, maxUint256);
+    expect(approve).toHaveBeenCalledWith(ADDRESS, 60_000_000n);
     expect(approve.mock.invocationCallOrder[0]).toBeLessThan(returnFundsToAll.mock.invocationCallOrder[0]);
   });
 

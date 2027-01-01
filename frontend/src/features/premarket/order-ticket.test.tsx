@@ -36,6 +36,7 @@ vi.mock("@/lib/api/client", async (original) => ({
   ...(await original<typeof import("@/lib/api/client")>()),
   api: { submitOrder },
 }));
+vi.mock("@/lib/hooks/api", () => ({ useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -225,12 +226,12 @@ describe("OrderTicket steps before the signature", () => {
   it("approves before a bid", async () => {
     allowance = 119_999_999n;
     const user = await review();
-    expect(steps()).toEqual([`1. Approve ${TOKEN_SYMBOL}`, "2. Sign order"]);
+    expect(steps()).toEqual([`1. Approve ${TOKEN_SYMBOL}120 ${TOKEN_SYMBOL}`, "2. Sign order"]);
 
     await press(user, `Approve ${TOKEN_SYMBOL}`);
     await dialog().findByRole("button", { name: "Sign order" });
 
-    expect(approve).toHaveBeenCalledWith(CAMPAIGN, maxUint256);
+    expect(approve).toHaveBeenCalledWith(CAMPAIGN, 120_000_000n);
     expect(signOrder).not.toHaveBeenCalled();
   });
 

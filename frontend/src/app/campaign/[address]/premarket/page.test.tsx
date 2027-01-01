@@ -20,7 +20,7 @@ let me: typeof ME | undefined;
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ address: CAMPAIGN }) }));
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => ({ status: me ? "connected" : "disconnected", address: me, connect }) }));
-vi.mock("@/lib/hooks/api", () => ({ useApiOrderBook }));
+vi.mock("@/lib/hooks/api", () => ({ useApiOrderBook, useApiAccountOrders: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/campaign-data", () => ({
   useCampaignView: () => ({ campaign: { address: CAMPAIGN, name: "Aurora Compute", cohortCount: count } }),
   useCohortsView,

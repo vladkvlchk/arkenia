@@ -98,6 +98,8 @@ export function OrderTicket(props: OrderTicketProps) {
       signature
     );
     void queryClient.invalidateQueries({ queryKey: ["v3", "orderbook", campaign.toLowerCase()] });
+    // The next approval has to cover this bid, too.
+    void queryClient.invalidateQueries({ queryKey: ["v3", "account-orders", signed.maker.toLowerCase()] });
   }
 
   const steps: Step[] = [

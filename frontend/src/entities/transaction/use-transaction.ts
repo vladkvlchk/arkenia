@@ -17,6 +17,8 @@ export interface Step {
   label: string;
   /** Beside it in the list of steps, for steps that each move an amount of their own: "22.50 USDC". */
   amount?: string;
+  /** Under it in the list, where that amount is not the one that was typed. */
+  note?: string;
   /** What it is, as in "Deposit failed". */
   noun: string;
   /** What it is about, for a notice: "500 USDC to Aurora Compute". */
