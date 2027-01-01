@@ -16,6 +16,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/shared/ui";
+import { cn } from "@/shared/lib/cn";
 import { useWallet } from "@/shared/lib/mock-wallet";
 import { API_ENABLED } from "@/shared/config";
 import { sumTokens } from "@/shared/lib/format";
@@ -40,6 +41,9 @@ import { CampaignHeader, CampaignNotFound } from "@/widgets/campaign-header/camp
 
 /** The most the server gives at once. */
 const ACTIVITY_LIMIT = 200;
+
+/** Between the tabs. All five have to fit on a phone of 360 pixels: nobody looks for one that is out of sight. */
+const TABS_GAP = "gap-2.5 min-[390px]:gap-4 sm:gap-7";
 
 export default function CampaignPage() {
   const params = useParams();
@@ -116,15 +120,20 @@ export default function CampaignPage() {
       <div className="mt-10 grid grid-cols-1 items-start gap-y-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-12">
         <Tabs defaultValue="overview" className="min-w-0 lg:pt-1.5">
           {/* The premarket has a page of its own, so its name is a link beside the tabs, in the same row. */}
-          <div className="flex gap-4 overflow-x-auto sm:gap-7 shadow-[inset_0_-1px_0_hsl(var(--line))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <TabsList className="overflow-visible shadow-none">
+          <div
+            className={cn(
+              "flex overflow-x-auto shadow-[inset_0_-1px_0_hsl(var(--line))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              TABS_GAP
+            )}
+          >
+            <TabsList className={cn("overflow-visible shadow-none", TABS_GAP)}>
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="rounds">Rounds</TabsTrigger>
               <TabsTrigger value="activity">Activity</TabsTrigger>
             </TabsList>
             <Link
               href={`/campaign/${address}/premarket`}
-              className="shrink-0 pb-3.5 text-[15px] leading-[22px] text-ink-subtle sm:text-tab transition-colors duration-150 hover:text-ink focus-visible:-outline-offset-2"
+              className="shrink-0 pb-3.5 text-sm leading-[22px] text-ink-subtle sm:text-tab transition-colors duration-150 hover:text-ink focus-visible:-outline-offset-2"
             >
               Premarket
             </Link>
