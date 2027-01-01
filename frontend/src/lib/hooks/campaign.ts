@@ -26,6 +26,17 @@ export function useCampaigns() {
   return { campaigns: (data?.[0] as Addr[] | undefined) ?? [], ...rest };
 }
 
+/**
+ * True while the factory takes no new campaigns for the token of this site. Its owner can say so at any moment, and
+ * creating one then fails, after all the steps of the form. Until the network has answered it is false.
+ */
+export function useIsCreationPaused(): boolean {
+  const { data } = useReads([{ ...factoryContract, functionName: "allowedTokens", args: [tokenContract.address] }], {
+    every: 5 * 60_000,
+  });
+  return data?.[0] === false;
+}
+
 export interface CampaignSummary {
   creator: Addr;
   token: Addr;

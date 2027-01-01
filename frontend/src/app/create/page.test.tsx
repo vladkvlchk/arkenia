@@ -13,16 +13,20 @@ import CreatePage from "./page";
  * which has its own tests for everything that can happen to it. What is protected here is the way through the form,
  * and the handover: what goes over, when, and what the person is told.
  */
-const { createCampaign, findCampaign, requestSignature } = vi.hoisted(() => ({
+const { createCampaign, findCampaign, requestSignature, factory } = vi.hoisted(() => ({
   createCampaign: vi.fn(),
   findCampaign: vi.fn(),
   requestSignature: vi.fn(),
+  factory: { isPaused: false },
 }));
 
 let wallet: WalletView;
 
 vi.mock("@/shared/lib/mock-wallet", () => ({ useWallet: () => wallet }));
-vi.mock("@/lib/hooks/campaign", () => ({ useCreateCampaign: () => ({ createCampaign }) }));
+vi.mock("@/lib/hooks/campaign", () => ({
+  useCreateCampaign: () => ({ createCampaign }),
+  useIsCreationPaused: () => factory.isPaused,
+}));
 vi.mock("@/lib/details/chain", () => ({ findCampaign }));
 vi.mock("@/lib/details", async (original) => ({
   ...(await original<typeof import("@/lib/details")>()),
@@ -119,10 +123,41 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/create");
   records().forEach((r) => detailsStore.remove(r.id));
   apiEnabled = true;
+  factory.isPaused = false;
   wallet = { status: "connected", address: CREATOR, connect: vi.fn(), disconnect: vi.fn(), switchNetwork: vi.fn() };
   createCampaign.mockResolvedValue(TX);
   findCampaign.mockResolvedValue(NEW_CAMPAIGN);
   requestSignature.mockResolvedValue("signed");
+});
+
+/** The owner of the factory can stop new campaigns. The transaction at the end of the form would only fail then. */
+describe("CreatePage while new campaigns are paused", () => {
+  const paused = () => screen.queryByRole("heading", { name: "New campaigns are paused" });
+
+  it("has no form, and says what still works", () => {
+    factory.isPaused = true;
+    renderPage();
+
+    expect(paused()).toBeInTheDocument();
+    expect(screen.queryByLabelText("Campaign name")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See all campaigns" })).toHaveAttribute("href", "/campaigns");
+    expect(screen.getByRole("link", { name: "Try it on testnet" })).toHaveAttribute("href", "https://testnet.arkenia.xyz/create");
+  });
+
+  // The network may answer late, or change its mind. Nothing that was typed gets lost by it.
+  it("takes the form away from its last step, and gives it back as it was", async () => {
+    const user = userEvent.setup();
+    await review(user);
+    factory.isPaused = true;
+    page.rerender(<CreatePage />);
+    expect(paused()).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create campaign" })).not.toBeInTheDocument();
+
+    factory.isPaused = false;
+    page.rerender(<CreatePage />);
+    expect(screen.getByRole("button", { name: "Create campaign" })).toBeInTheDocument();
+    expect(screen.getAllByText("Aurora Compute").length).toBeGreaterThan(0);
+  });
 });
 
 describe("CreatePage name", () => {

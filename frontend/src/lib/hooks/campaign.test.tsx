@@ -8,9 +8,9 @@ import {
   RawContractError,
   type BaseError,
 } from "viem";
-import { campaignContract } from "../contracts";
+import { campaignContract, factoryContract, tokenContract } from "../contracts";
 import type { Cohort } from "@/entities/campaign";
-import { useCampaignSummary, useClaim, useNeedsSettling } from "./campaign";
+import { useCampaignSummary, useClaim, useIsCreationPaused, useNeedsSettling } from "./campaign";
 
 const { useReadContracts, writeContractAsync } = vi.hoisted(() => ({
   useReadContracts: vi.fn(),
@@ -82,6 +82,26 @@ describe("useCampaignSummary", () => {
   it("does not take the word of a contract that the factory does not know", () => {
     expect(answers([CREATOR])).toMatchObject({ summary: undefined, isMissing: true });
     expect(answers([])).toMatchObject({ summary: undefined, isMissing: true });
+  });
+});
+
+describe("useIsCreationPaused", () => {
+  const says = (answer?: boolean) => {
+    useReadContracts.mockReturnValue({ data: answer === undefined ? undefined : [answer], error: null });
+    return renderHook(() => useIsCreationPaused()).result.current;
+  };
+
+  it("knows it from the factory, which is asked about the token of this site", () => {
+    expect(says(false)).toBe(true);
+    expect(says(true)).toBe(false);
+    expect(useReadContracts).toHaveBeenLastCalledWith(
+      expect.objectContaining({ contracts: [{ ...factoryContract, functionName: "allowedTokens", args: [tokenContract.address] }] })
+    );
+  });
+
+  // A silent node must not close the form to everybody.
+  it("does not take silence for a pause", () => {
+    expect(says(undefined)).toBe(false);
   });
 });
 

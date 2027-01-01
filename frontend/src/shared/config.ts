@@ -8,6 +8,10 @@ const CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID || 8453);
 
 export const IS_TESTNET = CHAIN_ID === 84532;
 
+/** The two sites. Each one leads to the other. */
+export const MAINNET_URL = "https://arkenia.xyz";
+export const TESTNET_URL = "https://testnet.arkenia.xyz";
+
 export const CHAIN_NAME = IS_TESTNET ? "Base Sepolia" : "Base";
 
 export const EXPLORER_URL =
