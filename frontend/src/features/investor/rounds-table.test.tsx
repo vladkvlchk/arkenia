@@ -58,7 +58,7 @@ const order = () => screen.getAllByRole("row").slice(1).map((tr) => within(tr).g
 beforeEach(() => {
   vi.clearAllMocks();
   claim.mockResolvedValue("0xclaim");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("RoundsTable", () => {

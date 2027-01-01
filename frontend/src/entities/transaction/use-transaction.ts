@@ -134,7 +134,7 @@ export function useTransaction() {
         const notice: ToastOptions = { ...about, title: `${step.noun} pending`, intent: "pending" };
         show({ name: "pending", step, txHash }, notice);
         if (!seen.current) toast(notice);
-        txHash = await (step.confirm?.(txHash) ?? confirmTransaction(client, txHash));
+        txHash = await (step.confirm?.(txHash) ?? confirmTransaction(client, txHash, wallet.address));
         // The chain knows at once; the next poll would take up to ten seconds to show it.
         void queryClient.invalidateQueries();
         setTimeout(() => void queryClient.invalidateQueries(), LATE_MS);

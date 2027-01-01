@@ -71,7 +71,7 @@ beforeEach(() => {
   returnFunds.mockResolvedValue("0xreturn");
   returnFundsToAll.mockResolvedValue("0xreturnall");
   approve.mockResolvedValue("0xapproval");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 
 describe("ManagePanel, sending to work", () => {

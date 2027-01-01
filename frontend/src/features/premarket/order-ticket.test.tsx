@@ -99,7 +99,7 @@ beforeEach(() => {
   submitOrder.mockResolvedValue({ id: "order-1" });
   approve.mockResolvedValue("0xapproval");
   settleTo.mockResolvedValue("0xsettled");
-  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", transactionHash: hash }));
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({ status: "success", logs: [], transactionHash: hash }));
 });
 afterEach(() => vi.useRealTimers());
 
