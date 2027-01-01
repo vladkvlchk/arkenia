@@ -3,7 +3,7 @@ import { Inter, Source_Serif_4 } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { WalletProvider } from "@/shared/lib/mock-wallet";
 import { ToastProvider } from "@/shared/ui";
-import { SiteHeader, SiteFooter, TestnetChecklist } from "@/widgets";
+import { SiteHeader, SiteFooter } from "@/widgets";
 import { DetailsSync } from "@/features/details/details-sync";
 import "@/globals.css";
 
@@ -50,7 +50,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <main className="flex-1">{children}</main>
                 <SiteFooter />
               </div>
-              <TestnetChecklist />
             </ToastProvider>
           </WalletProvider>
         </Providers>
